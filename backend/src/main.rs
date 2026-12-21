@@ -29,6 +29,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         config: Arc::new(config),
         rate_limiter: Arc::new(RateLimiter::default()),
+        // Following redirects would let a provider response steer requests elsewhere (SSRF).
+        http: reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(10))
+            .build()?,
     };
     axum::serve(
         listener,

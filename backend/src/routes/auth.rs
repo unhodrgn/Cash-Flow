@@ -30,7 +30,7 @@ const HOUR: Duration = Duration::from_secs(60 * 60);
 // Absent when the router runs without `into_make_service_with_connect_info` (tests).
 type Peer = Option<Extension<ConnectInfo<SocketAddr>>>;
 
-fn user_agent(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn user_agent(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::USER_AGENT)?.to_str().ok()
 }
 
@@ -153,8 +153,8 @@ pub async fn signup(
     let user_id = users::insert(
         &mut tx,
         &NewUser {
-            email: &email,
-            password_hash: &password_hash,
+            email: Some(&email),
+            password_hash: Some(&password_hash),
             display_name: &display_name,
             locale: &req.locale,
             base_currency: &req.base_currency,

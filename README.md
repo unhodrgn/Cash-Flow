@@ -64,6 +64,15 @@ cargo run --bin create_invite -- [--max-uses N] [--days D]   # defaults: 1 use, 
 
 It prints the code and the sign-up link `{APP_FRONTEND_ORIGIN}/signup?invite=<code>`.
 
+## OAuth for local testing
+
+Google and Kakao login are optional; a provider stays disabled while its client id in `.env` is empty. Automated tests use a mock provider and need no keys. To try the real login on `http://localhost:5173`:
+
+- **Google**: in Google Cloud Console, create an OAuth client of type "Web application" with the redirect URI `http://localhost:5173/api/v1/auth/oauth/google/callback`. Put its id and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- **Kakao**: in Kakao Developers, create an app, turn on Kakao Login, add the redirect URI `http://localhost:5173/api/v1/auth/oauth/kakao/callback`, and enable the consent items nickname and email. Put the REST API key in `KAKAO_CLIENT_ID`, and the client secret (if you turned it on) in `KAKAO_CLIENT_SECRET`.
+
+Restart the API after editing `.env`. In production, the redirect URIs use `APP_FRONTEND_ORIGIN` instead of `http://localhost:5173`.
+
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:

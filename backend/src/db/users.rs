@@ -56,8 +56,8 @@ pub async fn update_profile(
 }
 
 pub struct NewUser<'a> {
-    pub email: &'a str,
-    pub password_hash: &'a str,
+    pub email: Option<&'a str>,
+    pub password_hash: Option<&'a str>,
     pub display_name: &'a str,
     pub locale: &'a str,
     pub base_currency: &'a str,

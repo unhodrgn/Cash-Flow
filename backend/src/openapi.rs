@@ -1,6 +1,6 @@
 use utoipa::OpenApi;
 
-use crate::routes::{auth, health, me};
+use crate::routes::{auth, health, me, oauth};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -16,7 +16,9 @@ use crate::routes::{auth, health, me};
         auth::signup,
         auth::login,
         auth::logout,
-        auth::logout_all
+        auth::logout_all,
+        oauth::start,
+        oauth::callback
     )
 )]
 struct ApiDoc;

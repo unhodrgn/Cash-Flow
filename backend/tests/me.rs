@@ -22,8 +22,11 @@ async fn state(owner: &PgPool) -> AppState {
             bind_addr: "127.0.0.1:0".parse().unwrap(),
             frontend_origin: "http://localhost:5173".into(),
             trust_proxy: false,
+            google: None,
+            kakao: None,
         }),
         rate_limiter: Arc::new(RateLimiter::default()),
+        http: reqwest::Client::new(),
     }
 }
 

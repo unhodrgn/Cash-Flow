@@ -10,6 +10,33 @@ pub struct Config {
     pub frontend_origin: String,
     /// True only behind a trusted reverse proxy (Caddy): the client IP then comes from `X-Forwarded-For`.
     pub trust_proxy: bool,
+    /// `None` when the client id is empty: the provider is disabled.
+    pub google: Option<ProviderConfig>,
+    pub kakao: Option<ProviderConfig>,
+}
+
+#[derive(Clone)]
+pub struct ProviderConfig {
+    pub client_id: String,
+    /// Empty: none is sent (allowed for Kakao).
+    pub client_secret: String,
+    pub auth_url: String,
+    pub token_url: String,
+    pub userinfo_url: String,
+    pub scopes: Vec<String>,
+}
+
+impl fmt::Debug for ProviderConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ProviderConfig")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"<redacted>")
+            .field("auth_url", &self.auth_url)
+            .field("token_url", &self.token_url)
+            .field("userinfo_url", &self.userinfo_url)
+            .field("scopes", &self.scopes)
+            .finish()
+    }
 }
 
 // Hand-written so the password inside the database URLs never reaches a log line.
@@ -21,6 +48,8 @@ impl fmt::Debug for Config {
             .field("bind_addr", &self.bind_addr)
             .field("frontend_origin", &self.frontend_origin)
             .field("trust_proxy", &self.trust_proxy)
+            .field("google", &self.google)
+            .field("kakao", &self.kakao)
             .finish()
     }
 }
@@ -48,12 +77,28 @@ impl Config {
         let trust_proxy = env_or("APP_TRUST_PROXY", "false")
             .parse()
             .map_err(|_| ConfigError::Invalid("APP_TRUST_PROXY", "must be true or false".into()))?;
+        let google = provider(
+            "GOOGLE",
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            "https://oauth2.googleapis.com/token",
+            "https://openidconnect.googleapis.com/v1/userinfo",
+            &["openid", "email", "profile"],
+        );
+        let kakao = provider(
+            "KAKAO",
+            "https://kauth.kakao.com/oauth/authorize",
+            "https://kauth.kakao.com/oauth/token",
+            "https://kapi.kakao.com/v2/user/me",
+            &["profile_nickname", "account_email"],
+        );
         Ok(Config {
             database_url,
             app_database_url,
             bind_addr,
             frontend_origin,
             trust_proxy,
+            google,
+            kakao,
         })
     }
 }
@@ -69,6 +114,26 @@ fn check_origin(origin: &str) -> Result<(), &'static str> {
     }
     HeaderValue::from_str(origin).map_err(|_| "contains characters not allowed in a header")?;
     Ok(())
+}
+
+/// From `{prefix}_CLIENT_ID` / `{prefix}_CLIENT_SECRET`; `None` when the id is empty or unset.
+fn provider(
+    prefix: &str,
+    auth_url: &str,
+    token_url: &str,
+    userinfo_url: &str,
+    scopes: &[&str],
+) -> Option<ProviderConfig> {
+    let var = |name: &str| std::env::var(format!("{prefix}_{name}")).unwrap_or_default();
+    let client_id = var("CLIENT_ID");
+    (!client_id.is_empty()).then(|| ProviderConfig {
+        client_id,
+        client_secret: var("CLIENT_SECRET"),
+        auth_url: auth_url.into(),
+        token_url: token_url.into(),
+        userinfo_url: userinfo_url.into(),
+        scopes: scopes.iter().map(|s| s.to_string()).collect(),
+    })
 }
 
 fn env_or(key: &str, default: &str) -> String {
@@ -87,10 +152,21 @@ mod tests {
             bind_addr: "127.0.0.1:8080".parse().unwrap(),
             frontend_origin: "http://localhost:5173".into(),
             trust_proxy: false,
+            google: Some(ProviderConfig {
+                client_id: "google-id".into(),
+                client_secret: "g-s3cret3".into(),
+                auth_url: String::new(),
+                token_url: String::new(),
+                userinfo_url: String::new(),
+                scopes: vec![],
+            }),
+            kakao: None,
         };
         let printed = format!("{config:?}");
         assert!(!printed.contains("s3cret"), "{printed}");
         assert!(!printed.contains("s3cret2"), "{printed}");
+        assert!(!printed.contains("g-s3cret3"), "{printed}");
+        assert!(printed.contains("google-id"), "{printed}");
         assert!(printed.contains("http://localhost:5173"), "{printed}");
     }
 

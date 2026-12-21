@@ -14,11 +14,14 @@ fn state(pool: PgPool) -> AppState {
         bind_addr: "127.0.0.1:0".parse().unwrap(),
         frontend_origin: "http://localhost:5173".into(),
         trust_proxy: false,
+        google: None,
+        kakao: None,
     };
     AppState {
         pool,
         config: Arc::new(config),
         rate_limiter: Arc::new(RateLimiter::default()),
+        http: reqwest::Client::new(),
     }
 }
 

@@ -1,3 +1,4 @@
+pub mod identities;
 pub mod invites;
 pub mod sessions;
 pub mod users;

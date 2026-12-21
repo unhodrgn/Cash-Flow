@@ -2,6 +2,7 @@ pub(crate) mod auth;
 mod extract;
 pub(crate) mod health;
 pub(crate) mod me;
+pub(crate) mod oauth;
 
 pub use extract::ApiJson;
 
@@ -20,6 +21,8 @@ pub fn router() -> Router<AppState> {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/logout-all", post(auth::logout_all))
+        .route("/auth/oauth/{provider}/start", get(oauth::start))
+        .route("/auth/oauth/{provider}/callback", get(oauth::callback))
         .route(
             "/openapi.json",
             get(|| async { Json(crate::openapi::openapi()) }),

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO oauth_identities (user_id, provider, provider_user_id, email)\n         VALUES ($1, $2, $3, $4::text::citext)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d4b8b9ce55a6b461ec8a65334f40f22627c896f451adaaa3ea9da900d8cbb43"
+}

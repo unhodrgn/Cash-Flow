@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/oauth/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["start"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -234,6 +266,72 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    callback: {
+        parameters: {
+            query?: {
+                /** @description Authorization code from the provider */
+                code?: string;
+                /** @description Must equal the state in the `cashflow_oauth` cookie */
+                state?: string;
+            };
+            header?: never;
+            path: {
+                /** @description `google` or `kakao` */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to `/`, `/settings?welcome=1`, `/settings?linked=<p>`, `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use>&provider=<p>`; clears `cashflow_oauth` and sets the session cookie when signed in */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description provider_not_configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: {
+                /** @description `login` (default) or `link` (needs a session at the callback) */
+                mode?: string;
+                /** @description Invite code; needed to sign up a new user */
+                invite?: string;
+            };
+            header?: never;
+            path: {
+                /** @description `google` or `kakao` */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the provider; sets the `cashflow_oauth` cookie */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description provider_not_configured */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

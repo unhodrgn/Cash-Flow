@@ -1,0 +1,474 @@
+mod common;
+
+use std::sync::{Arc, Mutex};
+
+use axum::{
+    Form, Json, Router,
+    body::Body,
+    extract::State,
+    http::{HeaderMap, Request, StatusCode, header},
+    routing::{get, post},
+};
+use cashflow_api::{
+    AppState, Config, app,
+    auth::{rate_limit::RateLimiter, token},
+    config::ProviderConfig,
+};
+use common::app_pool;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use std::collections::HashMap;
+use tower::ServiceExt;
+
+/// What the mock provider returns from `/userinfo`, and the last form posted to `/token`.
+#[derive(Clone, Default)]
+struct Mock {
+    user: Arc<Mutex<Value>>,
+    token_form: Arc<Mutex<HashMap<String, String>>>,
+}
+
+impl Mock {
+    fn set_user(&self, user: Value) {
+        *self.user.lock().unwrap() = user;
+    }
+}
+
+/// Mock OAuth provider on 127.0.0.1:0; returns its base URL.
+async fn mock_provider(mock: Mock) -> String {
+    let router = Router::new()
+        .route(
+            "/token",
+            post(
+                |State(m): State<Mock>, Form(form): Form<HashMap<String, String>>| async move {
+                    let ok = form.get("code").map(String::as_str) == Some("good-code");
+                    *m.token_form.lock().unwrap() = form;
+                    if !ok {
+                        return (StatusCode::BAD_REQUEST, Json(json!({"error": "invalid_grant"})));
+                    }
+                    (
+                        StatusCode::OK,
+                        Json(json!({"access_token": "at", "token_type": "bearer", "expires_in": 3600})),
+                    )
+                },
+            ),
+        )
+        .route(
+            "/userinfo",
+            get(|State(m): State<Mock>, headers: HeaderMap| async move {
+                if headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())
+                    != Some("Bearer at")
+                {
+                    return (StatusCode::UNAUTHORIZED, Json(json!({})));
+                }
+                (StatusCode::OK, Json(m.user.lock().unwrap().clone()))
+            }),
+        )
+        .with_state(mock);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    base
+}
+
+fn provider(base: &str, secret: &str, scopes: &[&str]) -> ProviderConfig {
+    ProviderConfig {
+        client_id: "client-id".into(),
+        client_secret: secret.into(),
+        auth_url: format!("{base}/auth"),
+        token_url: format!("{base}/token"),
+        userinfo_url: format!("{base}/userinfo"),
+        scopes: scopes.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+async fn state(owner: &PgPool, mock: &Mock) -> AppState {
+    let base = mock_provider(mock.clone()).await;
+    AppState {
+        pool: app_pool(owner).await,
+        config: Arc::new(Config {
+            database_url: String::new(),
+            app_database_url: String::new(),
+            bind_addr: "127.0.0.1:0".parse().unwrap(),
+            frontend_origin: "http://localhost:5173".into(),
+            trust_proxy: false,
+            google: Some(provider(&base, "g-secret", &["openid", "email", "profile"])),
+            kakao: Some(provider(&base, "", &["profile_nickname", "account_email"])),
+        }),
+        rate_limiter: Arc::new(RateLimiter::default()),
+        http: reqwest::Client::new(),
+    }
+}
+
+async fn get_req(state: &AppState, uri: &str, cookie: Option<String>) -> (StatusCode, HeaderMap) {
+    let mut req = Request::builder().uri(uri);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    let res = app(state.clone())
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    (res.status(), res.headers().clone())
+}
+
+fn location(headers: &HeaderMap) -> String {
+    headers[header::LOCATION].to_str().unwrap().to_string()
+}
+
+/// Value of the Set-Cookie named `name`, if one is set.
+fn set_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .find_map(|c| c.strip_prefix(&format!("{name}=")))
+        .map(|c| c.split(';').next().unwrap().to_string())
+}
+
+fn query_param(url: &str, key: &str) -> String {
+    let query = url.split_once('?').unwrap().1;
+    query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(&format!("{key}=")))
+        .unwrap()
+        .to_string()
+}
+
+/// Runs start + callback; returns the callback's Location and the new session cookie, if any.
+async fn flow(
+    state: &AppState,
+    provider: &str,
+    query: &str,
+    session: Option<&str>,
+) -> (String, Option<String>) {
+    let (status, headers) = get_req(
+        state,
+        &format!("/api/v1/auth/oauth/{provider}/start?{query}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND);
+    let s = query_param(&location(&headers), "state");
+    let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
+    let mut cookie = format!("cashflow_oauth={oauth}");
+    if let Some(sess) = session {
+        cookie.push_str(&format!("; cashflow_session={sess}"));
+    }
+    let (status, headers) = get_req(
+        state,
+        &format!("/api/v1/auth/oauth/{provider}/callback?code=good-code&state={s}"),
+        Some(cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(
+        set_cookie(&headers, "cashflow_oauth").as_deref(),
+        Some(""),
+        "callback always clears the oauth cookie"
+    );
+    (location(&headers), set_cookie(&headers, "cashflow_session"))
+}
+
+async fn invite(pool: &PgPool, tag: &str, max_uses: i32) -> String {
+    let code = tag.repeat(64 / tag.len());
+    sqlx::query(
+        "INSERT INTO invites (code_hash, max_uses, expires_at) VALUES ($1, $2, now() + interval '1 day')",
+    )
+    .bind(token::hash(&code).unwrap().to_vec())
+    .bind(max_uses)
+    .execute(pool)
+    .await
+    .unwrap();
+    code
+}
+
+async fn count(pool: &PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn google_user(sub: &str, email: &str) -> Value {
+    json!({"sub": sub, "email": email, "email_verified": true, "name": "Ann Google"})
+}
+
+#[sqlx::test]
+async fn start_redirects_with_pkce_and_state(pool: PgPool) {
+    let mock = Mock::default();
+    let state = state(&pool, &mock).await;
+    let (status, headers) =
+        get_req(&state, "/api/v1/auth/oauth/google/start?mode=login", None).await;
+    assert_eq!(status, StatusCode::FOUND);
+    let loc = location(&headers);
+    assert!(loc.contains("code_challenge_method=S256"), "{loc}");
+    assert!(loc.contains("code_challenge="), "{loc}");
+    assert!(
+        loc.contains(
+            "redirect_uri=http%3A%2F%2Flocalhost%3A5173%2Fapi%2Fv1%2Fauth%2Foauth%2Fgoogle%2Fcallback"
+        ),
+        "{loc}"
+    );
+    let s = query_param(&loc, "state");
+    assert!(!s.is_empty());
+    let raw = headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .find(|c| c.starts_with("cashflow_oauth="))
+        .unwrap();
+    assert!(raw.starts_with(&format!("cashflow_oauth={s}.")), "{raw}");
+    for attr in [
+        "HttpOnly",
+        "Secure",
+        "SameSite=Lax",
+        "Path=/api/v1/auth/oauth",
+        "Max-Age=600",
+    ] {
+        assert!(raw.contains(attr), "{raw}");
+    }
+
+    let (status, _) = get_req(&state, "/api/v1/auth/oauth/github/start", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn disabled_provider_is_404(pool: PgPool) {
+    let mock = Mock::default();
+    let mut state = state(&pool, &mock).await;
+    let mut config = (*state.config).clone();
+    config.kakao = None;
+    state.config = Arc::new(config);
+    let res = app(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/oauth/kakao/start")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["error"]["code"], "provider_not_configured");
+}
+
+#[sqlx::test]
+async fn callback_rejects_bad_state(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 5).await;
+    let (_, headers) = get_req(
+        &state,
+        &format!("/api/v1/auth/oauth/google/start?mode=login&invite={code}"),
+        None,
+    )
+    .await;
+    let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
+    let callback = "/api/v1/auth/oauth/google/callback?code=good-code";
+
+    for (uri, cookie) in [
+        (
+            format!("{callback}&state=wrong"),
+            Some(format!("cashflow_oauth={oauth}")),
+        ),
+        (
+            callback.to_string(),
+            Some(format!("cashflow_oauth={oauth}")),
+        ),
+        (
+            format!(
+                "{callback}&state={}",
+                query_param(&location(&headers), "state")
+            ),
+            None,
+        ),
+    ] {
+        let (status, headers) = get_req(&state, &uri, cookie).await;
+        assert_eq!(status, StatusCode::FOUND);
+        assert_eq!(
+            location(&headers),
+            "/login?error=oauth_failed&provider=google"
+        );
+        assert_eq!(set_cookie(&headers, "cashflow_session"), None);
+        assert_eq!(set_cookie(&headers, "cashflow_oauth").as_deref(), Some(""));
+    }
+    assert_eq!(count(&pool, "users").await, 0);
+}
+
+#[sqlx::test]
+async fn failed_code_exchange_is_oauth_failed(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let (_, headers) = get_req(&state, "/api/v1/auth/oauth/google/start?mode=login", None).await;
+    let s = query_param(&location(&headers), "state");
+    let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
+    let (status, headers) = get_req(
+        &state,
+        &format!("/api/v1/auth/oauth/google/callback?code=bad-code&state={s}"),
+        Some(format!("cashflow_oauth={oauth}")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(
+        location(&headers),
+        "/login?error=oauth_failed&provider=google"
+    );
+    assert_eq!(set_cookie(&headers, "cashflow_session"), None);
+}
+
+#[sqlx::test]
+async fn oauth_signup_needs_invite(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+
+    let (loc, session) = flow(&state, "google", "mode=login", None).await;
+    assert_eq!(loc, "/login?error=invite_required&provider=google");
+    assert_eq!(session, None);
+    assert_eq!(count(&pool, "users").await, 0);
+
+    let code = invite(&pool, "ab", 1).await;
+    let (loc, session) = flow(&state, "google", &format!("mode=login&invite={code}"), None).await;
+    assert_eq!(loc, "/settings?welcome=1");
+    assert!(session.is_some_and(|s| !s.is_empty()));
+    let user: (Option<String>, String, String, String, String) = sqlx::query_as(
+        "SELECT email::text, display_name, locale, base_currency::text, timezone FROM users",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        user,
+        (
+            Some("ann@x.com".into()),
+            "Ann Google".into(),
+            "en".into(),
+            "USD".into(),
+            "UTC".into()
+        )
+    );
+    assert_eq!(count(&pool, "oauth_identities").await, 1);
+    let form = mock.token_form.lock().unwrap().clone();
+    assert_eq!(form["client_id"], "client-id");
+    assert_eq!(form["client_secret"], "g-secret");
+    assert!(form.contains_key("code_verifier"));
+}
+
+#[sqlx::test]
+async fn known_identity_logs_in(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 1).await;
+    let (_, first) = flow(&state, "google", &format!("mode=login&invite={code}"), None).await;
+
+    let (loc, second) = flow(&state, "google", "mode=login", None).await;
+    assert_eq!(loc, "/");
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert_ne!(first, second);
+    assert_eq!(count(&pool, "users").await, 1);
+    let owners: i64 = sqlx::query_scalar("SELECT count(DISTINCT user_id) FROM sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((count(&pool, "sessions").await, owners), (2, 1));
+}
+
+#[sqlx::test]
+async fn link_requires_session_and_unique_identity(pool: PgPool) {
+    let mock = Mock::default();
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 2).await;
+    let signup = format!("mode=login&invite={code}");
+
+    mock.set_user(json!({"id": 1, "kakao_account": {"profile": {"nickname": "Ann"}}}));
+    let (_, ann) = flow(&state, "kakao", &signup, None).await;
+    mock.set_user(json!({"id": 2, "kakao_account": {"profile": {"nickname": "Bo"}}}));
+    let (_, bo) = flow(&state, "kakao", &signup, None).await;
+    let (ann, bo) = (ann.unwrap(), bo.unwrap());
+
+    mock.set_user(google_user("g1", "ann@gmail.com"));
+    let (loc, session) = flow(&state, "google", "mode=link", None).await;
+    assert_eq!(loc, "/login?error=oauth_failed&provider=google");
+    assert_eq!(session, None);
+
+    let (loc, session) = flow(&state, "google", "mode=link", Some(&ann)).await;
+    assert_eq!(loc, "/settings?linked=google");
+    assert_eq!(session, None);
+    let linked: Vec<String> = sqlx::query_scalar(
+        "SELECT u.display_name FROM oauth_identities i JOIN users u ON u.id = i.user_id
+         WHERE i.provider = 'google'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(linked, ["Ann"]);
+
+    let (loc, _) = flow(&state, "google", "mode=link", Some(&bo)).await;
+    assert_eq!(loc, "/settings?error=identity_in_use&provider=google");
+    assert_eq!(count(&pool, "oauth_identities").await, 3);
+}
+
+#[sqlx::test]
+async fn verified_email_of_existing_user_is_not_auto_linked(pool: PgPool) {
+    let mock = Mock::default();
+    sqlx::query(
+        "INSERT INTO users (email, password_hash, display_name, locale, base_currency, timezone)
+         VALUES ('a@x.com', 'hash', 'A', 'en', 'USD', 'UTC')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    mock.set_user(google_user("g-new", "A@x.com"));
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 1).await;
+
+    let (loc, session) = flow(&state, "google", &format!("mode=login&invite={code}"), None).await;
+    assert_eq!(loc, "/login?error=email_in_use&provider=google");
+    assert_eq!(session, None);
+    assert_eq!(count(&pool, "oauth_identities").await, 0);
+    assert_eq!(count(&pool, "users").await, 1);
+    let used: i32 = sqlx::query_scalar("SELECT used_count FROM invites")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(used, 0, "the invite is not consumed");
+}
+
+#[sqlx::test]
+async fn kakao_without_email_works(pool: PgPool) {
+    let mock = Mock::default();
+    // Unverified email is ignored; no email at all is fine.
+    mock.set_user(json!({
+        "id": 4242,
+        "kakao_account": {"email": "x@y.com", "is_email_verified": false, "profile": {"nickname": ""}}
+    }));
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 1).await;
+    let (loc, session) = flow(&state, "kakao", &format!("mode=login&invite={code}"), None).await;
+    assert_eq!(loc, "/settings?welcome=1");
+    assert!(session.is_some());
+    let (email, name): (Option<String>, String) =
+        sqlx::query_as("SELECT email::text, display_name FROM users")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((email, name.as_str()), (None, "User"));
+    let id: String = sqlx::query_scalar("SELECT provider_user_id FROM oauth_identities")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(id, "4242");
+    let form = mock.token_form.lock().unwrap().clone();
+    assert!(
+        !form.contains_key("client_secret"),
+        "empty secret is not sent"
+    );
+}
