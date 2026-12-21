@@ -1,0 +1,203 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RouterProvider, createMemoryRouter } from 'react-router'
+import { routes } from '@/app/routes'
+import i18n from '@/i18n'
+import { ThemeProvider } from '@/theme/ThemeProvider'
+
+// openapi-fetch captures globalThis.fetch when the client module loads, so mock it before imports.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn()
+  globalThis.fetch = mock
+  return mock
+})
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+const me = { id: 'u1', display_name: 'Minh', email: 'a@b.co', locale: 'ko', base_currency: 'KRW', timezone: 'Asia/Seoul', has_password: true, identities: [] }
+
+/** Routes a fetch by "METHOD /path" to a response. */
+function serve(handlers: Record<string, () => Response>) {
+  fetchMock.mockImplementation((req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    return Promise.resolve(handlers[key]?.() ?? json(404, { error: { code: 'not_found', message: '' } }))
+  })
+}
+
+function renderAt(path: string) {
+  render(
+    <ThemeProvider>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+    </ThemeProvider>,
+  )
+}
+
+beforeEach(() => i18n.changeLanguage('en'))
+afterEach(() => {
+  cleanup()
+  fetchMock.mockReset()
+  localStorage.clear()
+})
+
+it('redirects to login on 401', async () => {
+  serve({ 'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }) })
+  renderAt('/')
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+})
+
+it('login sets language from profile', async () => {
+  serve({
+    'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }),
+    'POST /api/v1/auth/login': () => json(200, me),
+    'GET /api/v1/health': () => json(200, { status: 'ok', database: 'ok' }),
+  })
+  renderAt('/login')
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse battery' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  expect(await screen.findByText('안녕하세요, Minh님')).toBeTruthy()
+  expect(i18n.language).toBe('ko')
+})
+
+it('signup shows field errors', async () => {
+  serve({
+    'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }),
+    'POST /api/v1/auth/signup': () =>
+      json(422, { error: { code: 'validation', message: '', fields: { password: 'too_short' } } }),
+  })
+  renderAt('/signup')
+  fireEvent.submit((await screen.findByLabelText('Password')).closest('form')!)
+  const field = await screen.findByText('Too short')
+  expect(screen.getByLabelText('Password').getAttribute('aria-describedby')).toContain(field.id)
+})
+
+it('signup reads invite from the link', async () => {
+  serve({ 'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }) })
+  renderAt('/signup?invite=abc')
+  const input = (await screen.findByLabelText('Invite code')) as HTMLInputElement
+  await waitFor(() => expect(input.value).toBe('abc'))
+})
+
+it('login page shows oauth error', async () => {
+  serve({ 'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }) })
+  renderAt('/login?error=oauth_failed&provider=kakao')
+  expect(await screen.findByText('Signing in with Kakao failed')).toBeTruthy()
+})
+
+const unauth = () => json(401, { error: { code: 'unauthenticated', message: '' } })
+const health = () => json(200, { status: 'ok', database: 'ok' })
+
+it('shows an error, not the login page, when /me fails with 500', async () => {
+  serve({ 'GET /api/v1/me': () => json(500, { error: { code: 'internal', message: '' } }) })
+  renderAt('/')
+  expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
+})
+
+it('logged-in user on /login is sent home', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'GET /api/v1/health': health })
+  renderAt('/login')
+  expect(await screen.findByText('Hello, Minh')).toBeTruthy()
+})
+
+it('logout posts and shows the login page, even when the request fails', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'GET /api/v1/health': health })
+  renderAt('/')
+  await screen.findByText('Hello, Minh')
+  fetchMock.mockImplementation((req: Request) =>
+    req.method === 'POST' ? Promise.reject(new TypeError('offline')) : Promise.resolve(json(200, { ...me, locale: 'en' })),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+  const posts = fetchMock.mock.calls.map(([r]: Request[]) => `${r.method} ${new URL(r.url).pathname}`)
+  expect(posts).toContain('POST /api/v1/auth/logout')
+})
+
+it('logout sends POST /auth/logout', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'GET /api/v1/health': health, 'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }) })
+  renderAt('/')
+  fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+  const posts = fetchMock.mock.calls.map(([r]: Request[]) => `${r.method} ${new URL(r.url).pathname}`)
+  expect(posts).toContain('POST /api/v1/auth/logout')
+})
+
+it('language switch when logged in PATCHes /me and updates the cache', async () => {
+  let patched: unknown
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'PATCH /api/v1/me') {
+      patched = await req.json()
+      return json(200, { ...me, locale: 'vi' })
+    }
+    if (key === 'GET /api/v1/me') return json(200, { ...me, locale: 'en' })
+    return health()
+  })
+  renderAt('/')
+  await screen.findByText('Hello, Minh')
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
+  expect(await screen.findByText('Xin chào, Minh')).toBeTruthy()
+  expect(patched).toEqual({ locale: 'vi' })
+})
+
+it('language switch survives a failed PATCH', async () => {
+  fetchMock.mockImplementation(async (req: Request) => {
+    if (req.method === 'PATCH') throw new TypeError('offline')
+    if (new URL(req.url).pathname === '/api/v1/me') return json(200, { ...me, locale: 'en' })
+    return health()
+  })
+  renderAt('/')
+  await screen.findByText('Hello, Minh')
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
+  expect(await screen.findByText('Xin chào, Minh')).toBeTruthy()
+})
+
+it('signup preselects currency from language and sends the timezone', async () => {
+  await i18n.changeLanguage('ko')
+  let body: Record<string, string> = {}
+  fetchMock.mockImplementation(async (req: Request) => {
+    if (req.method === 'POST') {
+      body = await req.json()
+      return json(422, { error: { code: 'validation', message: '', fields: {} } })
+    }
+    return unauth()
+  })
+  renderAt('/signup?invite=abc')
+  const select = (await screen.findByLabelText('통화')) as HTMLSelectElement
+  expect(select.value).toBe('KRW')
+  fireEvent.submit(select.closest('form')!)
+  await waitFor(() => expect(body.base_currency).toBe('KRW'))
+  expect(body.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(body.locale).toBe('ko')
+})
+
+it('signup OAuth links carry the invite', async () => {
+  serve({ 'GET /api/v1/me': unauth })
+  renderAt('/signup?invite=abc')
+  const link = await screen.findByRole('link', { name: 'Continue with Kakao' })
+  expect(link.getAttribute('href')).toBe('/api/v1/auth/oauth/kakao/start?invite=abc')
+})
+
+it('keeps the app when a background /me refetch fails', async () => {
+  let fail = false
+  fetchMock.mockImplementation(async (req: Request) => {
+    if (new URL(req.url).pathname === '/api/v1/me') {
+      return fail ? json(500, { error: { code: 'internal', message: '' } }) : json(200, { ...me, locale: 'en' })
+    }
+    return health()
+  })
+  renderAt('/')
+  await screen.findByText('Hello, Minh')
+  fail = true
+  const before = fetchMock.mock.calls.length
+  focusManager.setFocused(false)
+  focusManager.setFocused(true) // window focus triggers a refetch of the stale query
+  await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Hello, Minh')).toBeTruthy()
+})

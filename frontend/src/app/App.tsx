@@ -1,13 +1,37 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, useNavigate } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { useMe } from '@/features/auth/useMe'
+import { api } from '@/lib/api/client'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 
-const queryClient = new QueryClient()
+function LogoutButton() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { data: me } = useMe()
+  if (!me) return null
+  async function logout() {
+    try {
+      await api.POST('/api/v1/auth/logout') // always 204 and clears the cookie
+    } finally {
+      queryClient.setQueryData(['me'], null)
+      void navigate('/login')
+    }
+  }
+  return (
+    <Button variant="ghost" onClick={() => void logout().catch(() => {})}>
+      {t('auth.logout')}
+    </Button>
+  )
+}
 
 export default function App() {
   const { t } = useTranslation()
+  const [queryClient] = useState(() => new QueryClient())
   return (
     <QueryClientProvider client={queryClient}>
       <div className="min-h-svh bg-background text-foreground">
@@ -17,6 +41,7 @@ export default function App() {
           </Link>
           <div className="flex items-center gap-1">
             <ThemeToggle />
+            <LogoutButton />
             <LanguageSwitcher />
           </div>
         </header>

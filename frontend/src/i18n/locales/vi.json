@@ -3,7 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "Ghi chép trong vài giây. Biết tiền của bạn đi đâu."
+    "tagline": "Ghi chép trong vài giây. Biết tiền của bạn đi đâu.",
+    "greeting": "Xin chào, {{name}}"
   },
   "health": {
     "ok": "Đã kết nối máy chủ",
@@ -19,5 +20,36 @@
   },
   "notFound": {
     "title": "Không tìm thấy trang"
+  },
+  "auth": {
+    "login": "Đăng nhập",
+    "signup": "Tạo tài khoản",
+    "logout": "Đăng xuất",
+    "logoutAll": "Đăng xuất trên mọi thiết bị",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "passwordHint": "Ít nhất 10 ký tự",
+    "displayName": "Tên hiển thị",
+    "inviteCode": "Mã mời",
+    "continueWith": "Tiếp tục với {{provider}}",
+    "noAccount": "Chưa có tài khoản? Bạn cần mã mời.",
+    "baseCurrency": "Tiền tệ"
+  },
+  "errors": {
+    "invalid_credentials": "Email hoặc mật khẩu không đúng",
+    "invite_invalid": "Mã mời không hợp lệ hoặc đã hết hạn",
+    "invite_required": "Cần có mã mời để tạo tài khoản",
+    "email_in_use": "Email này đã được dùng. Hãy đăng nhập rồi liên kết trong Cài đặt.",
+    "identity_in_use": "Tài khoản {{provider}} này đã liên kết với người dùng khác",
+    "oauth_failed": "Đăng nhập bằng {{provider}} không thành công",
+    "rate_limited": "Thử quá nhiều lần. Vui lòng đợi rồi thử lại.",
+    "validation": "Vui lòng kiểm tra các trường được đánh dấu",
+    "unknown": "Đã xảy ra lỗi. Vui lòng thử lại."
+  },
+  "fieldErrors": {
+    "too_short": "Quá ngắn",
+    "too_long": "Quá dài",
+    "required": "Bắt buộc",
+    "invalid": "Không hợp lệ"
   }
 }

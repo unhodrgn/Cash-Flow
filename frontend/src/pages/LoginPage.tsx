@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, Navigate, useSearchParams } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Field } from '@/features/auth/Field'
+import { OAuthButtons } from '@/features/auth/OAuthButtons'
+import { useMe } from '@/features/auth/useMe'
+import { useAuthSubmit } from '@/features/auth/useAuthSubmit'
+import { api } from '@/lib/api/client'
+
+export default function LoginPage() {
+  const { t } = useTranslation()
+  const [params] = useSearchParams()
+  const { data: me } = useMe()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const { submit, error, busy } = useAuthSubmit(() =>
+    api.POST('/api/v1/auth/login', { body: { email, password } }),
+  )
+
+  // Redirected back from OAuth: /login?error=<code>&provider=<google|kakao>
+  const oauthCode = params.get('error')
+  const provider = params.get('provider') === 'kakao' ? 'Kakao' : 'Google'
+  const message = error
+    ? t(error)
+    : oauthCode && t(`errors.${oauthCode}`, { provider, defaultValue: t('errors.unknown') })
+
+  if (me) return <Navigate to="/" replace />
+
+  return (
+    <Card className="mx-auto w-full max-w-sm">
+      <CardHeader>
+        <h1 className="text-lg font-medium">{t('auth.login')}</h1>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {message && (
+          <p role="alert" className="text-sm text-destructive">
+            {message}
+          </p>
+        )}
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Field label={t('auth.password')} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Button type="submit" disabled={busy}>
+            {t('auth.login')}
+          </Button>
+        </form>
+        <OAuthButtons />
+        <p className="text-sm text-muted-foreground">
+          {t('auth.noAccount')} <Link to="/signup" className="underline">{t('auth.signup')}</Link>
+        </p>
+      </CardContent>
+    </Card>
+  )
+}

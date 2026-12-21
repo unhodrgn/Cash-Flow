@@ -3,7 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "几秒记一笔，看清钱去了哪里。"
+    "tagline": "几秒记一笔，看清钱去了哪里。",
+    "greeting": "你好，{{name}}"
   },
   "health": {
     "ok": "服务器已连接",
@@ -19,5 +20,36 @@
   },
   "notFound": {
     "title": "页面未找到"
+  },
+  "auth": {
+    "login": "登录",
+    "signup": "创建账户",
+    "logout": "退出登录",
+    "logoutAll": "在所有设备上退出",
+    "email": "邮箱",
+    "password": "密码",
+    "passwordHint": "至少 10 个字符",
+    "displayName": "显示名称",
+    "inviteCode": "邀请码",
+    "continueWith": "使用 {{provider}} 继续",
+    "noAccount": "没有账户？需要邀请码。",
+    "baseCurrency": "货币"
+  },
+  "errors": {
+    "invalid_credentials": "邮箱或密码不正确",
+    "invite_invalid": "邀请码无效或已过期",
+    "invite_required": "创建账户需要邀请码",
+    "email_in_use": "该邮箱已被使用。请先登录，再在设置中关联。",
+    "identity_in_use": "此 {{provider}} 账户已关联到其他用户",
+    "oauth_failed": "使用 {{provider}} 登录失败",
+    "rate_limited": "尝试次数过多，请稍后再试。",
+    "validation": "请检查标出的字段",
+    "unknown": "出了点问题，请重试。"
+  },
+  "fieldErrors": {
+    "too_short": "太短",
+    "too_long": "太长",
+    "required": "必填",
+    "invalid": "无效"
   }
 }

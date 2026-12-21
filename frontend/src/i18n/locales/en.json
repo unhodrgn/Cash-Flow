@@ -3,7 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "Record in seconds. See where your money goes."
+    "tagline": "Record in seconds. See where your money goes.",
+    "greeting": "Hello, {{name}}"
   },
   "health": {
     "ok": "Server connected",
@@ -19,5 +20,36 @@
   },
   "notFound": {
     "title": "Page not found"
+  },
+  "auth": {
+    "login": "Log in",
+    "signup": "Create account",
+    "logout": "Log out",
+    "logoutAll": "Log out on all devices",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 10 characters",
+    "displayName": "Display name",
+    "inviteCode": "Invite code",
+    "continueWith": "Continue with {{provider}}",
+    "noAccount": "No account? You need an invite code.",
+    "baseCurrency": "Currency"
+  },
+  "errors": {
+    "invalid_credentials": "Incorrect email or password",
+    "invite_invalid": "This invite code is invalid or has expired",
+    "invite_required": "You need an invite code to create an account",
+    "email_in_use": "This email is already in use. Log in, then link it in Settings.",
+    "identity_in_use": "This {{provider}} account is linked to another user",
+    "oauth_failed": "Signing in with {{provider}} failed",
+    "rate_limited": "Too many attempts. Please wait and try again.",
+    "validation": "Please check the highlighted fields",
+    "unknown": "Something went wrong. Please try again."
+  },
+  "fieldErrors": {
+    "too_short": "Too short",
+    "too_long": "Too long",
+    "required": "Required",
+    "invalid": "Invalid"
   }
 }

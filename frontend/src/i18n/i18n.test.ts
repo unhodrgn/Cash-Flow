@@ -10,6 +10,8 @@ import zh from './locales/zh.json'
 
 // The tagline is what is under test; the health badge would make a real network call.
 vi.mock('@/features/health/HealthBadge', () => ({ HealthBadge: () => null }))
+// HomePage also reads the signed-in user, which needs a query client.
+vi.mock('@/features/auth/useMe', () => ({ useMe: () => ({ data: null }) }))
 
 afterEach(() => {
   cleanup()
