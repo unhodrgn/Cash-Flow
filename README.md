@@ -42,6 +42,7 @@ Run and test the backend (from `backend/`, with the database running):
 
 ```sh
 cargo sqlx migrate run                       # apply migrations
+../scripts/dev-db-app-role.sh                 # once: give the cashflow_app role a local login
 cargo run                                    # API on http://127.0.0.1:8080
 curl -s localhost:8080/api/v1/health         # {"status":"ok","database":"ok"}
 cargo test

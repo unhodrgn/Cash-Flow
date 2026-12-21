@@ -12,15 +12,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let config = Config::from_env()?;
-    // Lazy pool so the server starts even when the database is down; short
+    // Lazy pools so the server starts even when the database is down; short
     // acquire timeout so /health answers 503 quickly instead of hanging 30 s.
-    let pool = PgPoolOptions::new()
-        .acquire_timeout(Duration::from_secs(3))
-        .connect_lazy(&config.database_url)?;
+    let pool_options = || PgPoolOptions::new().acquire_timeout(Duration::from_secs(3));
 
-    if let Err(e) = sqlx::migrate!().run(&pool).await {
+    // Migrations run as the owner; the API itself runs as the non-owner cashflow_app.
+    let owner_pool = pool_options().connect_lazy(&config.database_url)?;
+    if let Err(e) = sqlx::migrate!().run(&owner_pool).await {
         tracing::error!(error = %e, "database migrations failed");
     }
+    let pool = pool_options().connect_lazy(&config.app_database_url)?;
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");

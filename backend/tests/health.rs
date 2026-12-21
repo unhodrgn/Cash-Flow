@@ -10,6 +10,7 @@ use tower::ServiceExt;
 fn state(pool: PgPool) -> AppState {
     let config = Config {
         database_url: String::new(),
+        app_database_url: String::new(),
         bind_addr: "127.0.0.1:0".parse().unwrap(),
         frontend_origin: "http://localhost:5173".into(),
     };

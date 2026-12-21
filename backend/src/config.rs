@@ -5,15 +5,17 @@ use axum::http::HeaderValue;
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
+    pub app_database_url: String,
     pub bind_addr: SocketAddr,
     pub frontend_origin: String,
 }
 
-// Hand-written so the password inside database_url never reaches a log line.
+// Hand-written so the password inside the database URLs never reaches a log line.
 impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Config")
             .field("database_url", &"<redacted>")
+            .field("app_database_url", &"<redacted>")
             .field("bind_addr", &self.bind_addr)
             .field("frontend_origin", &self.frontend_origin)
             .finish()
@@ -32,6 +34,8 @@ impl Config {
     pub fn from_env() -> Result<Config, ConfigError> {
         let database_url =
             std::env::var("DATABASE_URL").map_err(|_| ConfigError::Missing("DATABASE_URL"))?;
+        let app_database_url = std::env::var("APP_DATABASE_URL")
+            .map_err(|_| ConfigError::Missing("APP_DATABASE_URL"))?;
         let bind_addr = env_or("APP_BIND_ADDR", "127.0.0.1:8080").parse().map_err(
             |e: std::net::AddrParseError| ConfigError::Invalid("APP_BIND_ADDR", e.to_string()),
         )?;
@@ -40,6 +44,7 @@ impl Config {
             .map_err(|e| ConfigError::Invalid("APP_FRONTEND_ORIGIN", e.into()))?;
         Ok(Config {
             database_url,
+            app_database_url,
             bind_addr,
             frontend_origin,
         })
@@ -71,11 +76,13 @@ mod tests {
     fn debug_hides_database_url() {
         let config = Config {
             database_url: "postgres://cashflow:s3cret@db/cashflow".into(),
+            app_database_url: "postgres://cashflow_app:s3cret2@db/cashflow".into(),
             bind_addr: "127.0.0.1:8080".parse().unwrap(),
             frontend_origin: "http://localhost:5173".into(),
         };
         let printed = format!("{config:?}");
         assert!(!printed.contains("s3cret"), "{printed}");
+        assert!(!printed.contains("s3cret2"), "{printed}");
         assert!(printed.contains("http://localhost:5173"), "{printed}");
     }
 

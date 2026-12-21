@@ -1,0 +1,174 @@
+mod common;
+
+use cashflow_api::db::{app_tx, user_tx};
+use common::app_pool;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn user(pool: &PgPool, name: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO users (display_name, locale, base_currency, timezone)
+         VALUES ($1, 'en', 'USD', 'UTC') RETURNING id",
+    )
+    .bind(name)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn sqlstate(e: sqlx::Error) -> String {
+    e.as_database_error()
+        .and_then(|d| d.code().map(|c| c.to_string()))
+        .unwrap_or_default()
+}
+
+#[sqlx::test]
+async fn rls_isolates_users(pool: PgPool) {
+    let (a, b) = (user(&pool, "A").await, user(&pool, "B").await);
+    let app = app_pool(&pool).await;
+
+    let mut tx = user_tx(&app, a).await.unwrap();
+    sqlx::query("INSERT INTO counterparties (user_id, name) VALUES ($1, 'mine')")
+        .bind(a)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    // A sees its own row, so an always-false policy cannot pass this test.
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM counterparties")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    tx.commit().await.unwrap();
+
+    let mut tx = user_tx(&app, b).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM counterparties")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    let updated = sqlx::query("UPDATE counterparties SET name = 'x'")
+        .execute(&mut *tx)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(updated, 0);
+    let err = sqlx::query("INSERT INTO counterparties (user_id, name) VALUES ($1, 'theft')")
+        .bind(a)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(err), "42501");
+
+    let mut tx = app_tx(&app).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM counterparties")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test]
+async fn app_role_cannot_bypass_rls(pool: PgPool) {
+    let (a, b) = (user(&pool, "A").await, user(&pool, "B").await);
+    sqlx::query("INSERT INTO counterparties (user_id, name) VALUES ($1, 'mine')")
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let app = app_pool(&pool).await;
+    let mut tx = user_tx(&app, b).await.unwrap();
+    sqlx::query("SET LOCAL row_security = off")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let err = sqlx::query("SELECT * FROM counterparties")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap_err();
+    // 42501 is also plain "permission denied", so check the message too.
+    assert!(err.to_string().contains("row-level security"), "{err}");
+    assert_eq!(sqlstate(err), "42501");
+}
+
+#[sqlx::test]
+async fn app_role_has_auth_grants(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let mut tx = app_tx(&app).await.unwrap();
+    let uid: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (display_name, locale, base_currency, timezone)
+         VALUES ('U', 'en', 'USD', 'UTC') RETURNING id",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (id, user_id, token_hash, expires_at, last_seen_at)
+         VALUES (gen_random_uuid(), $1, '\\x01', now(), now())",
+    )
+    .bind(uid)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO invites (id, code_hash, max_uses, expires_at)
+         VALUES (gen_random_uuid(), '\\x02', 1, now())",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO oauth_identities (id, user_id, provider, provider_user_id)
+         VALUES (gen_random_uuid(), $1, 'google', 'g1')",
+    )
+    .bind(uid)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for sql in [
+        "SELECT count(*) FROM users",
+        "SELECT count(*) FROM sessions",
+        "SELECT count(*) FROM invites",
+        "SELECT count(*) FROM oauth_identities",
+    ] {
+        let n: i64 = sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(n, 1, "{sql}");
+    }
+}
+
+#[sqlx::test]
+async fn reset_role_cannot_escape_rls(pool: PgPool) {
+    let (a, b) = (user(&pool, "A").await, user(&pool, "B").await);
+    sqlx::query("INSERT INTO counterparties (user_id, name) VALUES ($1, 'mine')")
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let app = app_pool(&pool).await;
+    let mut tx = user_tx(&app, b).await.unwrap();
+    sqlx::query("RESET ROLE").execute(&mut *tx).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM counterparties")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    let err = sqlx::query("SET ROLE cashflow")
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(err), "42501");
+}
+
+#[sqlx::test]
+async fn app_role_is_not_privileged(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let row: (bool, bool, String) = sqlx::query_as(
+        "SELECT rolsuper, rolbypassrls, current_user::text FROM pg_roles WHERE rolname = current_user",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    assert_eq!(row, (false, false, "cashflow_app".to_string()));
+}
