@@ -1,6 +1,6 @@
 use utoipa::OpenApi;
 
-use crate::routes::health;
+use crate::routes::{auth, health, me};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -9,7 +9,14 @@ use crate::routes::health;
         version = "0.1.0",
         description = "JSON API for the Cash Flow app"
     ),
-    paths(health::health)
+    paths(
+        health::health,
+        me::get_me,
+        auth::signup,
+        auth::login,
+        auth::logout,
+        auth::logout_all
+    )
 )]
 struct ApiDoc;
 

@@ -1,3 +1,7 @@
+pub mod invites;
+pub mod sessions;
+pub mod users;
+
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 

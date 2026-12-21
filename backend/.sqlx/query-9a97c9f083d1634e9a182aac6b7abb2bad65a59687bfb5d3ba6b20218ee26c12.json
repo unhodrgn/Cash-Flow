@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET last_seen_at = now(), expires_at = now() + interval '30 days'\n             WHERE id = $1 AND last_seen_at < now() - interval '1 hour'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a97c9f083d1634e9a182aac6b7abb2bad65a59687bfb5d3ba6b20218ee26c12"
+}

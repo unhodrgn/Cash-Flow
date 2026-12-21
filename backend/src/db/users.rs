@@ -1,0 +1,89 @@
+use serde::Serialize;
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+#[derive(Serialize, ToSchema, FromRow)]
+pub struct Me {
+    pub id: Uuid,
+    pub email: Option<String>,
+    pub display_name: String,
+    pub locale: String,
+    pub base_currency: String,
+    pub timezone: String,
+    pub has_password: bool,
+    /// OAuth providers linked to the account (`google`, `kakao`).
+    pub identities: Vec<String>,
+}
+
+pub async fn me(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Me> {
+    sqlx::query_as!(
+        Me,
+        r#"SELECT u.id, u.email::text AS "email?", u.display_name, u.locale,
+                  u.base_currency::text AS "base_currency!", u.timezone,
+                  u.password_hash IS NOT NULL AS "has_password!",
+                  ARRAY(SELECT provider FROM oauth_identities WHERE user_id = u.id ORDER BY provider) AS "identities!"
+           FROM users u WHERE u.id = $1"#,
+        id,
+    )
+    .fetch_one(tx)
+    .await
+}
+
+pub struct NewUser<'a> {
+    pub email: &'a str,
+    pub password_hash: &'a str,
+    pub display_name: &'a str,
+    pub locale: &'a str,
+    pub base_currency: &'a str,
+    pub timezone: &'a str,
+}
+
+/// A duplicate email (any case) fails with a unique violation.
+pub async fn insert(tx: &mut PgConnection, u: &NewUser<'_>) -> sqlx::Result<Uuid> {
+    sqlx::query_scalar!(
+        "INSERT INTO users (email, password_hash, display_name, locale, base_currency, timezone)
+         VALUES ($1::text::citext, $2, $3, $4, $5, $6) RETURNING id",
+        u.email,
+        u.password_hash,
+        u.display_name,
+        u.locale,
+        u.base_currency,
+        u.timezone,
+    )
+    .fetch_one(tx)
+    .await
+}
+
+/// (id, password hash) of a live user with a password.
+pub async fn credentials(
+    tx: &mut PgConnection,
+    email: &str,
+) -> sqlx::Result<Option<(Uuid, String)>> {
+    let row = sqlx::query!(
+        r#"SELECT id, password_hash AS "password_hash!" FROM users
+           WHERE email = $1::text::citext AND password_hash IS NOT NULL AND deleted_at IS NULL"#,
+        email,
+    )
+    .fetch_optional(tx)
+    .await?;
+    Ok(row.map(|r| (r.id, r.password_hash)))
+}
+
+pub async fn currency_exists(tx: &mut PgConnection, code: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM currencies WHERE code = $1) AS "exists!""#,
+        code,
+    )
+    .fetch_one(tx)
+    .await
+}
+
+pub async fn timezone_exists(tx: &mut PgConnection, name: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1) AS "exists!""#,
+        name,
+    )
+    .fetch_one(tx)
+    .await
+}

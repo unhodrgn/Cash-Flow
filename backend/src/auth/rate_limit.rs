@@ -37,6 +37,14 @@ impl RateLimiter {
         entry.1 += 1;
         Ok(())
     }
+
+    /// Forgets `key`, e.g. after a successful login.
+    pub fn reset(&self, key: &str) {
+        self.hits
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(key);
+    }
 }
 
 #[cfg(test)]
@@ -54,6 +62,17 @@ mod tests {
         assert!(d <= w);
         assert!(rl.check("b", 2, w, t).is_ok());
         assert!(rl.check("a", 2, w, t + Duration::from_secs(61)).is_ok());
+    }
+
+    #[test]
+    fn reset_clears_the_count() {
+        let rl = RateLimiter::default();
+        let w = Duration::from_secs(60);
+        let t = Instant::now();
+        assert!(rl.check("a", 1, w, t).is_ok());
+        assert!(rl.check("a", 1, w, t).is_err());
+        rl.reset("a");
+        assert!(rl.check("a", 1, w, t).is_ok());
     }
 
     #[test]

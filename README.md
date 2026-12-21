@@ -54,6 +54,16 @@ pnpm build
 pnpm api:generate                            # after changing the API; commit frontend/src/lib/api/
 ```
 
+## Create an invite
+
+Sign-up is invite-only. With the database running (from `backend/`):
+
+```sh
+cargo run --bin create_invite -- [--max-uses N] [--days D]   # defaults: 1 use, 14 days
+```
+
+It prints the code and the sign-up link `{APP_FRONTEND_ORIGIN}/signup?invite=<code>`.
+
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:
