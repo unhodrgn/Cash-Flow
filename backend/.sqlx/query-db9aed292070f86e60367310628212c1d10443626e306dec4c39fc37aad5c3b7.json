@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET display_name = COALESCE($2, display_name), locale = COALESCE($3, locale),\n                base_currency = COALESCE($4::text, base_currency::text)::char(3),\n                timezone = COALESCE($5, timezone)\n         WHERE id = $1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "db9aed292070f86e60367310628212c1d10443626e306dec4c39fc37aad5c3b7"
+}

@@ -15,7 +15,7 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
-        .route("/me", get(me::get_me))
+        .route("/me", get(me::get_me).patch(me::patch_me))
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))

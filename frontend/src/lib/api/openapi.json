@@ -167,6 +167,40 @@
             "description": "Not signed in"
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "patch_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "422": {
+            "description": "validation"
+          }
+        }
       }
     }
   },
@@ -296,6 +330,36 @@
           "ok",
           "degraded"
         ]
+      },
+      "UpdateMe": {
+        "type": "object",
+        "description": "A missing field and `null` both leave the value unchanged.",
+        "properties": {
+          "base_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       }
     }
   }

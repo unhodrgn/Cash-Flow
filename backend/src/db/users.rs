@@ -30,6 +30,31 @@ pub async fn me(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Me> {
     .await
 }
 
+/// `None` leaves a column unchanged.
+pub async fn update_profile(
+    tx: &mut PgConnection,
+    id: Uuid,
+    display_name: Option<&str>,
+    locale: Option<&str>,
+    base_currency: Option<&str>,
+    timezone: Option<&str>,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE users SET display_name = COALESCE($2, display_name), locale = COALESCE($3, locale),
+                base_currency = COALESCE($4::text, base_currency::text)::char(3),
+                timezone = COALESCE($5, timezone)
+         WHERE id = $1 AND deleted_at IS NULL",
+        id,
+        display_name,
+        locale,
+        base_currency,
+        timezone,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 pub struct NewUser<'a> {
     pub email: &'a str,
     pub password_hash: &'a str,

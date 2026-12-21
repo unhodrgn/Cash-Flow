@@ -97,7 +97,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["patch_me"];
         trace?: never;
     };
 }
@@ -137,6 +137,13 @@ export interface components {
         };
         /** @enum {string} */
         Status: "ok" | "degraded";
+        /** @description A missing field and `null` both leave the value unchanged. */
+        UpdateMe: {
+            base_currency?: string | null;
+            display_name?: string | null;
+            locale?: string | null;
+            timezone?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -335,6 +342,44 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    patch_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMe"];
+            };
+        };
+        responses: {
+            /** @description The updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

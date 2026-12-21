@@ -6,6 +6,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
 use serde::Deserialize;
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
@@ -49,6 +50,38 @@ async fn blocking<T: Send + 'static>(
         tracing::error!(error = %e, "blocking task failed");
         ApiError::internal()
     })
+}
+
+/// Checks the profile fields that are `Some`; `display_name` must already be trimmed.
+pub(crate) async fn validate_profile(
+    tx: &mut PgConnection,
+    fields: &mut BTreeMap<&'static str, &'static str>,
+    display_name: Option<&str>,
+    locale: Option<&str>,
+    base_currency: Option<&str>,
+    timezone: Option<&str>,
+) -> sqlx::Result<()> {
+    if let Some(name) = display_name {
+        if name.is_empty() {
+            fields.insert("display_name", "required");
+        } else if name.chars().count() > 50 {
+            fields.insert("display_name", "too_long");
+        }
+    }
+    if locale.is_some_and(|l| !LOCALES.contains(&l)) {
+        fields.insert("locale", "invalid");
+    }
+    if let Some(code) = base_currency
+        && !users::currency_exists(tx, code).await?
+    {
+        fields.insert("base_currency", "invalid");
+    }
+    if let Some(name) = timezone
+        && !users::timezone_exists(tx, name).await?
+    {
+        fields.insert("timezone", "invalid");
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -99,20 +132,15 @@ pub async fn signup(
         10..=128 => None,
         _ => fields.insert("password", "too_long"),
     };
-    if display_name.is_empty() {
-        fields.insert("display_name", "required");
-    } else if display_name.chars().count() > 50 {
-        fields.insert("display_name", "too_long");
-    }
-    if !LOCALES.contains(&req.locale.as_str()) {
-        fields.insert("locale", "invalid");
-    }
-    if !users::currency_exists(&mut tx, &req.base_currency).await? {
-        fields.insert("base_currency", "invalid");
-    }
-    if !users::timezone_exists(&mut tx, &req.timezone).await? {
-        fields.insert("timezone", "invalid");
-    }
+    validate_profile(
+        &mut tx,
+        &mut fields,
+        Some(&display_name),
+        Some(&req.locale),
+        Some(&req.base_currency),
+        Some(&req.timezone),
+    )
+    .await?;
     if !fields.is_empty() {
         return Err(ApiError::validation(fields));
     }

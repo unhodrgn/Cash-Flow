@@ -12,6 +12,7 @@ use crate::routes::{auth, health, me};
     paths(
         health::health,
         me::get_me,
+        me::patch_me,
         auth::signup,
         auth::login,
         auth::logout,
