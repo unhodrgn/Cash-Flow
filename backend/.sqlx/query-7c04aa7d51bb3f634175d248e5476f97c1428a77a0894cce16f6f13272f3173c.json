@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id AS \"id?\" FROM oauth_identities i\n           LEFT JOIN users u ON u.id = i.user_id AND u.deleted_at IS NULL\n           WHERE i.provider = $1 AND i.provider_user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7c04aa7d51bb3f634175d248e5476f97c1428a77a0894cce16f6f13272f3173c"
+}

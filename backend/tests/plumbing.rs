@@ -63,6 +63,52 @@ async fn malformed_json_is_json_400() {
 }
 
 #[tokio::test]
+async fn oversized_json_is_json_413() {
+    let router = Router::new().route("/", post(echo));
+    // axum's default body limit is 2 MB.
+    let big = format!("\"{}\"", "a".repeat(3 * 1024 * 1024));
+    let req = Request::post("/")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(big))
+        .unwrap();
+    let res = router.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(json(res).await["error"]["code"], "payload_too_large");
+}
+
+#[tokio::test]
+async fn csrf_header_must_be_cashflow_on_every_mutating_method() {
+    for method in ["POST", "PUT", "PATCH", "DELETE"] {
+        let req = Request::builder()
+            .method(method)
+            .uri("/api/v1/me")
+            .body(Body::empty())
+            .unwrap();
+        let res = app(state()).oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "{method}");
+        assert_eq!(json(res).await["error"]["code"], "csrf_header_missing");
+    }
+    let res = app(state())
+        .oneshot(
+            Request::post("/api/v1/health")
+                .header("x-requested-with", "other")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    // Outside /api/v1 there is no CSRF check: the request gets its normal 404.
+    for uri in ["/health", "/nope"] {
+        let res = app(state())
+            .oneshot(Request::post(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn post_without_csrf_header_is_403() {
     let res = app(state())
         .oneshot(Request::post("/api/v1/health").body(Body::empty()).unwrap())

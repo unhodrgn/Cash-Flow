@@ -9,9 +9,10 @@ pub fn generate() -> (String, [u8; 32]) {
     (hex, Sha256::digest(bytes).into())
 }
 
-/// SHA-256 of the token's 32 bytes; `None` unless `hex` is exactly 64 lowercase hex characters.
+/// SHA-256 of the token's 32 bytes, so either hex case gives the same digest; `None` unless `hex`
+/// is exactly 64 hex characters.
 pub fn hash(hex: &str) -> Option<[u8; 32]> {
-    if hex.len() != 64 || !hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let mut bytes = [0u8; 32];
@@ -41,7 +42,12 @@ mod tests {
     fn hash_rejects_malformed_tokens() {
         assert_eq!(hash("abc"), None);
         assert_eq!(hash(&"g".repeat(64)), None);
-        assert_eq!(hash(&"A".repeat(64)), None);
         assert!(hash(&"a".repeat(64)).is_some());
+    }
+
+    #[test]
+    fn upper_case_hex_hashes_like_lower_case() {
+        let (hex, digest) = generate();
+        assert_eq!(hash(&hex.to_uppercase()), Some(digest));
     }
 }

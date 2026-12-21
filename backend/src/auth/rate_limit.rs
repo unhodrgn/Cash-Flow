@@ -23,7 +23,8 @@ impl RateLimiter {
         now: Instant,
     ) -> Result<(), Duration> {
         let mut hits = self.hits.lock().unwrap_or_else(|e| e.into_inner());
-        // Exact for every window; entries live at most one window, so a map of live keys stays bounded.
+        // Drops only expired entries, so every window stays exact; the map holds at most max(PRUNE_AT, live keys) + 1.
+        // shortcut: pruning rescans the whole map while more than PRUNE_AT keys are live; move to a time-bucketed map if the limiter ever sees that many live keys
         if hits.len() > PRUNE_AT {
             hits.retain(|_, (reset_at, _)| *reset_at > now);
         }

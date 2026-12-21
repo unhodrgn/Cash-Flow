@@ -1,3 +1,5 @@
+use std::fmt;
+
 use oauth2::{
     AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet,
     EndpointSet, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse, TokenUrl,
@@ -8,13 +10,24 @@ use serde_json::Value;
 use crate::config::ProviderConfig;
 
 /// A user as the provider reports it.
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
 pub struct Identity {
     pub provider_user_id: String,
     /// Only when the provider says it is verified.
     pub email: Option<String>,
     /// Ready for `users.display_name`: trimmed, at most 50 characters, never empty.
     pub name: String,
+}
+
+// Hand-written so the email never reaches a log line.
+impl fmt::Debug for Identity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Identity")
+            .field("provider_user_id", &self.provider_user_id)
+            .field("email", &self.email.as_ref().map(|_| "<redacted>"))
+            .field("name", &self.name)
+            .finish()
+    }
 }
 
 type Client = BasicClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet>;
@@ -89,14 +102,15 @@ fn parse(provider: &str, user: &Value) -> Option<Identity> {
         (
             user["id"].as_number()?.to_string(),
             &account["email"],
-            &account["is_email_verified"],
+            account["is_email_valid"].as_bool() == Some(true)
+                && account["is_email_verified"].as_bool() == Some(true),
             &account["profile"]["nickname"],
         )
     } else {
         (
             user["sub"].as_str()?.to_string(),
             &user["email"],
-            &user["email_verified"],
+            user["email_verified"].as_bool() == Some(true),
             &user["name"],
         )
     };
@@ -109,10 +123,7 @@ fn parse(provider: &str, user: &Value) -> Option<Identity> {
         .collect();
     Some(Identity {
         provider_user_id: Some(id).filter(|id| !id.is_empty())?,
-        email: email
-            .as_str()
-            .filter(|_| verified.as_bool() == Some(true))
-            .map(str::to_string),
+        email: email.as_str().filter(|_| verified).map(str::to_string),
         name: if name.is_empty() { "User".into() } else { name },
     })
 }
@@ -142,11 +153,40 @@ mod tests {
 
         let long = "가".repeat(60);
         let kakao = json!({"id": 123, "kakao_account": {
-            "email": "k@x.com", "is_email_verified": true, "profile": {"nickname": long}}});
+            "email": "k@x.com", "is_email_valid": true, "is_email_verified": true,
+            "profile": {"nickname": long}}});
         let parsed = parse("kakao", &kakao).unwrap();
         assert_eq!(parsed.provider_user_id, "123");
         assert_eq!(parsed.email.as_deref(), Some("k@x.com"));
         assert_eq!(parsed.name.chars().count(), 50);
         assert_eq!(parse("kakao", &json!({"id": "123"})), None);
+    }
+
+    #[test]
+    fn kakao_email_needs_valid_and_verified() {
+        for (valid, verified, expected) in [
+            (true, true, Some("k@x.com")),
+            (false, true, None),
+            (true, false, None),
+        ] {
+            let kakao = json!({"id": 1, "kakao_account": {
+                "email": "k@x.com", "is_email_valid": valid, "is_email_verified": verified}});
+            assert_eq!(parse("kakao", &kakao).unwrap().email.as_deref(), expected);
+        }
+        let missing =
+            json!({"id": 1, "kakao_account": {"email": "k@x.com", "is_email_verified": true}});
+        assert_eq!(parse("kakao", &missing).unwrap().email, None);
+    }
+
+    #[test]
+    fn identity_debug_hides_email() {
+        let id = Identity {
+            provider_user_id: "g1".into(),
+            email: Some("a@x.com".into()),
+            name: "Ann".into(),
+        };
+        let printed = format!("{id:?}");
+        assert!(!printed.contains("a@x.com"), "{printed}");
+        assert!(printed.contains("g1"), "{printed}");
     }
 }

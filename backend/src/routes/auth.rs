@@ -20,6 +20,7 @@ use crate::{
         self, invites,
         users::{self, Me, NewUser},
     },
+    error::ErrorBody,
     routes::ApiJson,
 };
 
@@ -28,7 +29,7 @@ const QUARTER_HOUR: Duration = Duration::from_secs(15 * 60);
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
 // Absent when the router runs without `into_make_service_with_connect_info` (tests).
-type Peer = Option<Extension<ConnectInfo<SocketAddr>>>;
+pub(crate) type Peer = Option<Extension<ConnectInfo<SocketAddr>>>;
 
 pub(crate) fn user_agent(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::USER_AGENT)?.to_str().ok()
@@ -42,6 +43,19 @@ fn ip(state: &AppState, headers: &HeaderMap, peer: Peer) -> std::net::IpAddr {
     )
 }
 
+/// 10 sign-ups per IP per hour, for password and OAuth sign-up alike.
+pub(crate) fn check_signup_ip(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Peer,
+) -> Result<(), ApiError> {
+    let key = format!("signup-ip:{}", ip(state, headers, peer));
+    state
+        .rate_limiter
+        .check(&key, 10, HOUR, Instant::now())
+        .map_err(ApiError::rate_limited)
+}
+
 /// Argon2 is CPU-bound; keep it off the async workers.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
@@ -53,6 +67,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// Checks the profile fields that are `Some`; `display_name` must already be trimmed.
+/// A NUL byte is `invalid` anywhere: Postgres text cannot hold one.
 pub(crate) async fn validate_profile(
     tx: &mut PgConnection,
     fields: &mut BTreeMap<&'static str, &'static str>,
@@ -64,6 +79,8 @@ pub(crate) async fn validate_profile(
     if let Some(name) = display_name {
         if name.is_empty() {
             fields.insert("display_name", "required");
+        } else if name.contains('\0') {
+            fields.insert("display_name", "invalid");
         } else if name.chars().count() > 50 {
             fields.insert("display_name", "too_long");
         }
@@ -72,12 +89,12 @@ pub(crate) async fn validate_profile(
         fields.insert("locale", "invalid");
     }
     if let Some(code) = base_currency
-        && !users::currency_exists(tx, code).await?
+        && (code.contains('\0') || !users::currency_exists(tx, code).await?)
     {
         fields.insert("base_currency", "invalid");
     }
     if let Some(name) = timezone
-        && !users::timezone_exists(tx, name).await?
+        && (name.contains('\0') || !users::timezone_exists(tx, name).await?)
     {
         fields.insert("timezone", "invalid");
     }
@@ -101,10 +118,10 @@ pub struct SignupRequest {
     request_body = SignupRequest,
     responses(
         (status = 201, description = "Account created; session cookie set", body = Me),
-        (status = 400, description = "invite_invalid or invalid_body"),
-        (status = 409, description = "email_in_use"),
-        (status = 422, description = "validation"),
-        (status = 429, description = "rate_limited"),
+        (status = 400, description = "invite_invalid or invalid_body", body = ErrorBody),
+        (status = 409, description = "email_in_use", body = ErrorBody),
+        (status = 422, description = "validation", body = ErrorBody),
+        (status = 429, description = "rate_limited", body = ErrorBody),
     )
 )]
 pub async fn signup(
@@ -113,18 +130,12 @@ pub async fn signup(
     headers: HeaderMap,
     ApiJson(req): ApiJson<SignupRequest>,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1], Json<Me>), ApiError> {
-    let key = format!("signup-ip:{}", ip(&state, &headers, peer));
-    state
-        .rate_limiter
-        .check(&key, 10, HOUR, Instant::now())
-        .map_err(ApiError::rate_limited)?;
+    check_signup_ip(&state, &headers, peer)?;
 
     let email = req.email.trim().to_string();
     let display_name = req.display_name.trim().to_string();
-    let mut tx = db::app_tx(&state.pool).await?;
-
     let mut fields = BTreeMap::new();
-    if !email.contains('@') || email.chars().count() > 254 {
+    if !email.contains('@') || email.contains('\0') || email.chars().count() > 254 {
         fields.insert("email", "invalid");
     }
     match req.password.chars().count() {
@@ -132,6 +143,15 @@ pub async fn signup(
         10..=128 => None,
         _ => fields.insert("password", "too_long"),
     };
+    // Hashed before the transaction, so argon2 holds neither a pooled connection nor the invite lock.
+    let password_hash = if fields.contains_key("password") {
+        None
+    } else {
+        let password = req.password;
+        Some(blocking(move || password::hash(&password)).await?)
+    };
+
+    let mut tx = db::app_tx(&state.pool).await?;
     validate_profile(
         &mut tx,
         &mut fields,
@@ -141,15 +161,13 @@ pub async fn signup(
         Some(&req.timezone),
     )
     .await?;
-    if !fields.is_empty() {
+    let Some(password_hash) = password_hash.filter(|_| fields.is_empty()) else {
         return Err(ApiError::validation(fields));
-    }
+    };
 
     if invites::redeem(&mut tx, &req.invite_code).await?.is_none() {
         return Err(ApiError::bad_request("invite_invalid"));
     }
-    let password = req.password;
-    let password_hash = blocking(move || password::hash(&password)).await?;
     let user_id = users::insert(
         &mut tx,
         &NewUser {
@@ -188,8 +206,8 @@ pub struct LoginRequest {
     request_body = LoginRequest,
     responses(
         (status = 200, description = "Signed in; session cookie set", body = Me),
-        (status = 401, description = "invalid_credentials"),
-        (status = 429, description = "rate_limited"),
+        (status = 401, description = "invalid_credentials", body = ErrorBody),
+        (status = 429, description = "rate_limited", body = ErrorBody),
     )
 )]
 pub async fn login(
@@ -212,8 +230,16 @@ pub async fn login(
         .check(&email_key, 5, QUARTER_HOUR, now)
         .map_err(ApiError::rate_limited)?;
 
-    let mut tx = db::app_tx(&state.pool).await?;
-    let found = users::credentials(&mut tx, &email).await?;
+    // A NUL byte cannot match a stored email (and Postgres would reject it), so it is an unknown email.
+    let found = if email.contains('\0') {
+        None
+    } else {
+        // Its own transaction, ended before the slow verify, so no connection is held through argon2.
+        let mut tx = db::app_tx(&state.pool).await?;
+        let found = users::credentials(&mut tx, &email).await?;
+        tx.commit().await?;
+        found
+    };
     let password = req.password;
     // An unknown email is checked against a dummy hash so both failures take the same time.
     let verified = match found {
@@ -226,8 +252,9 @@ pub async fn login(
         }
     };
     let Some(user_id) = verified else {
-        return Err(invalid_credentials());
+        return Err(ApiError::unauthorized("invalid_credentials"));
     };
+    let mut tx = db::app_tx(&state.pool).await?;
     let token = session::create(&mut tx, user_id, user_agent(&headers)).await?;
     let me = users::me(&mut tx, user_id).await?;
     tx.commit().await?;
@@ -235,25 +262,22 @@ pub async fn login(
     Ok(([(header::SET_COOKIE, session::cookie(&token))], Json(me)))
 }
 
-fn invalid_credentials() -> ApiError {
-    ApiError {
-        status: StatusCode::UNAUTHORIZED,
-        ..ApiError::bad_request("invalid_credentials")
-    }
-}
-
 #[utoipa::path(
     post,
     path = "/api/v1/auth/logout",
-    responses((status = 204, description = "Session deleted, cookie cleared"), (status = 401, description = "Not signed in"))
+    responses(
+        (status = 204, description = "Session deleted if it was valid; cookie always cleared"),
+    )
 )]
 pub async fn logout(
     State(state): State<AppState>,
-    user: CurrentUser,
+    user: Option<CurrentUser>,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiError> {
-    let mut tx = db::app_tx(&state.pool).await?;
-    db::sessions::delete(&mut tx, user.session_id).await?;
-    tx.commit().await?;
+    if let Some(user) = user {
+        let mut tx = db::app_tx(&state.pool).await?;
+        db::sessions::delete(&mut tx, user.session_id).await?;
+        tx.commit().await?;
+    }
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, session::clear_cookie())],
@@ -263,15 +287,19 @@ pub async fn logout(
 #[utoipa::path(
     post,
     path = "/api/v1/auth/logout-all",
-    responses((status = 204, description = "Every session of the user deleted, cookie cleared"), (status = 401, description = "Not signed in"))
+    responses(
+        (status = 204, description = "Every session of the user deleted if the session was valid; cookie always cleared"),
+    )
 )]
 pub async fn logout_all(
     State(state): State<AppState>,
-    user: CurrentUser,
+    user: Option<CurrentUser>,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiError> {
-    let mut tx = db::app_tx(&state.pool).await?;
-    db::sessions::delete_all(&mut tx, user.id).await?;
-    tx.commit().await?;
+    if let Some(user) = user {
+        let mut tx = db::app_tx(&state.pool).await?;
+        db::sessions::delete_all(&mut tx, user.id).await?;
+        tx.commit().await?;
+    }
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, session::clear_cookie())],

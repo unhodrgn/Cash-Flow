@@ -66,6 +66,34 @@ async fn openapi_lists_health() {
     assert!(json(res).await["paths"]["/api/v1/health"]["get"].is_object());
 }
 
+#[tokio::test]
+async fn openapi_error_responses_have_error_body() {
+    let doc = json(
+        send(
+            Request::get("/api/v1/openapi.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await,
+    )
+    .await;
+    let error_ref = "#/components/schemas/ErrorBody";
+    for (path, method, status) in [
+        ("/api/v1/auth/signup", "post", "422"),
+        ("/api/v1/auth/login", "post", "401"),
+        ("/api/v1/me", "patch", "422"),
+        ("/api/v1/me", "get", "401"),
+        ("/api/v1/auth/oauth/{provider}/start", "get", "404"),
+    ] {
+        let schema = &doc["paths"][path][method]["responses"][status]["content"]["application/json"]
+            ["schema"]["$ref"];
+        assert_eq!(schema, error_ref, "{method} {path} {status}");
+    }
+    let detail = &doc["components"]["schemas"]["ErrorDetail"];
+    assert_eq!(detail["required"], serde_json::json!(["code", "message"]));
+    assert!(detail["properties"]["fields"].is_object());
+}
+
 fn preflight(origin: &str) -> Request<Body> {
     Request::builder()
         .method(Method::OPTIONS)

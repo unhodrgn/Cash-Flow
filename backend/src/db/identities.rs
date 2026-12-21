@@ -1,14 +1,16 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// The user an identity belongs to.
+/// The user an identity belongs to: `None` for an unknown identity, `Some(None)` when its user is deleted.
 pub async fn owner(
     tx: &mut PgConnection,
     provider: &str,
     provider_user_id: &str,
-) -> sqlx::Result<Option<Uuid>> {
+) -> sqlx::Result<Option<Option<Uuid>>> {
     sqlx::query_scalar!(
-        "SELECT user_id FROM oauth_identities WHERE provider = $1 AND provider_user_id = $2",
+        r#"SELECT u.id AS "id?" FROM oauth_identities i
+           LEFT JOIN users u ON u.id = i.user_id AND u.deleted_at IS NULL
+           WHERE i.provider = $1 AND i.provider_user_id = $2"#,
         provider,
         provider_user_id,
     )

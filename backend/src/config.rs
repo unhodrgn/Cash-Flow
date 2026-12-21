@@ -74,9 +74,7 @@ impl Config {
         let frontend_origin = env_or("APP_FRONTEND_ORIGIN", "http://localhost:5173");
         check_origin(&frontend_origin)
             .map_err(|e| ConfigError::Invalid("APP_FRONTEND_ORIGIN", e.into()))?;
-        let trust_proxy = env_or("APP_TRUST_PROXY", "false")
-            .parse()
-            .map_err(|_| ConfigError::Invalid("APP_TRUST_PROXY", "must be true or false".into()))?;
+        let trust_proxy = trust_proxy(&env_or("APP_TRUST_PROXY", "false"))?;
         let google = provider(
             "GOOGLE",
             "https://accounts.google.com/o/oauth2/v2/auth",
@@ -136,6 +134,16 @@ fn provider(
     })
 }
 
+/// Empty (`APP_TRUST_PROXY=` as in `.env.example`) means the default, `false`.
+fn trust_proxy(value: &str) -> Result<bool, ConfigError> {
+    if value.is_empty() {
+        return Ok(false);
+    }
+    value
+        .parse()
+        .map_err(|_| ConfigError::Invalid("APP_TRUST_PROXY", "must be true or false".into()))
+}
+
 fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
 }
@@ -164,10 +172,17 @@ mod tests {
         };
         let printed = format!("{config:?}");
         assert!(!printed.contains("s3cret"), "{printed}");
-        assert!(!printed.contains("s3cret2"), "{printed}");
         assert!(!printed.contains("g-s3cret3"), "{printed}");
         assert!(printed.contains("google-id"), "{printed}");
         assert!(printed.contains("http://localhost:5173"), "{printed}");
+    }
+
+    #[test]
+    fn trust_proxy_empty_is_false() {
+        assert!(!trust_proxy("").unwrap());
+        assert!(trust_proxy("true").unwrap());
+        assert!(!trust_proxy("false").unwrap());
+        assert!(trust_proxy("yes").is_err());
     }
 
     #[test]

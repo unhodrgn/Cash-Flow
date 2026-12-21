@@ -19,7 +19,8 @@ use crate::{
         self, identities, invites,
         users::{self, NewUser},
     },
-    routes::auth::user_agent,
+    error::ErrorBody,
+    routes::auth::{Peer, check_signup_ip, user_agent},
 };
 
 const COOKIE_ATTRS: &str = "HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/oauth";
@@ -30,10 +31,7 @@ fn provider<'a>(state: &'a AppState, name: &str) -> Result<&'a ProviderConfig, A
         "kakao" => state.config.kakao.as_ref(),
         _ => None,
     }
-    .ok_or(ApiError {
-        status: StatusCode::NOT_FOUND,
-        ..ApiError::bad_request("provider_not_configured")
-    })
+    .ok_or(ApiError::not_found_code("provider_not_configured"))
 }
 
 /// Same origin as the frontend (Decision 1): the Vite proxy or Caddy forwards it to the API.
@@ -54,7 +52,7 @@ fn redirect_uri(state: &AppState, name: &str) -> String {
     ),
     responses(
         (status = 302, description = "Redirect to the provider; sets the `cashflow_oauth` cookie"),
-        (status = 404, description = "provider_not_configured"),
+        (status = 404, description = "provider_not_configured", body = ErrorBody),
     )
 )]
 pub async fn start(
@@ -92,9 +90,9 @@ pub async fn start(
     ),
     responses(
         (status = 302, description = "Redirect to `/`, `/settings?welcome=1`, `/settings?linked=<p>`, \
-            `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use>&provider=<p>`; \
+            `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use|rate_limited>&provider=<p>`; \
             clears `cashflow_oauth` and sets the session cookie when signed in"),
-        (status = 404, description = "provider_not_configured"),
+        (status = 404, description = "provider_not_configured", body = ErrorBody),
     )
 )]
 pub async fn callback(
@@ -102,20 +100,19 @@ pub async fn callback(
     Path(name): Path<String>,
     Query(query): Query<HashMap<String, String>>,
     user: Result<CurrentUser, ApiError>,
+    peer: Peer,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let p = provider(&state, &name)?;
-    let mut res = match finish(&state, &name, p, &query, user.ok(), &headers).await {
-        Ok((target, token)) => {
-            let mut res = (StatusCode::FOUND, [(header::LOCATION, target)]).into_response();
-            if let Some(token) = token {
-                res.headers_mut()
-                    .append(header::SET_COOKIE, session::cookie(&token));
-            }
-            res
-        }
-        Err(e) => e.into_response(),
-    };
+    // A browser navigation must not end on JSON: any error (already logged by `ApiError`) is a failed login.
+    let (target, token) = finish(&state, &name, p, &query, user.ok(), peer, &headers)
+        .await
+        .unwrap_or_else(|_| (format!("/login?error=oauth_failed&provider={name}"), None));
+    let mut res = (StatusCode::FOUND, [(header::LOCATION, target)]).into_response();
+    if let Some(token) = token {
+        res.headers_mut()
+            .append(header::SET_COOKIE, session::cookie(&token));
+    }
     let clear = format!("cashflow_oauth=; {COOKIE_ATTRS}; Max-Age=0");
     res.headers_mut().append(
         header::SET_COOKIE,
@@ -131,15 +128,11 @@ async fn finish(
     p: &ProviderConfig,
     query: &HashMap<String, String>,
     user: Option<CurrentUser>,
+    peer: Peer,
     headers: &HeaderMap,
 ) -> Result<(String, Option<String>), ApiError> {
     let to_login = |error: &str| Ok((format!("/login?error={error}&provider={name}"), None));
-    let cookie = headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .find_map(|c| c.trim().strip_prefix("cashflow_oauth="));
+    let cookie = session::cookie_value(headers, "cashflow_oauth");
     let Some([csrf, verifier, mode, invite]) = cookie
         .map(|c| c.split('.').collect::<Vec<_>>())
         .and_then(|parts| <[&str; 4]>::try_from(parts).ok())
@@ -178,8 +171,9 @@ async fn finish(
             return to_login("oauth_failed");
         };
         match owner {
-            Some(owner) if owner != user.id => return in_use,
-            Some(_) => {}
+            Some(Some(owner)) if owner == user.id => {}
+            // Linked to another user, live or deleted.
+            Some(_) => return in_use,
             None => {
                 if let Err(e) = identities::insert(
                     &mut tx,
@@ -201,10 +195,17 @@ async fn finish(
         return Ok((format!("/settings?linked={name}"), None));
     }
 
-    if let Some(user_id) = owner {
-        let token = session::create(&mut tx, user_id, user_agent(headers)).await?;
-        tx.commit().await?;
-        return Ok(("/".into(), Some(token)));
+    match owner {
+        Some(Some(user_id)) => {
+            let token = session::create(&mut tx, user_id, user_agent(headers)).await?;
+            tx.commit().await?;
+            return Ok(("/".into(), Some(token)));
+        }
+        Some(None) => return to_login("oauth_failed"),
+        None => {}
+    }
+    if check_signup_ip(state, headers, peer).is_err() {
+        return to_login("rate_limited");
     }
     if invites::redeem(&mut tx, invite).await?.is_none() {
         return to_login("invite_required");

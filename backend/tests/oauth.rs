@@ -9,12 +9,7 @@ use axum::{
     http::{HeaderMap, Request, StatusCode, header},
     routing::{get, post},
 };
-use cashflow_api::{
-    AppState, Config, app,
-    auth::{rate_limit::RateLimiter, token},
-    config::ProviderConfig,
-};
-use common::app_pool;
+use cashflow_api::{AppState, Config, app, config::ProviderConfig};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -83,20 +78,13 @@ fn provider(base: &str, secret: &str, scopes: &[&str]) -> ProviderConfig {
 
 async fn state(owner: &PgPool, mock: &Mock) -> AppState {
     let base = mock_provider(mock.clone()).await;
-    AppState {
-        pool: app_pool(owner).await,
-        config: Arc::new(Config {
-            database_url: String::new(),
-            app_database_url: String::new(),
-            bind_addr: "127.0.0.1:0".parse().unwrap(),
-            frontend_origin: "http://localhost:5173".into(),
-            trust_proxy: false,
-            google: Some(provider(&base, "g-secret", &["openid", "email", "profile"])),
-            kakao: Some(provider(&base, "", &["profile_nickname", "account_email"])),
-        }),
-        rate_limiter: Arc::new(RateLimiter::default()),
-        http: reqwest::Client::new(),
-    }
+    let mut state = common::state(owner).await;
+    state.config = Arc::new(Config {
+        google: Some(provider(&base, "g-secret", &["openid", "email", "profile"])),
+        kakao: Some(provider(&base, "", &["profile_nickname", "account_email"])),
+        ..(*state.config).clone()
+    });
+    state
 }
 
 async fn get_req(state: &AppState, uri: &str, cookie: Option<String>) -> (StatusCode, HeaderMap) {
@@ -170,16 +158,7 @@ async fn flow(
 }
 
 async fn invite(pool: &PgPool, tag: &str, max_uses: i32) -> String {
-    let code = tag.repeat(64 / tag.len());
-    sqlx::query(
-        "INSERT INTO invites (code_hash, max_uses, expires_at) VALUES ($1, $2, now() + interval '1 day')",
-    )
-    .bind(token::hash(&code).unwrap().to_vec())
-    .bind(max_uses)
-    .execute(pool)
-    .await
-    .unwrap();
-    code
+    common::invite(pool, tag, max_uses, "1 day").await
 }
 
 async fn count(pool: &PgPool, table: &str) -> i64 {
@@ -471,4 +450,180 @@ async fn kakao_without_email_works(pool: PgPool) {
         !form.contains_key("client_secret"),
         "empty secret is not sent"
     );
+}
+
+async fn used_count(pool: &PgPool, code: &str) -> i32 {
+    sqlx::query_scalar("SELECT used_count FROM invites WHERE code_hash = sha256(decode($1, 'hex'))")
+        .bind(code)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Makes the next identity insert collide, as if a parallel callback had just given the same
+/// identity to the user named `Other`.
+async fn race_identity_insert(pool: &PgPool) {
+    sqlx::query(
+        "INSERT INTO users (display_name, locale, base_currency, timezone)
+         VALUES ('Other', 'en', 'USD', 'UTC')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE FUNCTION race() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+           IF pg_trigger_depth() = 1 THEN
+             INSERT INTO oauth_identities (user_id, provider, provider_user_id)
+             SELECT id, NEW.provider, NEW.provider_user_id FROM users WHERE display_name = 'Other';
+           END IF;
+           RETURN NEW;
+         END $$",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("CREATE TRIGGER race BEFORE INSERT ON oauth_identities FOR EACH ROW EXECUTE FUNCTION race()")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn deleted_users_identity_cannot_log_in(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 1).await;
+    flow(&state, "google", &format!("mode=login&invite={code}"), None).await;
+    sqlx::query("UPDATE users SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (loc, session) = flow(&state, "google", "mode=login", None).await;
+    assert_eq!(loc, "/login?error=oauth_failed&provider=google");
+    assert_eq!(session, None);
+    assert_eq!(count(&pool, "sessions").await, 1, "only the sign-up's");
+}
+
+#[sqlx::test]
+async fn identity_race_on_signup_is_oauth_failed(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 1).await;
+    race_identity_insert(&pool).await;
+
+    let (loc, session) = flow(&state, "google", &format!("mode=login&invite={code}"), None).await;
+    assert_eq!(loc, "/login?error=oauth_failed&provider=google");
+    assert_eq!(session, None);
+    assert_eq!(count(&pool, "users").await, 1, "only Other");
+    assert_eq!(used_count(&pool, &code).await, 0);
+}
+
+#[sqlx::test]
+async fn identity_race_on_link_is_identity_in_use(pool: PgPool) {
+    let mock = Mock::default();
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 1).await;
+    mock.set_user(json!({"id": 1, "kakao_account": {"profile": {"nickname": "Ann"}}}));
+    let (_, ann) = flow(&state, "kakao", &format!("mode=login&invite={code}"), None).await;
+    race_identity_insert(&pool).await;
+
+    mock.set_user(google_user("g1", "ann@gmail.com"));
+    let (loc, _) = flow(&state, "google", "mode=link", ann.as_deref()).await;
+    assert_eq!(loc, "/settings?error=identity_in_use&provider=google");
+}
+
+#[sqlx::test]
+async fn malformed_oauth_cookie_is_oauth_failed(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let (_, headers) = get_req(&state, "/api/v1/auth/oauth/google/start", None).await;
+    let s = query_param(&location(&headers), "state");
+    let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
+    let parts: Vec<&str> = oauth.split('.').collect();
+    for bad in [parts[..3].join("."), format!("{oauth}.x")] {
+        let (status, headers) = get_req(
+            &state,
+            &format!("/api/v1/auth/oauth/google/callback?code=good-code&state={s}"),
+            Some(format!("cashflow_oauth={bad}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FOUND);
+        assert_eq!(
+            location(&headers),
+            "/login?error=oauth_failed&provider=google"
+        );
+        assert_eq!(set_cookie(&headers, "cashflow_session"), None);
+    }
+}
+
+#[sqlx::test]
+async fn start_drops_malformed_invite(pool: PgPool) {
+    let mock = Mock::default();
+    let state = state(&pool, &mock).await;
+    let (_, headers) = get_req(
+        &state,
+        "/api/v1/auth/oauth/google/start?invite=NOTHEX",
+        None,
+    )
+    .await;
+    let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
+    let parts: Vec<&str> = oauth.split('.').collect();
+    assert_eq!(parts.len(), 4);
+    assert_eq!(parts[3], "");
+}
+
+#[sqlx::test]
+async fn known_identity_login_does_not_use_invite(pool: PgPool) {
+    let mock = Mock::default();
+    mock.set_user(google_user("g1", "ann@x.com"));
+    let state = state(&pool, &mock).await;
+    let first = invite(&pool, "ab", 1).await;
+    flow(
+        &state,
+        "google",
+        &format!("mode=login&invite={first}"),
+        None,
+    )
+    .await;
+    let second = invite(&pool, "cd", 1).await;
+
+    let (loc, session) = flow(
+        &state,
+        "google",
+        &format!("mode=login&invite={second}"),
+        None,
+    )
+    .await;
+    assert_eq!(loc, "/");
+    assert!(session.is_some());
+    assert_eq!(used_count(&pool, &second).await, 0);
+}
+
+#[sqlx::test]
+async fn oauth_signup_is_rate_limited_per_ip(pool: PgPool) {
+    let mock = Mock::default();
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 20).await;
+    let signup = format!("mode=login&invite={code}");
+    // Without a peer address (oneshot) every request comes from the same fallback IP.
+    for id in 1..=10 {
+        mock.set_user(json!({"id": id, "kakao_account": {"profile": {"nickname": "U"}}}));
+        let (loc, _) = flow(&state, "kakao", &signup, None).await;
+        assert_eq!(loc, "/settings?welcome=1", "{id}");
+    }
+    mock.set_user(json!({"id": 11, "kakao_account": {"profile": {"nickname": "U"}}}));
+    let (loc, session) = flow(&state, "kakao", &signup, None).await;
+    assert_eq!(loc, "/login?error=rate_limited&provider=kakao");
+    assert_eq!(session, None);
+    assert_eq!(count(&pool, "users").await, 10);
+
+    // Logging in with a known identity is not a sign-up, so it is not limited.
+    mock.set_user(json!({"id": 1, "kakao_account": {"profile": {"nickname": "U"}}}));
+    let (loc, session) = flow(&state, "kakao", "mode=login", None).await;
+    assert_eq!(loc, "/");
+    assert!(session.is_some());
 }

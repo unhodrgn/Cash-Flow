@@ -1,105 +1,10 @@
 mod common;
 
-use std::sync::Arc;
-
-use axum::{
-    body::Body,
-    http::{HeaderMap, Request, StatusCode, header},
-};
-use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter, auth::token};
-use common::app_pool;
-use http_body_util::BodyExt;
+use axum::http::{StatusCode, header};
+use cashflow_api::auth::token;
+use common::{cookie_value, invite, send, signup, signup_body, state};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tower::ServiceExt;
-
-async fn state(owner: &PgPool) -> AppState {
-    AppState {
-        pool: app_pool(owner).await,
-        config: Arc::new(Config {
-            database_url: String::new(),
-            app_database_url: String::new(),
-            bind_addr: "127.0.0.1:0".parse().unwrap(),
-            frontend_origin: "http://localhost:5173".into(),
-            trust_proxy: false,
-            google: None,
-            kakao: None,
-        }),
-        rate_limiter: Arc::new(RateLimiter::default()),
-        http: reqwest::Client::new(),
-    }
-}
-
-async fn send(
-    state: &AppState,
-    method: &str,
-    uri: &str,
-    body: Option<Value>,
-    cookie: Option<&str>,
-) -> (StatusCode, HeaderMap, Value) {
-    let mut req = Request::builder()
-        .method(method)
-        .uri(uri)
-        .header("x-requested-with", "cashflow");
-    if let Some(c) = cookie {
-        req = req.header(header::COOKIE, format!("cashflow_session={c}"));
-    }
-    let req = match body {
-        Some(b) => req
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(b.to_string())),
-        None => req.body(Body::empty()),
-    }
-    .unwrap();
-    let res = app(state.clone()).oneshot(req).await.unwrap();
-    let (status, headers) = (res.status(), res.headers().clone());
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, headers, json)
-}
-
-fn cookie_value(headers: &HeaderMap) -> String {
-    let c = headers[header::SET_COOKIE].to_str().unwrap();
-    c.strip_prefix("cashflow_session=")
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_string()
-}
-
-/// Inserts an invite and returns its code.
-async fn invite(pool: &PgPool, tag: &str, max_uses: i32, expires: &str) -> String {
-    let code = tag.repeat(64 / tag.len());
-    sqlx::query(
-        "INSERT INTO invites (code_hash, max_uses, expires_at) VALUES ($1, $2, now() + $3::interval)",
-    )
-    .bind(token::hash(&code).unwrap().to_vec())
-    .bind(max_uses)
-    .bind(expires)
-    .execute(pool)
-    .await
-    .unwrap();
-    code
-}
-
-fn signup_body(code: &str, email: &str) -> Value {
-    json!({
-        "invite_code": code, "email": email, "password": "correct horse battery",
-        "display_name": "Ann", "locale": "en", "base_currency": "USD", "timezone": "Asia/Seoul"
-    })
-}
-
-async fn signup(state: &AppState, code: &str, email: &str) -> (StatusCode, HeaderMap, Value) {
-    send(
-        state,
-        "POST",
-        "/api/v1/auth/signup",
-        Some(signup_body(code, email)),
-        None,
-    )
-    .await
-}
 
 fn login_body(email: &str, password: &str) -> Option<Value> {
     Some(json!({ "email": email, "password": password }))
@@ -131,13 +36,17 @@ async fn signup_creates_user_and_session(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(stored, token::hash(&value).unwrap().to_vec());
-    let leaked: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM sessions s WHERE to_jsonb(s)::text LIKE $1")
-            .bind(format!("%{value}%"))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(leaked, 0);
+    // The token's hex is stored nowhere, as text or as bytea (which jsonb renders as hex text).
+    for table in ["sessions", "users", "invites"] {
+        let leaked: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) FROM {table} t WHERE to_jsonb(t)::text ILIKE '%' || $1 || '%'"
+        )))
+        .bind(&value)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(leaked, 0, "{table}");
+    }
     let used: i32 = sqlx::query_scalar("SELECT used_count FROM invites")
         .fetch_one(&pool)
         .await
@@ -154,10 +63,12 @@ async fn signup_creates_user_and_session(pool: PgPool) {
 async fn last_invite_use_is_given_once(pool: PgPool) {
     let state = state(&pool).await;
     let code = invite(&pool, "cd", 1, "1 day").await;
-    let (a, b) = tokio::join!(
-        signup(&state, &code, "a@x.com"),
-        signup(&state, &code, "b@x.com")
-    );
+    let spawn = |email: &'static str| {
+        let (state, code) = (state.clone(), code.clone());
+        tokio::spawn(async move { signup(&state, &code, email).await })
+    };
+    let (a, b) = (spawn("a@x.com"), spawn("b@x.com"));
+    let (a, b) = (a.await.unwrap(), b.await.unwrap());
     let mut statuses = [a.0, b.0];
     statuses.sort();
     assert_eq!(statuses, [StatusCode::CREATED, StatusCode::BAD_REQUEST]);
@@ -179,18 +90,6 @@ async fn signup_rejects_bad_input(pool: PgPool) {
     let state = state(&pool).await;
     let code = invite(&pool, "ef", 5, "1 day").await;
 
-    let mut body = signup_body(&code, "ann@x.com");
-    body["password"] = json!("123456789");
-    let (status, _, res) = send(&state, "POST", "/api/v1/auth/signup", Some(body), None).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(res["error"]["fields"]["password"], "too_short");
-
-    let mut body = signup_body(&code, "ann@x.com");
-    body["timezone"] = json!("Mars/Base");
-    let (status, _, res) = send(&state, "POST", "/api/v1/auth/signup", Some(body), None).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(res["error"]["fields"]["timezone"], "invalid");
-
     let expired = invite(&pool, "01", 1, "-1 day").await;
     let (status, _, res) = signup(&state, &expired, "ann@x.com").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -209,6 +108,28 @@ async fn signup_rejects_bad_input(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(used, 1);
+}
+
+#[sqlx::test]
+async fn signup_validates_each_field(pool: PgPool) {
+    let state = state(&pool).await;
+    let code = invite(&pool, "ef", 5, "1 day").await;
+    for (field, value, reason) in [
+        ("password", json!("123456789"), "too_short"),
+        ("password", json!("a".repeat(129)), "too_long"),
+        ("timezone", json!("Mars/Base"), "invalid"),
+        ("base_currency", json!("EUR"), "invalid"),
+        ("locale", json!("fr"), "invalid"),
+        ("display_name", json!(""), "required"),
+        ("display_name", json!("a".repeat(51)), "too_long"),
+        ("email", json!("ann.x.com"), "invalid"),
+    ] {
+        let mut body = signup_body(&code, "ann@x.com");
+        body[field] = value;
+        let (status, _, res) = send(&state, "POST", "/api/v1/auth/signup", Some(body), None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+        assert_eq!(res["error"]["fields"][field], reason, "{field}");
+    }
 }
 
 #[sqlx::test]
@@ -396,4 +317,108 @@ async fn successful_login_clears_failure_count(pool: PgPool) {
     for _ in 0..5 {
         assert_eq!(attempt("wrong password!").await.0, StatusCode::UNAUTHORIZED);
     }
+}
+
+#[sqlx::test]
+async fn nul_bytes_are_rejected_not_500(pool: PgPool) {
+    let state = state(&pool).await;
+    let code = invite(&pool, "ab", 1, "1 day").await;
+    let mut body = signup_body(&code, "a\u{0}@x.com");
+    for field in ["display_name", "locale", "base_currency", "timezone"] {
+        body[field] = json!("a\u{0}b");
+    }
+    let (status, _, res) = send(&state, "POST", "/api/v1/auth/signup", Some(body), None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    for field in [
+        "email",
+        "display_name",
+        "locale",
+        "base_currency",
+        "timezone",
+    ] {
+        assert_eq!(res["error"]["fields"][field], "invalid", "{field}");
+    }
+
+    let mut body = signup_body(&code, "ann@x.com");
+    body["invite_code"] = json!("a\u{0}b");
+    let (status, _, res) = send(&state, "POST", "/api/v1/auth/signup", Some(body), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(res["error"]["code"], "invite_invalid");
+
+    let (status, _, res) = send(
+        &state,
+        "POST",
+        "/api/v1/auth/login",
+        login_body("a\u{0}@x.com", "whatever long enough"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res["error"]["code"], "invalid_credentials");
+}
+
+#[sqlx::test]
+async fn logout_without_valid_session_still_clears_cookie(pool: PgPool) {
+    let state = state(&pool).await;
+    let code = invite(&pool, "ab", 1, "1 day").await;
+    let (_, headers, _) = signup(&state, &code, "ann@x.com").await;
+    let cookie = cookie_value(&headers);
+    sqlx::query("UPDATE sessions SET expires_at = now() - interval '1 second'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for uri in ["/api/v1/auth/logout", "/api/v1/auth/logout-all"] {
+        for cookie in [Some(cookie.as_str()), None] {
+            let (status, headers, _) = send(&state, "POST", uri, None, cookie).await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{uri} {}", cookie.is_some());
+            let set = headers[header::SET_COOKIE].to_str().unwrap();
+            assert!(set.starts_with("cashflow_session=;"), "{set}");
+            assert!(set.contains("Max-Age=0"), "{set}");
+        }
+    }
+}
+
+#[sqlx::test]
+async fn login_and_signup_are_rate_limited_per_ip(pool: PgPool) {
+    // Without a peer address (oneshot) every request comes from the same fallback IP.
+    let state = state(&pool).await;
+    for i in 0..20 {
+        let email = format!("u{i}@x.com");
+        let (status, _, _) = send(
+            &state,
+            "POST",
+            "/api/v1/auth/login",
+            login_body(&email, "whatever long enough"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{i}");
+    }
+    let (status, _, res) = send(
+        &state,
+        "POST",
+        "/api/v1/auth/login",
+        login_body("new@x.com", "whatever long enough"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(res["error"]["code"], "rate_limited");
+
+    let mut body = signup_body("nope", "ann@x.com");
+    body["password"] = json!("short");
+    for i in 0..10 {
+        let (status, _, _) = send(
+            &state,
+            "POST",
+            "/api/v1/auth/signup",
+            Some(body.clone()),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{i}");
+    }
+    let (status, _, res) = send(&state, "POST", "/api/v1/auth/signup", Some(body), None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(res["error"]["code"], "rate_limited");
 }

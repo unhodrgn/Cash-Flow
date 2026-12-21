@@ -8,6 +8,7 @@ use crate::{
     ApiError, AppState,
     auth::session::CurrentUser,
     db::{self, users::Me},
+    error::ErrorBody,
     routes::{ApiJson, auth::validate_profile},
 };
 
@@ -16,7 +17,7 @@ use crate::{
     path = "/api/v1/me",
     responses(
         (status = 200, description = "The signed-in user", body = Me),
-        (status = 401, description = "Not signed in"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
     )
 )]
 pub async fn get_me(
@@ -42,8 +43,8 @@ pub struct UpdateMe {
     request_body = UpdateMe,
     responses(
         (status = 200, description = "The updated user", body = Me),
-        (status = 401, description = "Not signed in"),
-        (status = 422, description = "validation"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 422, description = "validation", body = ErrorBody),
     )
 )]
 pub async fn patch_me(

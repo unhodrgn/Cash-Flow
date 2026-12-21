@@ -6,6 +6,24 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::json;
+use utoipa::ToSchema;
+
+/// Body of every error response, for the OpenAPI document; `ApiError::into_response` writes this shape.
+#[derive(ToSchema)]
+pub struct ErrorBody {
+    pub error: ErrorDetail,
+}
+
+#[derive(ToSchema)]
+pub struct ErrorDetail {
+    /// snake_case; the frontend shows `errors.<code>` from i18n.
+    pub code: String,
+    /// English, for logs and developers; never shown to users.
+    pub message: String,
+    /// Field name → snake_case reason; present only when non-empty, never `null`.
+    #[schema(nullable = false)]
+    pub fields: Option<BTreeMap<String, String>>,
+}
 
 #[derive(Debug)]
 pub struct ApiError {
@@ -30,7 +48,11 @@ impl ApiError {
     }
 
     pub fn not_found() -> Self {
-        Self::new(StatusCode::NOT_FOUND, "not_found", "Not found")
+        Self::not_found_code("not_found")
+    }
+
+    pub fn not_found_code(code: &'static str) -> Self {
+        Self::new(StatusCode::NOT_FOUND, code, "Not found")
     }
 
     pub fn method_not_allowed() -> Self {
@@ -81,10 +103,24 @@ impl ApiError {
         Self::new(StatusCode::FORBIDDEN, code, "Forbidden")
     }
 
+    pub fn unauthorized(code: &'static str) -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, code, "Unauthorized")
+    }
+
+    pub fn payload_too_large() -> Self {
+        Self::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "payload_too_large",
+            "Payload too large",
+        )
+    }
+
     /// `Retry-After` is whole seconds, rounded up, at least 1.
     pub fn rate_limited(retry_after: Duration) -> Self {
         Self {
-            retry_after: Some(retry_after.as_secs_f64().ceil().max(1.0) as u64),
+            retry_after: Some(
+                (retry_after.as_secs() + u64::from(retry_after.subsec_nanos() > 0)).max(1),
+            ),
             ..Self::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "rate_limited",

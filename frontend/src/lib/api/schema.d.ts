@@ -138,6 +138,20 @@ export interface components {
     schemas: {
         /** @enum {string} */
         Database: "ok" | "unavailable";
+        /** @description Body of every error response, for the OpenAPI document; `ApiError::into_response` writes this shape. */
+        ErrorBody: {
+            error: components["schemas"]["ErrorDetail"];
+        };
+        ErrorDetail: {
+            /** @description snake_case; the frontend shows `errors.<code>` from i18n. */
+            code: string;
+            /** @description Field name → snake_case reason; present only when non-empty, never `null`. */
+            fields?: {
+                [key: string]: string;
+            };
+            /** @description English, for logs and developers; never shown to users. */
+            message: string;
+        };
         Health: {
             database: components["schemas"]["Database"];
             status: components["schemas"]["Status"];
@@ -212,14 +226,18 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description rate_limited */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -232,15 +250,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Session deleted, cookie cleared */
+            /** @description Session deleted if it was valid; cookie always cleared */
             204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not signed in */
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -257,15 +268,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every session of the user deleted, cookie cleared */
+            /** @description Every session of the user deleted if the session was valid; cookie always cleared */
             204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not signed in */
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -290,7 +294,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to `/`, `/settings?welcome=1`, `/settings?linked=<p>`, `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use>&provider=<p>`; clears `cashflow_oauth` and sets the session cookie when signed in */
+            /** @description Redirect to `/`, `/settings?welcome=1`, `/settings?linked=<p>`, `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use|rate_limited>&provider=<p>`; clears `cashflow_oauth` and sets the session cookie when signed in */
             302: {
                 headers: {
                     [name: string]: unknown;
@@ -302,7 +306,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -335,7 +341,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -366,28 +374,36 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description email_in_use */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description validation */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description rate_limited */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -443,7 +459,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -474,14 +492,18 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description validation */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

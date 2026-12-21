@@ -34,10 +34,24 @@
             }
           },
           "401": {
-            "description": "invalid_credentials"
+            "description": "invalid_credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "429": {
-            "description": "rate_limited"
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -50,10 +64,7 @@
         "operationId": "logout",
         "responses": {
           "204": {
-            "description": "Session deleted, cookie cleared"
-          },
-          "401": {
-            "description": "Not signed in"
+            "description": "Session deleted if it was valid; cookie always cleared"
           }
         }
       }
@@ -66,10 +77,7 @@
         "operationId": "logout_all",
         "responses": {
           "204": {
-            "description": "Every session of the user deleted, cookie cleared"
-          },
-          "401": {
-            "description": "Not signed in"
+            "description": "Every session of the user deleted if the session was valid; cookie always cleared"
           }
         }
       }
@@ -111,10 +119,17 @@
         ],
         "responses": {
           "302": {
-            "description": "Redirect to `/`, `/settings?welcome=1`, `/settings?linked=<p>`, `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use>&provider=<p>`; clears `cashflow_oauth` and sets the session cookie when signed in"
+            "description": "Redirect to `/`, `/settings?welcome=1`, `/settings?linked=<p>`, `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use|rate_limited>&provider=<p>`; clears `cashflow_oauth` and sets the session cookie when signed in"
           },
           "404": {
-            "description": "provider_not_configured"
+            "description": "provider_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -159,7 +174,14 @@
             "description": "Redirect to the provider; sets the `cashflow_oauth` cookie"
           },
           "404": {
-            "description": "provider_not_configured"
+            "description": "provider_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -192,16 +214,44 @@
             }
           },
           "400": {
-            "description": "invite_invalid or invalid_body"
+            "description": "invite_invalid or invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "409": {
-            "description": "email_in_use"
+            "description": "email_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "422": {
-            "description": "validation"
+            "description": "validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "429": {
-            "description": "rate_limited"
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -254,7 +304,14 @@
             }
           },
           "401": {
-            "description": "Not signed in"
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       },
@@ -285,10 +342,24 @@
             }
           },
           "401": {
-            "description": "Not signed in"
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "422": {
-            "description": "validation"
+            "description": "validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -302,6 +373,45 @@
           "ok",
           "unavailable"
         ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "Body of every error response, for the OpenAPI document; `ApiError::into_response` writes this shape.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        }
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "snake_case; the frontend shows `errors.<code>` from i18n."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Field name → snake_case reason; present only when non-empty, never `null`.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string",
+            "description": "English, for logs and developers; never shown to users."
+          }
+        }
       },
       "Health": {
         "type": "object",

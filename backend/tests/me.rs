@@ -1,34 +1,15 @@
 mod common;
 
-use std::sync::Arc;
-
 use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter, auth::token};
-use common::app_pool;
+use cashflow_api::{AppState, app};
+use common::{cookie_value, invite, signup, state};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-
-async fn state(owner: &PgPool) -> AppState {
-    AppState {
-        pool: app_pool(owner).await,
-        config: Arc::new(Config {
-            database_url: String::new(),
-            app_database_url: String::new(),
-            bind_addr: "127.0.0.1:0".parse().unwrap(),
-            frontend_origin: "http://localhost:5173".into(),
-            trust_proxy: false,
-            google: None,
-            kakao: None,
-        }),
-        rate_limiter: Arc::new(RateLimiter::default()),
-        http: reqwest::Client::new(),
-    }
-}
 
 /// `csrf` = send the `X-Requested-With` header.
 async fn send(
@@ -63,34 +44,10 @@ async fn send(
 
 /// Signs up Ann through the API and returns her session cookie value.
 async fn signed_up(pool: &PgPool, state: &AppState) -> String {
-    let code = "ab".repeat(32);
-    sqlx::query(
-        "INSERT INTO invites (code_hash, max_uses, expires_at) VALUES ($1, 1, now() + interval '1 day')",
-    )
-    .bind(token::hash(&code).unwrap().to_vec())
-    .execute(pool)
-    .await
-    .unwrap();
-    let body = json!({
-        "invite_code": code, "email": "ann@x.com", "password": "correct horse battery",
-        "display_name": "Ann", "locale": "en", "base_currency": "USD", "timezone": "Asia/Seoul"
-    });
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/v1/auth/signup")
-        .header("x-requested-with", "cashflow")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(body.to_string()))
-        .unwrap();
-    let res = app(state.clone()).oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::CREATED);
-    let c = res.headers()[header::SET_COOKIE].to_str().unwrap();
-    c.strip_prefix("cashflow_session=")
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_string()
+    let code = invite(pool, "ab", 1, "1 day").await;
+    let (status, headers, _) = signup(state, &code, "ann@x.com").await;
+    assert_eq!(status, StatusCode::CREATED);
+    cookie_value(&headers)
 }
 
 #[sqlx::test]
@@ -139,6 +96,17 @@ async fn patch_me_updates_only_given_fields(pool: PgPool) {
     assert_eq!(me["display_name"], "Bo");
     assert_eq!(me["locale"], "ko");
 
+    let body = json!({"base_currency": "KRW", "timezone": "Asia/Ho_Chi_Minh"});
+    let (status, me) = send(&state, "PATCH", Some(body), Some(&cookie), true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["base_currency"], "KRW");
+    assert_eq!(me["timezone"], "Asia/Ho_Chi_Minh");
+
+    let body = json!({"display_name": "a".repeat(51)});
+    let (status, err) = send(&state, "PATCH", Some(body), Some(&cookie), true).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(err["error"]["fields"]["display_name"], "too_long");
+
     let (status, err) = send(
         &state,
         "PATCH",
@@ -159,7 +127,7 @@ async fn patch_me_updates_only_given_fields(pool: PgPool) {
 
     let (_, me) = send(&state, "GET", None, Some(&cookie), true).await;
     assert_eq!(
-        me["base_currency"], "USD",
+        me["base_currency"], "KRW",
         "a rejected PATCH changes nothing"
     );
     assert_eq!(me["display_name"], "Bo");
