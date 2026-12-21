@@ -16,7 +16,17 @@
     "system": "System"
   },
   "settings": {
-    "language": "Language"
+    "language": "Language",
+    "title": "Settings",
+    "baseCurrency": "Base currency",
+    "timezone": "Time zone",
+    "save": "Save",
+    "saved": "Saved",
+    "linkedLogins": "Linked logins",
+    "link": "Link",
+    "linked": "Linked",
+    "linkedNow": "{{provider}} is now linked",
+    "welcome": "Welcome! Please check your language, currency and time zone."
   },
   "notFound": {
     "title": "Page not found"

@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
 import { Field } from '@/features/auth/Field'
+import { SelectField } from '@/features/auth/SelectField'
 import { OAuthButtons } from '@/features/auth/OAuthButtons'
 import { useMe } from '@/features/auth/useMe'
 import { useAuthSubmit } from '@/features/auth/useAuthSubmit'
+import { currencies } from '@/i18n/options'
 import { api } from '@/lib/api/client'
 
-const currencies = ['KRW', 'VND', 'CNY', 'USD']
 const defaultCurrency: Record<string, string> = { vi: 'VND', ko: 'KRW', zh: 'CNY', en: 'USD' }
 
 export default function SignupPage() {
@@ -57,21 +57,7 @@ export default function SignupPage() {
           <Field label={t('auth.displayName')} autoComplete="name" required maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} error={fields.display_name} />
           <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={fields.email} />
           <Field label={t('auth.password')} type="password" autoComplete="new-password" required minLength={10} maxLength={128} hint={t('auth.passwordHint')} value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="base_currency">{t('auth.baseCurrency')}</Label>
-            <select
-              id="base_currency"
-              value={currency}
-              onChange={(e) => setPicked(e.target.value)}
-              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm dark:bg-input/30"
-            >
-              {currencies.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField label={t('auth.baseCurrency')} value={currency} onChange={(e) => setPicked(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} />
           <Button type="submit" disabled={busy}>
             {t('auth.signup')}
           </Button>

@@ -1,0 +1,165 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RouterProvider, createMemoryRouter } from 'react-router'
+import { routes } from '@/app/routes'
+import i18n from '@/i18n'
+import { ThemeProvider } from '@/theme/ThemeProvider'
+
+// openapi-fetch captures globalThis.fetch when the client module loads, so mock it before imports.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn()
+  globalThis.fetch = mock
+  return mock
+})
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+const me = { id: 'u1', display_name: 'Minh', email: 'a@b.co', locale: 'en', base_currency: 'KRW', timezone: 'Asia/Seoul', has_password: true, identities: [] as string[] }
+
+function serve(handlers: Record<string, () => Response | Promise<Response>>) {
+  fetchMock.mockImplementation((req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    return Promise.resolve(handlers[key]?.() ?? json(404, { error: { code: 'not_found', message: '' } }))
+  })
+}
+
+const calls = () => fetchMock.mock.calls.map(([r]: Request[]) => `${r.method} ${new URL(r.url).pathname}`)
+
+function renderAt(path: string) {
+  render(
+    <ThemeProvider>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+    </ThemeProvider>,
+  )
+}
+
+beforeEach(() => i18n.changeLanguage('en'))
+afterEach(() => {
+  cleanup()
+  fetchMock.mockReset()
+  localStorage.clear()
+})
+
+it('saves settings with one patch', async () => {
+  const bodies: unknown[] = []
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'PATCH /api/v1/me') {
+      const body = await req.json()
+      bodies.push(body)
+      return json(200, { ...me, ...body })
+    }
+    if (key === 'GET /api/v1/me') return json(200, me)
+    return json(404, { error: { code: 'not_found', message: '' } })
+  })
+  renderAt('/settings')
+  fireEvent.change(await screen.findByLabelText('Base currency'), { target: { value: 'VND' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Saved')).toBeTruthy()
+  expect(bodies).toEqual([{ display_name: 'Minh', locale: 'en', base_currency: 'VND', timezone: 'Asia/Seoul' }])
+})
+
+it('shows field errors from a 422', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'PATCH /api/v1/me': () => json(422, { error: { code: 'validation', message: '', fields: { display_name: 'too_long' } } }),
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Too long')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe('Please check the highlighted fields')
+})
+
+it('shows linked state', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, identities: ['google'] }) })
+  renderAt('/settings')
+  expect(await screen.findByText('Linked')).toBeTruthy()
+  const link = screen.getByRole('link', { name: 'Link' })
+  expect(link.getAttribute('href')).toBe('/api/v1/auth/oauth/kakao/start?mode=link')
+})
+
+it('welcome after oauth signup', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings?welcome=1')
+  expect(await screen.findByText('Welcome! Please check your language, currency and time zone.')).toBeTruthy()
+})
+
+it('shows oauth link results', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings?error=identity_in_use&provider=kakao')
+  expect(await screen.findByText('This Kakao account is linked to another user')).toBeTruthy()
+})
+
+it('shows linked-now message', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings?linked=google')
+  expect(await screen.findByText('Google is now linked')).toBeTruthy()
+})
+
+it('logout all goes to login', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'POST /api/v1/auth/logout-all': () => new Response(null, { status: 204 }),
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Log out on all devices' }))
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+  await waitFor(() => expect(calls()).toContain('POST /api/v1/auth/logout-all'))
+})
+
+function patchServer(bodies: unknown[], meOverride = me) {
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'PATCH /api/v1/me') {
+      const body = await req.json()
+      bodies.push(body)
+      return json(200, { ...meOverride, ...body })
+    }
+    if (key === 'GET /api/v1/me') return json(200, meOverride)
+    return json(404, { error: { code: 'not_found', message: '' } })
+  })
+}
+
+it('form follows a language change made in the header', async () => {
+  const bodies: Record<string, unknown>[] = []
+  patchServer(bodies as unknown[])
+  renderAt('/settings')
+  await screen.findByRole('button', { name: 'Save' })
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
+  // The switcher updates the cache after its PATCH; the form must follow.
+  await waitFor(() => expect((screen.getByRole('combobox', { name: 'Ngôn ngữ' }) as HTMLSelectElement).value).toBe('vi'))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+  await screen.findByText('Đã lưu')
+  expect(bodies.at(-1)?.locale).toBe('vi')
+})
+
+it('save applies the saved language', async () => {
+  patchServer([])
+  renderAt('/settings')
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Language' }), { target: { value: 'ko' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: '저장' })).toBeTruthy()
+})
+
+it('save clears the notice from the url', async () => {
+  patchServer([])
+  renderAt('/settings?welcome=1')
+  await screen.findByText(/^Welcome!/)
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved')
+  await waitFor(() => expect(screen.queryByText(/^Welcome!/)).toBeNull())
+})
+
+it('lists a time zone this engine does not know', async () => {
+  patchServer([], { ...me, timezone: 'Etc/Unknown' })
+  renderAt('/settings')
+  expect(((await screen.findByLabelText('Time zone')) as HTMLSelectElement).value).toBe('Etc/Unknown')
+})
+
+it('unknown oauth error code shows the generic message', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings?error=weird&provider=google')
+  expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy()
+})

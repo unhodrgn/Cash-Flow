@@ -16,7 +16,17 @@
     "system": "跟随系统"
   },
   "settings": {
-    "language": "语言"
+    "language": "语言",
+    "title": "设置",
+    "baseCurrency": "基准货币",
+    "timezone": "时区",
+    "save": "保存",
+    "saved": "已保存",
+    "linkedLogins": "已关联的登录方式",
+    "link": "关联",
+    "linked": "已关联",
+    "linkedNow": "已关联 {{provider}}",
+    "welcome": "欢迎！请确认语言、货币和时区。"
   },
   "notFound": {
     "title": "页面未找到"

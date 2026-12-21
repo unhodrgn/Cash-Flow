@@ -2,11 +2,22 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { useMe } from '@/features/auth/useMe'
 import { api } from '@/lib/api/client'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
+
+function SettingsLink() {
+  const { t } = useTranslation()
+  const { data: me } = useMe()
+  if (!me) return null
+  return (
+    <Link to="/settings" className={buttonVariants({ variant: 'ghost' })}>
+      {t('settings.title')}
+    </Link>
+  )
+}
 
 function LogoutButton() {
   const { t } = useTranslation()
@@ -39,8 +50,9 @@ export default function App() {
           <Link to="/" className="font-semibold">
             {t('app.title')}
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-end gap-1">
             <ThemeToggle />
+            <SettingsLink />
             <LogoutButton />
             <LanguageSwitcher />
           </div>

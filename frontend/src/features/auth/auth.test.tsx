@@ -179,7 +179,7 @@ it('signup OAuth links carry the invite', async () => {
   serve({ 'GET /api/v1/me': unauth })
   renderAt('/signup?invite=abc')
   const link = await screen.findByRole('link', { name: 'Continue with Kakao' })
-  expect(link.getAttribute('href')).toBe('/api/v1/auth/oauth/kakao/start?invite=abc')
+  expect(link.getAttribute('href')).toBe('/api/v1/auth/oauth/kakao/start?mode=login&invite=abc')
 })
 
 it('keeps the app when a background /me refetch fails', async () => {

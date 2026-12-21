@@ -16,7 +16,17 @@
     "system": "Theo hệ thống"
   },
   "settings": {
-    "language": "Ngôn ngữ"
+    "language": "Ngôn ngữ",
+    "title": "Cài đặt",
+    "baseCurrency": "Tiền tệ chính",
+    "timezone": "Múi giờ",
+    "save": "Lưu",
+    "saved": "Đã lưu",
+    "linkedLogins": "Đăng nhập đã liên kết",
+    "link": "Liên kết",
+    "linked": "Đã liên kết",
+    "linkedNow": "Đã liên kết {{provider}}",
+    "welcome": "Chào mừng! Hãy kiểm tra ngôn ngữ, tiền tệ và múi giờ."
   },
   "notFound": {
     "title": "Không tìm thấy trang"

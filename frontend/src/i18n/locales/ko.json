@@ -16,7 +16,17 @@
     "system": "시스템"
   },
   "settings": {
-    "language": "언어"
+    "language": "언어",
+    "title": "설정",
+    "baseCurrency": "기준 통화",
+    "timezone": "시간대",
+    "save": "저장",
+    "saved": "저장되었습니다",
+    "linkedLogins": "연결된 로그인",
+    "link": "연결",
+    "linked": "연결됨",
+    "linkedNow": "{{provider}} 계정이 연결되었습니다",
+    "welcome": "환영합니다! 언어, 통화, 시간대를 확인하세요."
   },
   "notFound": {
     "title": "페이지를 찾을 수 없음"

@@ -11,9 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { api } from '@/lib/api/client'
 import { changeLocale, locales, type Locale } from '.'
-
-// Each language is named in its own language.
-const names: Record<Locale, string> = { vi: 'Tiếng Việt', ko: '한국어', en: 'English', zh: '中文' }
+import { localeNames } from './options'
 
 export function LanguageSwitcher() {
   const { t, i18n } = useTranslation()
@@ -38,14 +36,14 @@ export function LanguageSwitcher() {
       <DropdownMenuTrigger render={<Button variant="ghost" aria-label={t('settings.language')} />}>
         <Languages aria-hidden />
         <span className="hidden sm:inline" aria-hidden>
-          {names[current]}
+          {localeNames[current]}
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={current} onValueChange={(v) => void select(v as Locale)}>
           {locales.map((l) => (
             <DropdownMenuRadioItem key={l} value={l} lang={l}>
-              {names[l]}
+              {localeNames[l]}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
