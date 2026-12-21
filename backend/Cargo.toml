@@ -1,0 +1,23 @@
+[package]
+name = "cashflow-api"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "cashflow-api"
+
+[dependencies]
+axum = "0.8.9"
+dotenvy = "0.15.7"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+utoipa = "6.0.0"
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", features = ["util"] }

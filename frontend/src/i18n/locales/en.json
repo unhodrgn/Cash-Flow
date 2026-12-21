@@ -1,0 +1,23 @@
+{
+  "app": {
+    "title": "Cash Flow"
+  },
+  "home": {
+    "tagline": "Record in seconds. See where your money goes."
+  },
+  "health": {
+    "ok": "Server connected",
+    "unavailable": "Server unavailable"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "settings": {
+    "language": "Language"
+  },
+  "notFound": {
+    "title": "Page not found"
+  }
+}

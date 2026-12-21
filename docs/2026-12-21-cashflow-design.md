@@ -230,7 +230,7 @@ The spec §9 worked example is the acceptance test for these definitions (expect
 
 ## 11. Internationalisation and formatting
 
-- UI strings in `frontend/src/i18n/{vi,ko,en,zh}.json`; default from browser, overridable per user.
+- UI strings in `frontend/src/i18n/locales/{vi,ko,en,zh}.json`; default from browser, overridable per user.
 - Numbers, currency and dates formatted with the browser `Intl` APIs using the user's locale; currency minor units from the `currencies` table.
 - System accounts and default categories store a `category_key`; their display names come from i18n files, so a user switching language sees translated category names. User-created names are shown as typed.
 

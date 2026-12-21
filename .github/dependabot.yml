@@ -1,0 +1,47 @@
+version: 2
+updates:
+  # Keeps the SHA-pinned actions in .github/workflows/ current (it also updates the "# vX.Y.Z" comments).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Minor and patch updates come as one PR per ecosystem; each major update gets its own PR.
+  - package-ecosystem: cargo
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor:
+        update-types: [minor, patch]
+
+  # Dependabot's "npm" ecosystem also handles pnpm lockfiles.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      frontend-minor:
+        update-types: [minor, patch]
+
+  # postgres:18 in docker-compose.yml. A major bump (19) needs a data migration for the local volume and
+  # the same change to the postgres service in .github/workflows/ci.yml, which Dependabot does not update.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /scripts/openapi-gen
+    schedule:
+      interval: weekly
+    ignore:
+      # openapi-typescript needs the TypeScript 5 JS API; TypeScript 7 removed it (see scripts/gen-api.sh).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+    groups:
+      openapi-gen:
+        patterns: ["*"]

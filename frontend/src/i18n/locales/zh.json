@@ -1,0 +1,23 @@
+{
+  "app": {
+    "title": "Cash Flow"
+  },
+  "home": {
+    "tagline": "几秒记一笔，看清钱去了哪里。"
+  },
+  "health": {
+    "ok": "服务器已连接",
+    "unavailable": "无法连接服务器"
+  },
+  "theme": {
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统"
+  },
+  "settings": {
+    "language": "语言"
+  },
+  "notFound": {
+    "title": "页面未找到"
+  }
+}

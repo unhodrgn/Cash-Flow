@@ -1,0 +1,23 @@
+{
+  "app": {
+    "title": "Cash Flow"
+  },
+  "home": {
+    "tagline": "Ghi chép trong vài giây. Biết tiền của bạn đi đâu."
+  },
+  "health": {
+    "ok": "Đã kết nối máy chủ",
+    "unavailable": "Không kết nối được máy chủ"
+  },
+  "theme": {
+    "light": "Sáng",
+    "dark": "Tối",
+    "system": "Theo hệ thống"
+  },
+  "settings": {
+    "language": "Ngôn ngữ"
+  },
+  "notFound": {
+    "title": "Không tìm thấy trang"
+  }
+}
