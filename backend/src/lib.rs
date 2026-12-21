@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -38,6 +39,8 @@ pub fn app(state: AppState) -> axum::Router {
         .nest("/api/v1", routes::router())
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        // Outside the nest, so it runs before method matching (a 405 would otherwise win).
+        .layer(axum::middleware::from_fn(auth::csrf::require_csrf_header))
         .layer(cors)
         .with_state(state)
 }

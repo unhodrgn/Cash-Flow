@@ -8,6 +8,8 @@ pub struct Config {
     pub app_database_url: String,
     pub bind_addr: SocketAddr,
     pub frontend_origin: String,
+    /// True only behind a trusted reverse proxy (Caddy): the client IP then comes from `X-Forwarded-For`.
+    pub trust_proxy: bool,
 }
 
 // Hand-written so the password inside the database URLs never reaches a log line.
@@ -18,6 +20,7 @@ impl fmt::Debug for Config {
             .field("app_database_url", &"<redacted>")
             .field("bind_addr", &self.bind_addr)
             .field("frontend_origin", &self.frontend_origin)
+            .field("trust_proxy", &self.trust_proxy)
             .finish()
     }
 }
@@ -42,11 +45,15 @@ impl Config {
         let frontend_origin = env_or("APP_FRONTEND_ORIGIN", "http://localhost:5173");
         check_origin(&frontend_origin)
             .map_err(|e| ConfigError::Invalid("APP_FRONTEND_ORIGIN", e.into()))?;
+        let trust_proxy = env_or("APP_TRUST_PROXY", "false")
+            .parse()
+            .map_err(|_| ConfigError::Invalid("APP_TRUST_PROXY", "must be true or false".into()))?;
         Ok(Config {
             database_url,
             app_database_url,
             bind_addr,
             frontend_origin,
+            trust_proxy,
         })
     }
 }
@@ -79,6 +86,7 @@ mod tests {
             app_database_url: "postgres://cashflow_app:s3cret2@db/cashflow".into(),
             bind_addr: "127.0.0.1:8080".parse().unwrap(),
             frontend_origin: "http://localhost:5173".into(),
+            trust_proxy: false,
         };
         let printed = format!("{config:?}");
         assert!(!printed.contains("s3cret"), "{printed}");

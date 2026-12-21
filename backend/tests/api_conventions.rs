@@ -5,7 +5,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
     response::Response,
 };
-use cashflow_api::{AppState, Config, app};
+use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::postgres::PgPoolOptions;
@@ -20,10 +20,12 @@ fn state() -> AppState {
         app_database_url: String::new(),
         bind_addr: "127.0.0.1:0".parse().unwrap(),
         frontend_origin: "http://localhost:5173".into(),
+        trust_proxy: false,
     };
     AppState {
         pool,
         config: Arc::new(config),
+        rate_limiter: Arc::new(RateLimiter::default()),
     }
 }
 
@@ -92,7 +94,13 @@ async fn cors_allows_only_frontend_origin() {
 
 #[tokio::test]
 async fn wrong_method_returns_json_405() {
-    let res = send(Request::post("/api/v1/health").body(Body::empty()).unwrap()).await;
+    let res = send(
+        Request::post("/api/v1/health")
+            .header("x-requested-with", "cashflow")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
     assert_eq!(json(res).await["error"]["code"], "method_not_allowed");

@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::{body::Body, http::Request, http::StatusCode};
-use cashflow_api::{AppState, Config, app};
+use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -13,10 +13,12 @@ fn state(pool: PgPool) -> AppState {
         app_database_url: String::new(),
         bind_addr: "127.0.0.1:0".parse().unwrap(),
         frontend_origin: "http://localhost:5173".into(),
+        trust_proxy: false,
     };
     AppState {
         pool,
         config: Arc::new(config),
+        rate_limiter: Arc::new(RateLimiter::default()),
     }
 }
 

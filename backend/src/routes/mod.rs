@@ -1,4 +1,7 @@
+mod extract;
 pub(crate) mod health;
+
+pub use extract::ApiJson;
 
 use axum::{Json, Router, routing::get};
 
