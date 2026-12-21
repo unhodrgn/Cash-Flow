@@ -17,3 +17,11 @@ node_modules/
 .vscode/*
 !.vscode/extensions.json
 *.log
+
+# Local only: project docs, agent rules and agent tooling (GitHub keeps only the codebase)
+/docs/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.superpowers/
