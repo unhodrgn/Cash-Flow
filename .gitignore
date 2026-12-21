@@ -1,0 +1,19 @@
+# Rust
+/backend/target/
+
+# Node
+node_modules/
+/frontend/dist/
+/frontend/dev-dist/
+
+# Environment (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
