@@ -221,6 +221,10 @@ async fn account_validation(pool: PgPool) {
         ),
         (money(i64::MIN, "KRW"), "opening_balance", "too_large"),
     ];
+    // A misspelt `is_cash` would otherwise give a cash account, which cannot be changed later.
+    let (status, err) = create(&state, &cookie, with("iscash", json!(false))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"]["code"], "invalid_body");
     for (body, field, reason) in cases {
         let (status, err) = create(&state, &cookie, body.clone()).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -352,6 +356,16 @@ async fn accounts_and_people_are_private(pool: PgPool) {
     let (status, _, minh) = post(&ann, " Minh ").await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(minh, json!({"id": minh["id"], "name": "Minh"}));
+    let body = json!({ "name": "An", "nickname": "A" });
+    let (status, _, err) = send(
+        &state,
+        "POST",
+        "/api/v1/counterparties",
+        Some(body),
+        Some(&ann),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
     // Two friends may share a name.
     let (status, _, other) = post(&ann, "Minh").await;
     assert_eq!(status, StatusCode::CREATED);
@@ -480,22 +494,26 @@ async fn insert_entry_idempotency_and_refund_link(pool: PgPool) {
     };
     let first = db::entries::insert(&mut tx, user, &new, &spent)
         .await
-        .unwrap()
         .unwrap();
-    let again = db::entries::insert(&mut tx, user, &new, &spent)
-        .await
-        .unwrap();
-    assert_eq!(again, None, "the key is taken");
-
     let refunded = events::refund(&bank.account, Some(&food), &amount, &[]).unwrap();
     new.to_confirm = false;
     new.refund_of = Some(first);
     new.idempotency = None;
     let refund = db::entries::insert(&mut tx, user, &new, &refunded)
         .await
-        .unwrap()
         .unwrap();
     tx.commit().await.unwrap();
+
+    // A taken key is an error, which aborts its transaction.
+    let mut tx = user_tx(&state.pool, user).await.unwrap();
+    new.refund_of = None;
+    new.idempotency = Some(("key-1", b"hash"));
+    let err = db::entries::insert(&mut tx, user, &new, &spent)
+        .await
+        .unwrap_err();
+    let constraint = err.as_database_error().and_then(|e| e.constraint());
+    assert_eq!(constraint, Some("entries_idempotency_key"));
+    drop(tx);
 
     assert_eq!(count(&pool, "entries").await, 2);
     assert_eq!(count(&pool, "postings").await, 4);

@@ -1,0 +1,623 @@
+use std::collections::BTreeMap;
+
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+use time::Date;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::{
+    ApiError, AppState,
+    auth::session::CurrentUser,
+    db::{
+        self,
+        entries::{EntryView, NewEntry},
+    },
+    domain::{
+        Account, Entry, Kind, Money, RuleError, Share,
+        categories::{self, BALANCE_ADJUSTMENT, FX_TRADING, OPENING_BALANCE},
+        events,
+    },
+    error::{ErrorBody, InternalError, JsonBodyErrors},
+    routes::{ApiJson, accounts::date_problem},
+};
+
+/// Bounds the cost of the balance trigger, which sums the whole entry once per posting.
+const MAX_OTHERS: usize = 50;
+
+// `Serialize` is for the request hash.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct NewEntryRequest {
+    occurred_on: Date,
+    /// For an adjustment, the reason, which is required.
+    #[serde(default)]
+    description: String,
+    #[serde(flatten)]
+    event: EventInput,
+}
+
+/// Amounts are positive, except an adjustment's.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum EventInput {
+    Income {
+        to: Uuid,
+        source: String,
+        amount: Money,
+    },
+    Expense {
+        from: Uuid,
+        /// Without one the entry is `to_confirm`.
+        category: Option<String>,
+        amount: Money,
+    },
+    CardPayment {
+        card: Uuid,
+        from: Uuid,
+        amount: Money,
+    },
+    CardFee {
+        card: Uuid,
+        amount: Money,
+    },
+    Transfer {
+        from: Uuid,
+        to: Uuid,
+        amount: Money,
+        fee: Option<Money>,
+    },
+    Lend {
+        from: Uuid,
+        counterparty_id: Uuid,
+        amount: Money,
+    },
+    Collect {
+        to: Uuid,
+        counterparty_id: Uuid,
+        amount: Money,
+    },
+    /// Either `counterparty_id` or `loan`.
+    Borrow {
+        to: Uuid,
+        counterparty_id: Option<Uuid>,
+        loan: Option<Uuid>,
+        amount: Money,
+    },
+    /// Either `counterparty_id` or `loan`.
+    Repay {
+        from: Uuid,
+        counterparty_id: Option<Uuid>,
+        loan: Option<Uuid>,
+        principal: Money,
+        interest: Option<Money>,
+    },
+    SharedExpense {
+        from: Uuid,
+        category: Option<String>,
+        /// The whole bill; the user's part is what `others` leave.
+        amount: Money,
+        others: Vec<OtherShare>,
+    },
+    PayFor {
+        from: Uuid,
+        counterparty_id: Uuid,
+        amount: Money,
+    },
+    Refund {
+        to: Uuid,
+        amount: Money,
+        refund_of: Option<Uuid>,
+        category: Option<String>,
+        /// The friends' part.
+        others: Option<Vec<OtherShare>>,
+    },
+    DepositPaid {
+        from: Uuid,
+        deposit: Uuid,
+        amount: Money,
+    },
+    DepositReturned {
+        to: Uuid,
+        deposit: Uuid,
+        amount: Money,
+    },
+    Exchange {
+        from: Uuid,
+        from_amount: Money,
+        to: Uuid,
+        to_amount: Money,
+        fee: Option<Money>,
+    },
+    /// An account's own opening balance goes through `POST /accounts`.
+    OpeningBalance {
+        counterparty_id: Uuid,
+        direction: Direction,
+        amount: Money,
+    },
+    Adjustment {
+        account: Uuid,
+        /// The signed change of the shown balance.
+        amount: Money,
+    },
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OtherShare {
+    counterparty_id: Uuid,
+    amount: Money,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    OwedToMe,
+    OwedByMe,
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "create_entry",
+    path = "/api/v1/entries",
+    params((
+        "Idempotency-Key" = String, Header,
+        description = "1–200 visible ASCII characters; the same key and body give the same entry"
+    )),
+    request_body = NewEntryRequest,
+    responses(
+        JsonBodyErrors,
+        InternalError,
+        (status = 200, description = "Already saved with this key", body = EntryView),
+        (status = 201, description = "The new entry", body = EntryView),
+        (status = 400, description = "invalid_body, idempotency_key_required", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 409, description = "idempotency_key_reused", body = ErrorBody),
+        (status = 422, description = "validation", body = ErrorBody),
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    headers: HeaderMap,
+    ApiJson(req): ApiJson<NewEntryRequest>,
+) -> Result<(StatusCode, Json<EntryView>), ApiError> {
+    let key = headers
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+        .filter(|k| (1..=200).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_graphic()))
+        .ok_or_else(|| ApiError::bad_request("idempotency_key_required"))?;
+    let hash = Sha256::digest(serde_json::to_vec(&req).expect("a request serializes"));
+
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    // Before the lookup, so of two saves at once the second finds the first's entry.
+    db::users::lock(&mut tx, user.id).await?;
+    // Before any rule, so a replay works even when the rules would now refuse the request.
+    if let Some((id, saved)) = db::entries::by_key(&mut tx, key).await? {
+        if saved != hash.as_slice() {
+            return Err(ApiError::conflict("idempotency_key_reused"));
+        }
+        return Ok((StatusCode::OK, Json(db::entries::get(&mut tx, id).await?)));
+    }
+
+    let adjustment = matches!(req.event, EventInput::Adjustment { .. });
+    if req.description.contains('\0') {
+        return Err(invalid("description", "invalid"));
+    }
+    if req.description.chars().count() > 500 {
+        return Err(invalid("description", "too_long"));
+    }
+    if adjustment && req.description.trim().is_empty() {
+        return Err(invalid("description", "required"));
+    }
+    let today = db::users::today(&mut tx, user.id).await?;
+    if let Some(reason) = date_problem(req.occurred_on, today) {
+        return Err(invalid("occurred_on", reason));
+    }
+
+    let mut book = Book {
+        tx: &mut tx,
+        user_id: user.id,
+        opened_on: None,
+        uncategorised: None,
+    };
+    let (entry, refund_of) = book.entry(&req.event).await?;
+    if book.opened_on.is_some_and(|on| req.occurred_on < on) {
+        return Err(invalid("occurred_on", "before_opening"));
+    }
+    let to_confirm = entry
+        .postings()
+        .iter()
+        .any(|p| Some(p.account_id) == book.uncategorised);
+
+    let new = NewEntry {
+        occurred_on: req.occurred_on,
+        description: &req.description,
+        to_confirm,
+        refund_of,
+        idempotency: Some((key, hash.as_slice())),
+    };
+    let id = db::entries::insert(&mut tx, user.id, &new, &entry).await?;
+    let view = db::entries::get(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+fn invalid(field: &'static str, reason: &'static str) -> ApiError {
+    ApiError::validation(BTreeMap::from([(field, reason)]))
+}
+
+/// The domain's parameter names, as the request calls them.
+fn rule(e: RuleError) -> ApiError {
+    let field = match e.field {
+        "debt" => "loan",
+        "balance" => "amount",
+        field => field,
+    };
+    invalid(field, e.reason)
+}
+
+/// Finds or creates the accounts of one entry inside its transaction.
+struct Book<'a> {
+    tx: &'a mut PgConnection,
+    user_id: Uuid,
+    /// The latest opening date of the user's own accounts in the entry.
+    opened_on: Option<Date>,
+    uncategorised: Option<Uuid>,
+}
+
+impl Book<'_> {
+    /// One of the user's own accounts; `field` names it in errors.
+    async fn own(&mut self, field: &'static str, id: Uuid) -> Result<Account, ApiError> {
+        let own = db::accounts::own(self.tx, id)
+            .await?
+            .ok_or_else(|| invalid(field, "not_found"))?;
+        self.opened_on = self.opened_on.max(Some(own.opened_on));
+        Ok(own.account)
+    }
+
+    async fn person(
+        &mut self,
+        field: &'static str,
+        kind: Kind,
+        id: Uuid,
+        currency: &str,
+    ) -> Result<Account, ApiError> {
+        if !db::counterparties::exists(self.tx, id).await? {
+            return Err(invalid(field, "not_found"));
+        }
+        Ok(db::accounts::person(self.tx, self.user_id, kind, id, currency).await?)
+    }
+
+    async fn receivable(&mut self, id: Uuid, currency: &str) -> Result<Account, ApiError> {
+        self.person("counterparty_id", Kind::Receivable, id, currency)
+            .await
+    }
+
+    /// The account of borrowed money: a person's, or one of the user's loans.
+    async fn debt(
+        &mut self,
+        counterparty_id: Option<Uuid>,
+        loan: Option<Uuid>,
+        currency: &str,
+    ) -> Result<Account, ApiError> {
+        match (counterparty_id, loan) {
+            (Some(_), Some(_)) => Err(invalid("loan", "not_allowed")),
+            (None, None) => Err(invalid("counterparty_id", "required")),
+            (Some(id), None) => {
+                self.person("counterparty_id", Kind::Payable, id, currency)
+                    .await
+            }
+            (None, Some(id)) => self.own("loan", id).await,
+        }
+    }
+
+    async fn category(
+        &mut self,
+        field: &'static str,
+        kind: Kind,
+        key: &str,
+        currency: &str,
+    ) -> Result<Account, ApiError> {
+        if categories::find(kind, key).is_none() {
+            return Err(invalid(field, "invalid"));
+        }
+        let account = db::accounts::category(self.tx, self.user_id, kind, key, currency).await?;
+        if key == "uncategorised" {
+            self.uncategorised = Some(account.id);
+        }
+        Ok(account)
+    }
+
+    async fn expense(&mut self, key: Option<&str>, currency: &str) -> Result<Account, ApiError> {
+        let key = key.unwrap_or("uncategorised");
+        self.category("category", Kind::Expense, key, currency)
+            .await
+    }
+
+    /// A fee or interest with its category, created only when there is one.
+    async fn charge<'m>(
+        &mut self,
+        amount: &'m Option<Money>,
+        currency: &str,
+    ) -> Result<Option<(Account, &'m Money)>, ApiError> {
+        let Some(amount) = amount else {
+            return Ok(None);
+        };
+        let fees = self
+            .category("category", Kind::Expense, "fees_interest", currency)
+            .await?;
+        Ok(Some((fees, amount)))
+    }
+
+    async fn equity(&mut self, key: &str, currency: &str) -> Result<Account, ApiError> {
+        Ok(db::accounts::equity(self.tx, self.user_id, key, currency).await?)
+    }
+
+    async fn others<'m>(
+        &mut self,
+        others: &'m [OtherShare],
+        currency: &str,
+    ) -> Result<Vec<(Account, &'m Money)>, ApiError> {
+        if others.len() > MAX_OTHERS {
+            return Err(invalid("others", "too_many"));
+        }
+        let mut parts = Vec::with_capacity(others.len());
+        for other in others {
+            let id = other.counterparty_id;
+            let account = self
+                .person("others", Kind::Receivable, id, currency)
+                .await?;
+            parts.push((account, &other.amount));
+        }
+        Ok(parts)
+    }
+
+    /// The category of a refund: the purchase's, else the one sent.
+    async fn refunded_category(
+        &mut self,
+        refund_of: Option<Uuid>,
+        sent: Option<&str>,
+        others_sent: bool,
+    ) -> Result<Option<String>, ApiError> {
+        // Without a purchase the domain asks for a category if part of the refund is the user's.
+        let Some(id) = refund_of else {
+            return Ok(sent.map(Into::into));
+        };
+        let purchase = db::entries::purchase(self.tx, id)
+            .await?
+            .ok_or_else(|| invalid("refund_of", "not_found"))?;
+        let refundable = matches!(
+            purchase.event_type.as_str(),
+            "expense" | "shared_expense" | "pay_for"
+        );
+        if !refundable || purchase.status == "void" {
+            return Err(invalid("refund_of", "not_refundable"));
+        }
+        // The app never guesses who gets the money (decision 0003, Q4).
+        if purchase.shared && !others_sent {
+            return Err(invalid("others", "required"));
+        }
+        match purchase.category_key {
+            Some(_) if sent.is_some() => Err(invalid("category", "not_allowed")),
+            Some(key) => Ok(Some(key)),
+            None => Ok(sent.map(Into::into)),
+        }
+    }
+
+    /// The entry and, for a refund, the purchase it links to.
+    async fn entry(&mut self, event: &EventInput) -> Result<(Entry, Option<Uuid>), ApiError> {
+        let mut linked = None;
+        // Accounts other than the user's own are in the currency of an own one, never the
+        // request's, so an unknown currency is a mismatch and not a foreign-key error.
+        let entry = match event {
+            EventInput::Income { to, source, amount } => {
+                let to = self.own("to", *to).await?;
+                let source = self
+                    .category("source", Kind::Income, source, &to.currency)
+                    .await?;
+                events::income(&to, &source, amount)
+            }
+            EventInput::Expense {
+                from,
+                category,
+                amount,
+            } => {
+                let from = self.own("from", *from).await?;
+                let category = self.expense(category.as_deref(), &from.currency).await?;
+                events::expense(&from, &category, amount)
+            }
+            EventInput::CardPayment { card, from, amount } => {
+                let card = self.own("card", *card).await?;
+                let from = self.own("from", *from).await?;
+                events::card_payment(&card, &from, amount)
+            }
+            EventInput::CardFee { card, amount } => {
+                let card = self.own("card", *card).await?;
+                let fees = self.expense(Some("fees_interest"), &card.currency).await?;
+                events::card_fee(&card, &fees, amount)
+            }
+            EventInput::Transfer {
+                from,
+                to,
+                amount,
+                fee,
+            } => {
+                let from = self.own("from", *from).await?;
+                let to = self.own("to", *to).await?;
+                let fee = self.charge(fee, &from.currency).await?;
+                events::transfer(&from, &to, amount, share(&fee))
+            }
+            EventInput::Lend {
+                from,
+                counterparty_id,
+                amount,
+            } => {
+                let from = self.own("from", *from).await?;
+                let receivable = self.receivable(*counterparty_id, &from.currency).await?;
+                events::lend(&from, &receivable, amount)
+            }
+            EventInput::Collect {
+                to,
+                counterparty_id,
+                amount,
+            } => {
+                let to = self.own("to", *to).await?;
+                let receivable = self.receivable(*counterparty_id, &to.currency).await?;
+                events::collect(&to, &receivable, amount)
+            }
+            EventInput::Borrow {
+                to,
+                counterparty_id,
+                loan,
+                amount,
+            } => {
+                let to = self.own("to", *to).await?;
+                let debt = self.debt(*counterparty_id, *loan, &to.currency).await?;
+                events::borrow(&to, &debt, amount)
+            }
+            EventInput::Repay {
+                from,
+                counterparty_id,
+                loan,
+                principal,
+                interest,
+            } => {
+                let from = self.own("from", *from).await?;
+                let debt = self.debt(*counterparty_id, *loan, &from.currency).await?;
+                let interest = self.charge(interest, &from.currency).await?;
+                events::repay(&from, &debt, principal, share(&interest))
+            }
+            EventInput::SharedExpense {
+                from,
+                category,
+                amount,
+                others,
+            } => {
+                let from = self.own("from", *from).await?;
+                let category = self.expense(category.as_deref(), &from.currency).await?;
+                let others = self.others(others, &from.currency).await?;
+                events::shared_expense(&from, &category, amount, &shares(&others))
+            }
+            EventInput::PayFor {
+                from,
+                counterparty_id,
+                amount,
+            } => {
+                let from = self.own("from", *from).await?;
+                let receivable = self.receivable(*counterparty_id, &from.currency).await?;
+                events::pay_for(&from, &receivable, amount)
+            }
+            EventInput::Refund {
+                to,
+                amount,
+                refund_of,
+                category,
+                others,
+            } => {
+                let to = self.own("to", *to).await?;
+                let key = self
+                    .refunded_category(*refund_of, category.as_deref(), others.is_some())
+                    .await?;
+                let category = match key {
+                    Some(key) => Some(self.expense(Some(&key), &to.currency).await?),
+                    None => None,
+                };
+                let others = self
+                    .others(others.as_deref().unwrap_or_default(), &to.currency)
+                    .await?;
+                linked = *refund_of;
+                events::refund(&to, category.as_ref(), amount, &shares(&others))
+            }
+            EventInput::DepositPaid {
+                from,
+                deposit,
+                amount,
+            } => {
+                let from = self.own("from", *from).await?;
+                let deposit = self.own("deposit", *deposit).await?;
+                events::deposit_paid(&from, &deposit, amount)
+            }
+            EventInput::DepositReturned {
+                to,
+                deposit,
+                amount,
+            } => {
+                let to = self.own("to", *to).await?;
+                let deposit = self.own("deposit", *deposit).await?;
+                events::deposit_returned(&to, &deposit, amount)
+            }
+            EventInput::Exchange {
+                from,
+                from_amount,
+                to,
+                to_amount,
+                fee,
+            } => {
+                let from = self.own("from", *from).await?;
+                let to = self.own("to", *to).await?;
+                let equity_from = self.equity(FX_TRADING, &from.currency).await?;
+                let equity_to = self.equity(FX_TRADING, &to.currency).await?;
+                let fee = self.charge(fee, &from.currency).await?;
+                events::exchange(
+                    &from,
+                    from_amount,
+                    &to,
+                    to_amount,
+                    &equity_from,
+                    &equity_to,
+                    share(&fee),
+                )
+            }
+            EventInput::OpeningBalance {
+                counterparty_id,
+                direction,
+                amount,
+            } => {
+                // No own account to take the currency from.
+                if amount.currency.contains('\0')
+                    || !db::users::currency_exists(self.tx, &amount.currency).await?
+                {
+                    return Err(invalid("amount", "invalid"));
+                }
+                // The direction carries the sign.
+                if amount.amount_minor <= 0 {
+                    return Err(invalid("amount", "not_positive"));
+                }
+                let kind = match direction {
+                    Direction::OwedToMe => Kind::Receivable,
+                    Direction::OwedByMe => Kind::Payable,
+                };
+                let account = self
+                    .person("counterparty_id", kind, *counterparty_id, &amount.currency)
+                    .await?;
+                let equity = self.equity(OPENING_BALANCE, &amount.currency).await?;
+                events::opening_balance(&account, &equity, amount)
+            }
+            EventInput::Adjustment { account, amount } => {
+                let account = self.own("account", *account).await?;
+                let equity = self.equity(BALANCE_ADJUSTMENT, &account.currency).await?;
+                events::adjustment(&account, &equity, amount)
+            }
+        };
+        Ok((entry.map_err(rule)?, linked))
+    }
+}
+
+fn share<'a>(charge: &'a Option<(Account, &Money)>) -> Option<Share<'a>> {
+    charge
+        .as_ref()
+        .map(|(account, amount)| Share { account, amount })
+}
+
+fn shares<'a>(others: &'a [(Account, &Money)]) -> Vec<Share<'a>> {
+    others
+        .iter()
+        .map(|(account, amount)| Share { account, amount })
+        .collect()
+}

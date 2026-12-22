@@ -13,12 +13,14 @@ use crate::{
 };
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateCounterparty {
     name: String,
 }
 
 #[utoipa::path(
     post,
+    operation_id = "create_counterparty",
     path = "/api/v1/counterparties",
     request_body = CreateCounterparty,
     responses(
@@ -54,6 +56,7 @@ pub async fn create(
 
 #[utoipa::path(
     get,
+    operation_id = "list_counterparties",
     path = "/api/v1/counterparties",
     responses(
         (status = 200, description = "The user's people, by name", body = Vec<Counterparty>),

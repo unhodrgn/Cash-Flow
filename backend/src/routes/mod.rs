@@ -2,6 +2,7 @@ pub(crate) mod accounts;
 pub(crate) mod auth;
 pub(crate) mod categories;
 pub(crate) mod counterparties;
+pub(crate) mod entries;
 mod extract;
 pub(crate) mod health;
 pub(crate) mod me;
@@ -21,6 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/health", get(health::health))
         .route("/me", get(me::get_me).patch(me::patch_me))
         .route("/accounts", get(accounts::list).post(accounts::create))
+        .route("/entries", post(entries::create))
         .route("/categories", get(categories::list))
         .route(
             "/counterparties",

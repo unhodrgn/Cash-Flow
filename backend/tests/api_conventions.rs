@@ -115,6 +115,21 @@ async fn openapi_lists_common_errors_on_every_endpoint() {
     }
 }
 
+/// The generated client names operations by id, so a duplicate takes another endpoint's types.
+#[test]
+fn openapi_operation_ids_are_unique() {
+    let doc = serde_json::to_value(cashflow_api::openapi::openapi()).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for (path, ops) in doc["paths"].as_object().unwrap() {
+        for (method, op) in ops.as_object().unwrap() {
+            let id = op["operationId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{method} {path}: no operationId"));
+            assert!(seen.insert(id), "{method} {path}: {id} is taken");
+        }
+    }
+}
+
 fn preflight(origin: &str) -> Request<Body> {
     Request::builder()
         .method(Method::OPTIONS)

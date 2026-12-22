@@ -23,7 +23,7 @@ pub async fn app_pool(owner: &PgPool) -> PgPool {
         .await
     {
         attempt += 1;
-        assert!(attempt < 20, "{e}");
+        assert!(attempt < 200, "{e}");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     let options = owner
@@ -135,4 +135,30 @@ pub async fn signed_up(state: &AppState, owner: &PgPool, email: &str) -> String 
     let (status, headers, _) = signup(state, &code, email).await;
     assert_eq!(status, StatusCode::CREATED);
     cookie_value(&headers)
+}
+
+/// `POST /api/v1/entries` with the CSRF header, the session cookie and, if given, `Idempotency-Key`.
+pub async fn post_entry(
+    state: &AppState,
+    cookie: &str,
+    key: Option<&str>,
+    body: &Value,
+) -> (StatusCode, Value) {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/entries")
+        .header("x-requested-with", "cashflow")
+        .header(header::COOKIE, format!("cashflow_session={cookie}"))
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(key) = key {
+        req = req.header("idempotency-key", key);
+    }
+    let req = req.body(Body::from(body.to_string())).unwrap();
+    let res = app(state.clone()).oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }

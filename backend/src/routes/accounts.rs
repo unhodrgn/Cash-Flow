@@ -19,6 +19,7 @@ use crate::{
 };
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateAccount {
     name: String,
     kind: String,
@@ -30,8 +31,19 @@ pub struct CreateAccount {
     opening_balance: Money,
 }
 
+/// Why nothing can be dated `date`, if so.
+pub(crate) fn date_problem(date: Date, today: Date) -> Option<&'static str> {
+    let earliest = Date::from_calendar_date(1900, Month::January, 1).expect("a valid date");
+    if date < earliest {
+        Some("invalid")
+    } else {
+        (date > today).then_some("in_future")
+    }
+}
+
 #[utoipa::path(
     post,
+    operation_id = "create_account",
     path = "/api/v1/accounts",
     request_body = CreateAccount,
     responses(
@@ -65,11 +77,9 @@ pub async fn create(
     if req.is_cash == Some(true) && !cash_kind {
         fields.insert("is_cash", "invalid");
     }
-    let earliest = Date::from_calendar_date(1900, Month::January, 1).expect("a valid date");
-    if req.opened_on < earliest {
-        fields.insert("opened_on", "invalid");
-    } else if req.opened_on > db::users::today(&mut tx, user.id).await? {
-        fields.insert("opened_on", "in_future");
+    let today = db::users::today(&mut tx, user.id).await?;
+    if let Some(reason) = date_problem(req.opened_on, today) {
+        fields.insert("opened_on", reason);
     }
     // The domain checks both again, but it never sees a zero balance.
     if balance.currency != req.currency {
@@ -133,6 +143,7 @@ pub async fn create(
 
 #[utoipa::path(
     get,
+    operation_id = "list_accounts",
     path = "/api/v1/accounts",
     responses(
         (status = 200, description = "Own accounts that are not archived, oldest first", body = Vec<AccountView>),

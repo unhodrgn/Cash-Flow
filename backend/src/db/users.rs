@@ -114,6 +114,17 @@ pub async fn timezone_exists(tx: &mut PgConnection, name: &str) -> sqlx::Result<
     .await
 }
 
+/// Holds the user's row until commit, so one user's saves run one after another.
+pub async fn lock(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query!(
+        "SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE",
+        user_id,
+    )
+    .fetch_one(tx)
+    .await?;
+    Ok(())
+}
+
 /// Today's date in the user's time zone.
 pub async fn today(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Date> {
     sqlx::query_scalar!(

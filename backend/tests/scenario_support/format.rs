@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use cashflow_api::domain::Kind;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, Visitor};
 use time::Date;
@@ -47,6 +48,18 @@ pub enum AccountKind {
     OtherAsset,
     CreditCard,
     Loan,
+}
+
+pub fn kind(kind: AccountKind) -> Kind {
+    match kind {
+        AccountKind::Bank => Kind::Bank,
+        AccountKind::Cash => Kind::Cash,
+        AccountKind::Wallet => Kind::Wallet,
+        AccountKind::Deposit => Kind::Deposit,
+        AccountKind::OtherAsset => Kind::OtherAsset,
+        AccountKind::CreditCard => Kind::CreditCard,
+        AccountKind::Loan => Kind::Loan,
+    }
 }
 
 #[derive(Deserialize)]

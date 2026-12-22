@@ -13,6 +13,7 @@ use uuid::Uuid;
 pub const MAX_AMOUNT_MINOR: i64 = 1_000_000_000_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Money {
     pub amount_minor: i64,
     pub currency: String,

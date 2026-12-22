@@ -56,6 +56,10 @@ pnpm api:generate                            # after changing the API; commit fr
 
 The session cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but not over `http://<LAN-IP>` (for example a phone on the same Wi-Fi), so logging in there fails. Testing on a phone needs HTTPS, which comes with the Step 7 deploy.
 
+### Scenario tests
+
+Each file in `backend/tests/scenarios/` is one story: accounts, events and the figures they must give. `cargo test --test scenarios` replays every file twice, on the domain alone and through the HTTP API on Postgres. To add one, copy `TEMPLATE.yaml` there, which documents the format, give it a new number and fill it in.
+
 ## Create an invite
 
 Sign-up is invite-only. With the database running (from `backend/`):

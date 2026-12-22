@@ -17,6 +17,7 @@ pub struct Category {
 
 #[utoipa::path(
     get,
+    operation_id = "list_categories",
     path = "/api/v1/categories",
     responses(
         (status = 200, description = "The default categories", body = Vec<Category>),

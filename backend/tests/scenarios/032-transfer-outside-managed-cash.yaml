@@ -1,0 +1,27 @@
+name: "Transfer to an own account outside managed cash"
+description: >
+  Money moved to an own account that is not managed cash is a cash outflow, not consumption (spec §2.1, §2.4).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: savings, kind: bank, currency: KRW, cash_scope: false, opening_balance: 0}
+
+events:
+  - {type: transfer, date: 2026-01-10, amount: 100000, from: bank, to: savings, fee: 500}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {bank: 899500, savings: 100000} # 1,000,000 - 100,000 - 500 fee
+    opening_cash: 1000000          # spec §2.1: savings is not managed cash
+    cash_inflow: 0
+    cash_outflow: 100500           # spec §2.4: the money left managed cash, plus the fee
+    net_cash_flow: -100500
+    closing_cash: 899500           # 1,000,000 - 100,500
+    income_total: 0
+    consumption_total: 500
+    consumption_by_category: {fees_interest: 500}
+    net_worth: 999500              # 899,500 bank + 100,000 savings
+    must_not:
+      - "The transferred 100,000 is not consumption"

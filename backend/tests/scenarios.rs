@@ -1,3 +1,4 @@
+mod common;
 mod scenario_support;
 
 use std::collections::HashSet;
@@ -6,7 +7,8 @@ use cashflow_api::domain::{Kind, categories};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use scenario_support::figures::{cash, check, net_worth};
 use scenario_support::format::{Amount, Event, Scenario, load_all, scenario_files};
-use scenario_support::in_memory;
+use scenario_support::{in_memory, postgres};
+use sqlx::PgPool;
 use time::{Date, Month};
 
 /// (id, refund_of, account aliases, person aliases) named by an event.
@@ -188,6 +190,16 @@ fn scenarios_pass_on_domain() {
         .iter()
         .flat_map(|s| check(s, &in_memory::rows(s)))
         .collect();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+#[sqlx::test]
+async fn scenarios_pass_on_postgres(pool: PgPool) {
+    let state = common::state(&pool).await;
+    let mut failures = Vec::new();
+    for s in load_all() {
+        failures.extend(check(&s, &postgres::rows(&state, &pool, &s).await));
+    }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 

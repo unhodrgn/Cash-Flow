@@ -11,7 +11,7 @@
         "tags": [
           "accounts"
         ],
-        "operationId": "list",
+        "operationId": "list_accounts",
         "responses": {
           "200": {
             "description": "Own accounts that are not archived, oldest first",
@@ -52,7 +52,7 @@
         "tags": [
           "accounts"
         ],
-        "operationId": "create",
+        "operationId": "create_account",
         "requestBody": {
           "content": {
             "application/json": {
@@ -530,7 +530,7 @@
         "tags": [
           "categories"
         ],
-        "operationId": "list",
+        "operationId": "list_categories",
         "responses": {
           "200": {
             "description": "The default categories",
@@ -573,7 +573,7 @@
         "tags": [
           "counterparties"
         ],
-        "operationId": "list",
+        "operationId": "list_counterparties",
         "responses": {
           "200": {
             "description": "The user's people, by name",
@@ -614,7 +614,7 @@
         "tags": [
           "counterparties"
         ],
-        "operationId": "create",
+        "operationId": "create_counterparty",
         "requestBody": {
           "content": {
             "application/json": {
@@ -658,6 +658,127 @@
           },
           "403": {
             "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries": {
+      "post": {
+        "tags": [
+          "entries"
+        ],
+        "operationId": "create_entry",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1–200 visible ASCII characters; the same key and body give the same entry",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Already saved with this key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_body, idempotency_key_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_key_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -979,7 +1100,8 @@
             "$ref": "#/components/schemas/Money",
             "description": "The shown amount: for a card or loan, what is owed."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateCounterparty": {
         "type": "object",
@@ -990,7 +1112,8 @@
           "name": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Database": {
         "type": "string",
@@ -998,6 +1121,56 @@
           "ok",
           "unavailable"
         ]
+      },
+      "Direction": {
+        "type": "string",
+        "enum": [
+          "owed_to_me",
+          "owed_by_me"
+        ]
+      },
+      "EntryView": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "occurred_on",
+          "description",
+          "status",
+          "postings"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "postings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostingView"
+            }
+          },
+          "refund_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
       },
       "ErrorBody": {
         "type": "object",
@@ -1037,6 +1210,560 @@
             "description": "English, for logs and developers; never shown to users."
           }
         }
+      },
+      "EventInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "source",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "source": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "income"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Without one the entry is `to_confirm`."
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "expense"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "card",
+              "from",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "card": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "card_payment"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "card",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "card": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "card_fee"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "fee": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "counterparty_id",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "counterparty_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lend"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "counterparty_id",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "counterparty_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "collect"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Either `counterparty_id` or `loan`.",
+            "required": [
+              "to",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "counterparty_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "loan": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "borrow"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Either `counterparty_id` or `loan`.",
+            "required": [
+              "from",
+              "principal",
+              "type"
+            ],
+            "properties": {
+              "counterparty_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "interest": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loan": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "principal": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "repay"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "amount",
+              "others",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money",
+                "description": "The whole bill; the user's part is what `others` leave."
+              },
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "others": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OtherShare"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "shared_expense"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "counterparty_id",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "counterparty_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "pay_for"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "others": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/OtherShare"
+                },
+                "description": "The friends' part."
+              },
+              "refund_of": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "refund"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "deposit",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "deposit": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "deposit_paid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "deposit",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "deposit": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "deposit_returned"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "from_amount",
+              "to",
+              "to_amount",
+              "type"
+            ],
+            "properties": {
+              "fee": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "from": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "from_amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "to_amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "exchange"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An account's own opening balance goes through `POST /accounts`.",
+            "required": [
+              "counterparty_id",
+              "direction",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "counterparty_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "direction": {
+                "$ref": "#/components/schemas/Direction"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "opening_balance"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "account",
+              "amount",
+              "type"
+            ],
+            "properties": {
+              "account": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/Money",
+                "description": "The signed change of the shown balance."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "adjustment"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Amounts are positive, except an adjustment's."
       },
       "Health": {
         "type": "object",
@@ -1127,6 +1854,64 @@
           },
           "currency": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewEntryRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "occurred_on"
+            ],
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "For an adjustment, the reason, which is required."
+              },
+              "occurred_on": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          }
+        ]
+      },
+      "OtherShare": {
+        "type": "object",
+        "required": [
+          "counterparty_id",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PostingView": {
+        "type": "object",
+        "description": "Debit positive, credit negative.",
+        "required": [
+          "account_id",
+          "amount"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },

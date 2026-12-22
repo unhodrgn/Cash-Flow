@@ -8,24 +8,12 @@ use time::Date;
 use uuid::Uuid;
 
 use super::figures::Row;
-use super::format::{AccountKind, Amount, Event, Scenario};
+use super::format::{Amount, Event, Scenario, kind};
 
 fn money(amount: &Amount, currency: &str) -> Money {
     Money {
         amount_minor: amount.minor(currency),
         currency: currency.into(),
-    }
-}
-
-fn kind(kind: AccountKind) -> Kind {
-    match kind {
-        AccountKind::Bank => Kind::Bank,
-        AccountKind::Cash => Kind::Cash,
-        AccountKind::Wallet => Kind::Wallet,
-        AccountKind::Deposit => Kind::Deposit,
-        AccountKind::OtherAsset => Kind::OtherAsset,
-        AccountKind::CreditCard => Kind::CreditCard,
-        AccountKind::Loan => Kind::Loan,
     }
 }
 

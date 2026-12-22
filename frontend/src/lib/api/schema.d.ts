@@ -11,9 +11,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_accounts"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_account"];
         delete?: never;
         options?: never;
         head?: never;
@@ -123,7 +123,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -139,9 +139,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_counterparties"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_counterparty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_entry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -222,6 +238,20 @@ export interface components {
         };
         /** @enum {string} */
         Database: "ok" | "unavailable";
+        /** @enum {string} */
+        Direction: "owed_to_me" | "owed_by_me";
+        EntryView: {
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            occurred_on: string;
+            postings: components["schemas"]["PostingView"][];
+            /** Format: uuid */
+            refund_of?: string | null;
+            status: string;
+            type: string;
+        };
         /** @description Body of every error response, for the OpenAPI document; `ApiError::into_response` writes this shape. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -235,6 +265,151 @@ export interface components {
             };
             /** @description English, for logs and developers; never shown to users. */
             message: string;
+        };
+        /** @description Amounts are positive, except an adjustment's. */
+        EventInput: {
+            amount: components["schemas"]["Money"];
+            source: string;
+            /** Format: uuid */
+            to: string;
+            /** @enum {string} */
+            type: "income";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** @description Without one the entry is `to_confirm`. */
+            category?: string | null;
+            /** Format: uuid */
+            from: string;
+            /** @enum {string} */
+            type: "expense";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            card: string;
+            /** Format: uuid */
+            from: string;
+            /** @enum {string} */
+            type: "card_payment";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            card: string;
+            /** @enum {string} */
+            type: "card_fee";
+        } | {
+            amount: components["schemas"]["Money"];
+            fee?: components["schemas"]["Money"] | null;
+            /** Format: uuid */
+            from: string;
+            /** Format: uuid */
+            to: string;
+            /** @enum {string} */
+            type: "transfer";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            counterparty_id: string;
+            /** Format: uuid */
+            from: string;
+            /** @enum {string} */
+            type: "lend";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            counterparty_id: string;
+            /** Format: uuid */
+            to: string;
+            /** @enum {string} */
+            type: "collect";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            counterparty_id?: string | null;
+            /** Format: uuid */
+            loan?: string | null;
+            /** Format: uuid */
+            to: string;
+            /** @enum {string} */
+            type: "borrow";
+        } | {
+            /** Format: uuid */
+            counterparty_id?: string | null;
+            /** Format: uuid */
+            from: string;
+            interest?: components["schemas"]["Money"] | null;
+            /** Format: uuid */
+            loan?: string | null;
+            principal: components["schemas"]["Money"];
+            /** @enum {string} */
+            type: "repay";
+        } | {
+            /** @description The whole bill; the user's part is what `others` leave. */
+            amount: components["schemas"]["Money"];
+            category?: string | null;
+            /** Format: uuid */
+            from: string;
+            others: components["schemas"]["OtherShare"][];
+            /** @enum {string} */
+            type: "shared_expense";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            counterparty_id: string;
+            /** Format: uuid */
+            from: string;
+            /** @enum {string} */
+            type: "pay_for";
+        } | {
+            amount: components["schemas"]["Money"];
+            category?: string | null;
+            /** @description The friends' part. */
+            others?: components["schemas"]["OtherShare"][] | null;
+            /** Format: uuid */
+            refund_of?: string | null;
+            /** Format: uuid */
+            to: string;
+            /** @enum {string} */
+            type: "refund";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            deposit: string;
+            /** Format: uuid */
+            from: string;
+            /** @enum {string} */
+            type: "deposit_paid";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            deposit: string;
+            /** Format: uuid */
+            to: string;
+            /** @enum {string} */
+            type: "deposit_returned";
+        } | {
+            fee?: components["schemas"]["Money"] | null;
+            /** Format: uuid */
+            from: string;
+            from_amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            to: string;
+            to_amount: components["schemas"]["Money"];
+            /** @enum {string} */
+            type: "exchange";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            counterparty_id: string;
+            direction: components["schemas"]["Direction"];
+            /** @enum {string} */
+            type: "opening_balance";
+        } | {
+            /** Format: uuid */
+            account: string;
+            /** @description The signed change of the shown balance. */
+            amount: components["schemas"]["Money"];
+            /** @enum {string} */
+            type: "adjustment";
         };
         Health: {
             database: components["schemas"]["Database"];
@@ -260,6 +435,23 @@ export interface components {
             /** Format: int64 */
             amount_minor: number;
             currency: string;
+        };
+        NewEntryRequest: components["schemas"]["EventInput"] & {
+            /** @description For an adjustment, the reason, which is required. */
+            description?: string;
+            /** Format: date */
+            occurred_on: string;
+        };
+        OtherShare: {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            counterparty_id: string;
+        };
+        /** @description Debit positive, credit negative. */
+        PostingView: {
+            /** Format: uuid */
+            account_id: string;
+            amount: components["schemas"]["Money"];
         };
         SignupRequest: {
             base_currency: string;
@@ -288,7 +480,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list: {
+    list_accounts: {
         parameters: {
             query?: never;
             header?: never;
@@ -326,7 +518,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_account: {
         parameters: {
             query?: never;
             header?: never;
@@ -724,7 +916,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_categories: {
         parameters: {
             query?: never;
             header?: never;
@@ -762,7 +954,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_counterparties: {
         parameters: {
             query?: never;
             header?: never;
@@ -800,7 +992,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_counterparty: {
         parameters: {
             query?: never;
             header?: never;
@@ -842,6 +1034,105 @@ export interface operations {
             };
             /** @description csrf_header_missing */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_entry: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 1–200 visible ASCII characters; the same key and body give the same entry */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Already saved with this key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryView"];
+                };
+            };
+            /** @description The new entry */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryView"];
+                };
+            };
+            /** @description invalid_body, idempotency_key_required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description idempotency_key_reused */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
