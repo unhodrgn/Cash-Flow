@@ -1,5 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import AccountPage from '@/pages/AccountPage'
+import AccountsPage from '@/pages/AccountsPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
@@ -26,6 +28,22 @@ export const routes = [
         element: (
           <RequireAuth>
             <SettingsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'accounts',
+        element: (
+          <RequireAuth>
+            <AccountsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'accounts/:id',
+        element: (
+          <RequireAuth>
+            <AccountPage />
           </RequireAuth>
         ),
       },

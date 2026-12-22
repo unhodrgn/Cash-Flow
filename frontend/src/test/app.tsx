@@ -1,0 +1,68 @@
+// First: openapi-fetch keeps the `fetch` it finds when the client module loads.
+import { fetchMock } from './fetchMock'
+import { cleanup, render } from '@testing-library/react'
+import { RouterProvider, createMemoryRouter } from 'react-router'
+import { afterEach, beforeEach } from 'vitest'
+import { routes } from '@/app/routes'
+import i18n from '@/i18n'
+import type { components } from '@/lib/api/schema'
+import { ThemeProvider } from '@/theme/ThemeProvider'
+
+type Handler = (body: unknown, req: Request) => Response | Promise<Response>
+
+export const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+export const failure = (status: number, code: string, fields?: Record<string, string>) =>
+  json(status, { error: { code, message: '', fields } })
+
+export const me: components['schemas']['Me'] = {
+  id: 'u1', display_name: 'Minh', email: 'a@b.co', locale: 'en', base_currency: 'KRW', timezone: 'Asia/Seoul', has_password: true, identities: [],
+}
+
+export const account = (over: Partial<components['schemas']['AccountView']> = {}): components['schemas']['AccountView'] => ({
+  id: 'a1',
+  name: 'Shinhan',
+  kind: 'bank',
+  currency: 'KRW',
+  is_cash: true,
+  opened_on: '2026-12-01',
+  archived: false,
+  balance: { amount_minor: 100000, currency: 'KRW' },
+  opening_balance: { amount_minor: 30000, currency: 'KRW' },
+  ...over,
+})
+
+let sent: { key: string; body: unknown }[] = []
+
+/** Answers "METHOD /path" with its handler; anything else is a 404. */
+export function serve(handlers: Record<string, Handler>) {
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    const text = await req.clone().text()
+    const body: unknown = text ? JSON.parse(text) : undefined
+    sent.push({ key, body })
+    return handlers[key]?.(body, req) ?? failure(404, 'not_found')
+  })
+}
+
+export const calls = () => sent.map((s) => s.key)
+
+/** The bodies sent to "METHOD /path", in order. */
+export const bodies = (key: string) => sent.filter((s) => s.key === key).map((s) => s.body)
+
+export function renderAt(path: string) {
+  render(
+    <ThemeProvider>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+    </ThemeProvider>,
+  )
+}
+
+beforeEach(() => i18n.changeLanguage('en'))
+afterEach(() => {
+  cleanup()
+  fetchMock.mockReset()
+  sent = []
+  localStorage.clear()
+})

@@ -1,12 +1,12 @@
-import { useId, type ComponentProps } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-type Props = ComponentProps<'input'> & { label: string; error?: string; hint?: string }
+type Props = ComponentProps<'input'> & { label: string; error?: string; hint?: string; action?: ReactNode }
 
-/** Labelled input; the field error (a `fieldErrors.*` reason) and hint are linked by aria-describedby. */
-export function Field({ label, error, hint, ...props }: Props) {
+/** Labelled input, with an optional button beside it; the field error (a `fieldErrors.*` reason) and hint are linked by aria-describedby. */
+export function Field({ label, error, hint, action, ...props }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const errorId = `${id}-error`
@@ -15,7 +15,10 @@ export function Field({ label, error, hint, ...props }: Props) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...props} />
+      <div className="flex gap-2">
+        <Input id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...props} />
+        {action}
+      </div>
       {hint && (
         <p id={hintId} className="text-sm text-muted-foreground">
           {hint}

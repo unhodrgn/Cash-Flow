@@ -1,0 +1,12 @@
+/** Today in the time zone, as `YYYY-MM-DD`. */
+export function todayIn(timeZone: string, now = new Date()): string {
+  const format = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+  const parts = Object.fromEntries(format.formatToParts(now).map((p) => [p.type, p.value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
+
+/** A `YYYY-MM-DD` date for reading. */
+export function formatDate(iso: string, locale: string): string {
+  // The date is read as midnight UTC, so it is written in UTC too.
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso))
+}

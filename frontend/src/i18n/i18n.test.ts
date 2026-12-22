@@ -35,6 +35,22 @@ it('locale files have identical keys', () => {
   expect(missing).toEqual([])
 })
 
+it('every error, account kind and default category has a text in every language', () => {
+  const wanted = {
+    errors: ['name_in_use', 'idempotency_key_reused', 'entry_void', 'account_opening', 'has_refunds', 'balance_not_zero', 'archived', 'system_category', 'has_children', 'parent_archived'],
+    fieldErrors: ['not_positive', 'zero', 'too_large', 'currency_mismatch', 'same_account', 'same_currency', 'wrong_kind', 'exceeds_total', 'before_opening', 'before_purchase', 'after_entries', 'after_refund', 'opening_exists', 'in_future', 'not_found', 'not_refundable', 'not_allowed', 'too_many', 'archived'],
+    kinds: ['bank', 'cash', 'wallet', 'deposit', 'other_asset', 'credit_card', 'loan'],
+    categories: ['rent', 'telecom', 'transport', 'education', 'living', 'food', 'coffee', 'household', 'entertainment', 'clothing', 'health_insurance', 'medical', 'fees_interest', 'uncategorised', 'salary', 'part_time', 'translation', 'interpreting', 'scholarship', 'other'],
+  }
+  const missing = Object.entries({ vi: viLocale, ko, en, zh }).flatMap(([locale, file]) => {
+    const keys = new Set(flatten(file))
+    return Object.entries(wanted).flatMap(([group, names]) =>
+      names.filter((n) => !keys.has(`${group}.${n}`)).map((n) => `${locale}: missing ${group}.${n}`),
+    )
+  })
+  expect(missing).toEqual([])
+})
+
 it('switching to ko shows Korean tagline', async () => {
   render(createElement(HomePage))
   await act(() => i18n.changeLanguage('ko'))

@@ -7,6 +7,7 @@ import { useMe } from '@/features/auth/useMe'
 import { api, onUnauthenticated } from '@/lib/api/client'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
+import { Nav } from './Nav'
 
 function SettingsLink() {
   const { t } = useTranslation()
@@ -58,18 +59,20 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <div className="min-h-svh bg-background text-foreground">
-        <header className="flex items-center justify-between gap-2 border-b px-4 py-2">
-          <Link to="/" className="font-semibold">
+        <header className="flex items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
+          <Link to="/" className="font-semibold whitespace-nowrap">
             {t('app.title')}
           </Link>
-          <div className="flex flex-wrap items-center justify-end gap-1">
+          <div className="flex flex-wrap items-center justify-end sm:gap-1">
             <ThemeToggle />
             <SettingsLink />
             <LogoutButton />
             <LanguageSwitcher />
           </div>
         </header>
-        <main className="mx-auto max-w-3xl p-4">
+        <Nav />
+        {/* On a phone the page ends above the fixed bar. */}
+        <main className="mx-auto max-w-3xl p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4">
           <Outlet />
         </main>
       </div>
