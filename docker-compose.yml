@@ -2,6 +2,8 @@
 services:
   db:
     image: postgres:18
+    # Reaps a health check that timed out; Postgres as PID 1 would take it for a crash and restart.
+    init: true
     restart: unless-stopped
     environment:
       POSTGRES_USER: cashflow
