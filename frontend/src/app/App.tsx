@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useMe } from '@/features/auth/useMe'
-import { api } from '@/lib/api/client'
+import { api, onUnauthenticated } from '@/lib/api/client'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 
@@ -43,6 +43,18 @@ function LogoutButton() {
 export default function App() {
   const { t } = useTranslation()
   const [queryClient] = useState(() => new QueryClient())
+  const navigate = useNavigate()
+  // A request found the session gone (expired, or logged out elsewhere): back to login with a notice.
+  // Only when signed in: a visitor's first /me is a 401 too.
+  useEffect(
+    () =>
+      onUnauthenticated(() => {
+        if (!queryClient.getQueryData(['me'])) return
+        queryClient.setQueryData(['me'], null)
+        void navigate('/login?error=unauthenticated', { replace: true })
+      }),
+    [queryClient, navigate],
+  )
   return (
     <QueryClientProvider client={queryClient}>
       <div className="min-h-svh bg-background text-foreground">

@@ -54,6 +54,8 @@ pnpm build
 pnpm api:generate                            # after changing the API; commit frontend/src/lib/api/
 ```
 
+The session cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but not over `http://<LAN-IP>` (for example a phone on the same Wi-Fi), so logging in there fails. Testing on a phone needs HTTPS, which comes with the Step 7 deploy.
+
 ## Create an invite
 
 Sign-up is invite-only. With the database running (from `backend/`):

@@ -54,6 +54,7 @@
     "oauth_failed": "使用 {{provider}} 登录失败",
     "rate_limited": "尝试次数过多，请稍后再试。",
     "validation": "请检查标出的字段",
+    "unauthenticated": "登录已过期，请重新登录。",
     "unknown": "出了点问题，请重试。"
   },
   "fieldErrors": {

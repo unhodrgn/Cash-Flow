@@ -2,7 +2,7 @@ use axum::{Json, extract::State, http::StatusCode};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::AppState;
+use crate::{AppState, error::InternalError};
 
 #[derive(Serialize, ToSchema)]
 pub struct Health {
@@ -31,6 +31,7 @@ enum Database {
     responses(
         (status = 200, description = "API and database are up", body = Health),
         (status = 503, description = "Database unavailable", body = Health),
+        InternalError,
     )
 )]
 pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {

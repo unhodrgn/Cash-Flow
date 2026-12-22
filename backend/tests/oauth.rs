@@ -544,7 +544,7 @@ async fn malformed_oauth_cookie_is_oauth_failed(pool: PgPool) {
     let s = query_param(&location(&headers), "state");
     let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
     let parts: Vec<&str> = oauth.split('.').collect();
-    for bad in [parts[..3].join("."), format!("{oauth}.x")] {
+    for bad in [parts[..5].join("."), format!("{oauth}.x")] {
         let (status, headers) = get_req(
             &state,
             &format!("/api/v1/auth/oauth/google/callback?code=good-code&state={s}"),
@@ -561,19 +561,22 @@ async fn malformed_oauth_cookie_is_oauth_failed(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn start_drops_malformed_invite(pool: PgPool) {
+async fn start_drops_malformed_invite_locale_and_tz(pool: PgPool) {
     let mock = Mock::default();
     let state = state(&pool, &mock).await;
     let (_, headers) = get_req(
         &state,
-        "/api/v1/auth/oauth/google/start?invite=NOTHEX",
+        &format!(
+            "/api/v1/auth/oauth/google/start?invite=NOTHEX&locale=fr&tz={}",
+            "a".repeat(65)
+        ),
         None,
     )
     .await;
     let oauth = set_cookie(&headers, "cashflow_oauth").unwrap();
     let parts: Vec<&str> = oauth.split('.').collect();
-    assert_eq!(parts.len(), 4);
-    assert_eq!(parts[3], "");
+    assert_eq!(parts.len(), 6);
+    assert_eq!(parts[3..], ["", "en", ""]);
 }
 
 #[sqlx::test]
@@ -626,4 +629,55 @@ async fn oauth_signup_is_rate_limited_per_ip(pool: PgPool) {
     let (loc, session) = flow(&state, "kakao", "mode=login", None).await;
     assert_eq!(loc, "/");
     assert!(session.is_some());
+}
+
+#[sqlx::test]
+async fn oauth_signup_takes_locale_and_time_zone_from_start(pool: PgPool) {
+    let mock = Mock::default();
+    let state = state(&pool, &mock).await;
+    let code = invite(&pool, "ab", 3).await;
+    let profile = |id: i32| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (String, String, String)>(
+                "SELECT u.locale, u.base_currency::text, u.timezone
+                 FROM users u JOIN oauth_identities i ON i.user_id = u.id
+                 WHERE i.provider_user_id = $1",
+            )
+            .bind(id.to_string())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    for (id, query, want) in [
+        (1, "locale=ko&tz=Asia%2FSeoul", ("ko", "KRW", "Asia/Seoul")),
+        (2, "locale=vi&tz=Mars%2FBase", ("vi", "VND", "UTC")),
+        (3, "locale=fr&tz=Asia%2FSeoul", ("en", "USD", "Asia/Seoul")),
+    ] {
+        mock.set_user(json!({"id": id, "kakao_account": {"profile": {"nickname": "U"}}}));
+        let (loc, _) = flow(
+            &state,
+            "kakao",
+            &format!("mode=login&invite={code}&{query}"),
+            None,
+        )
+        .await;
+        assert_eq!(loc, "/settings?welcome=1", "{query}");
+        let want = (want.0.into(), want.1.into(), want.2.into());
+        assert_eq!(profile(id).await, want, "{query}");
+    }
+
+    // An existing user is never changed by the start parameters.
+    mock.set_user(json!({"id": 1, "kakao_account": {"profile": {"nickname": "U"}}}));
+    let (loc, _) = flow(
+        &state,
+        "kakao",
+        "mode=login&locale=zh&tz=Europe%2FParis",
+        None,
+    )
+    .await;
+    assert_eq!(loc, "/");
+    let want = ("ko".into(), "KRW".into(), "Asia/Seoul".into());
+    assert_eq!(profile(1).await, want);
 }

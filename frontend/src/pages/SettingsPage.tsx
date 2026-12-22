@@ -32,8 +32,12 @@ function Notice() {
   return null
 }
 
-// `saved` lives in the page: saving changes `me`, which remounts the form.
-function SettingsForm({ me, saved, setSaved }: { me: Me; saved: boolean; setSaved: (v: boolean) => void }) {
+// The form remounts whenever these change, so it always shows the saved profile.
+const formKey = (me: Me) => [me.display_name, me.locale, me.base_currency, me.timezone].join('|')
+
+// The saved key lives in the page: saving changes `me`, which remounts the form. A later change
+// (e.g. the header's language switch) gives a new key, which hides "Saved".
+function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setSavedKey: (key?: string) => void }) {
   const { t } = useTranslation()
   const [, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
@@ -51,7 +55,7 @@ function SettingsForm({ me, saved, setSaved }: { me: Me; saved: boolean; setSave
   async function save(e: React.SyntheticEvent) {
     e.preventDefault()
     setBusy(true)
-    setSaved(false)
+    setSavedKey(undefined)
     setError(undefined)
     setFields({})
     try {
@@ -61,7 +65,7 @@ function SettingsForm({ me, saved, setSaved }: { me: Me; saved: boolean; setSave
       if (data) {
         queryClient.setQueryData(['me'], data)
         await changeLocale(data.locale as Locale)
-        setSaved(true)
+        setSavedKey(formKey(data))
         setSearchParams({}, { replace: true }) // drop the OAuth notice
       } else {
         setError(errorKey(error))
@@ -92,7 +96,7 @@ export default function SettingsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { data: me } = useMe()
-  const [saved, setSaved] = useState(false)
+  const [savedKey, setSavedKey] = useState<string>()
   if (!me) return null // RequireAuth guards this page
 
   async function logoutAll() {
@@ -111,7 +115,7 @@ export default function SettingsPage() {
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <Notice />
-        <SettingsForm saved={saved} setSaved={setSaved} key={[me.display_name, me.locale, me.base_currency, me.timezone].join('|')} me={me} />
+        <SettingsForm saved={savedKey === formKey(me)} setSavedKey={setSavedKey} key={formKey(me)} me={me} />
         <section className="flex flex-col gap-2">
           <h2 className="font-medium">{t('settings.linkedLogins')}</h2>
           {providers.map((p) => (

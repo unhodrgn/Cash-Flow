@@ -155,14 +155,14 @@ mod tests {
     #[test]
     fn debug_hides_database_url() {
         let config = Config {
-            database_url: "postgres://cashflow:s3cret@db/cashflow".into(),
-            app_database_url: "postgres://cashflow_app:s3cret2@db/cashflow".into(),
+            database_url: "postgres://cashflow:pw-owner@db/cashflow".into(),
+            app_database_url: "postgres://cashflow_app:pw-app@db/cashflow".into(),
             bind_addr: "127.0.0.1:8080".parse().unwrap(),
             frontend_origin: "http://localhost:5173".into(),
             trust_proxy: false,
             google: Some(ProviderConfig {
                 client_id: "google-id".into(),
-                client_secret: "g-s3cret3".into(),
+                client_secret: "gsecret-x".into(),
                 auth_url: String::new(),
                 token_url: String::new(),
                 userinfo_url: String::new(),
@@ -171,8 +171,9 @@ mod tests {
             kakao: None,
         };
         let printed = format!("{config:?}");
-        assert!(!printed.contains("s3cret"), "{printed}");
-        assert!(!printed.contains("g-s3cret3"), "{printed}");
+        for secret in ["pw-owner", "pw-app", "gsecret-x"] {
+            assert!(!printed.contains(secret), "{printed}");
+        }
         assert!(printed.contains("google-id"), "{printed}");
         assert!(printed.contains("http://localhost:5173"), "{printed}");
     }

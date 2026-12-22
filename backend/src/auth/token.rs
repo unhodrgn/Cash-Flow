@@ -22,8 +22,19 @@ pub fn hash(hex: &str) -> Option<[u8; 32]> {
     Some(Sha256::digest(bytes).into())
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Inverse of `hex`; `None` unless `s` is pairs of hex digits.
+pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
 }
 
 #[cfg(test)]
@@ -36,6 +47,15 @@ mod tests {
         assert_eq!(hex.len(), 64);
         assert_eq!(hash(&hex), Some(digest));
         assert_ne!(generate().0, hex);
+    }
+
+    #[test]
+    fn unhex_reverses_hex_and_rejects_the_rest() {
+        assert_eq!(unhex(&hex("Asia/Seoul".as_bytes())).unwrap(), b"Asia/Seoul");
+        assert_eq!(unhex(""), Some(vec![]));
+        for bad in ["a", "zz", "é0"] {
+            assert_eq!(unhex(bad), None, "{bad}");
+        }
     }
 
     #[test]

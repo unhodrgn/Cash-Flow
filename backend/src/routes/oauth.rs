@@ -19,8 +19,8 @@ use crate::{
         self, identities, invites,
         users::{self, NewUser},
     },
-    error::ErrorBody,
-    routes::auth::{Peer, check_signup_ip, user_agent},
+    error::{ErrorBody, InternalError},
+    routes::auth::{LOCALES, Peer, check_signup_ip, user_agent},
 };
 
 const COOKIE_ATTRS: &str = "HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/oauth";
@@ -49,10 +49,13 @@ fn redirect_uri(state: &AppState, name: &str) -> String {
         ("provider" = String, Path, description = "`google` or `kakao`"),
         ("mode" = Option<String>, Query, description = "`login` (default) or `link` (needs a session at the callback)"),
         ("invite" = Option<String>, Query, description = "Invite code; needed to sign up a new user"),
+        ("locale" = Option<String>, Query, description = "UI language (`vi`, `ko`, `en`, `zh`; else `en`) for a new user; also sets the base currency"),
+        ("tz" = Option<String>, Query, description = "IANA time zone for a new user; `UTC` if unknown"),
     ),
     responses(
         (status = 302, description = "Redirect to the provider; sets the `cashflow_oauth` cookie"),
         (status = 404, description = "provider_not_configured", body = ErrorBody),
+        InternalError,
     )
 )]
 pub async fn start(
@@ -70,9 +73,21 @@ pub async fn start(
         .get("invite")
         .filter(|c| token::hash(c).is_some())
         .map_or("", String::as_str);
+    // A new user's defaults. Checked again at the callback, since the cookie comes back from the browser.
+    let locale = query
+        .get("locale")
+        .map(String::as_str)
+        .filter(|l| LOCALES.contains(l))
+        .unwrap_or("en");
+    // Hex, so the cookie part can hold neither `.` nor `;`.
+    let tz = query
+        .get("tz")
+        .filter(|z| z.chars().count() <= 64 && !z.contains('\0'))
+        .map_or(String::new(), |z| token::hex(z.as_bytes()));
     let (url, csrf, verifier) = oauth::authorize(&name, p, &redirect_uri(&state, &name));
-    let cookie =
-        format!("cashflow_oauth={csrf}.{verifier}.{mode}.{invite}; {COOKIE_ATTRS}; Max-Age=600");
+    let cookie = format!(
+        "cashflow_oauth={csrf}.{verifier}.{mode}.{invite}.{locale}.{tz}; {COOKIE_ATTRS}; Max-Age=600"
+    );
     Ok((
         StatusCode::FOUND,
         [(header::LOCATION, url), (header::SET_COOKIE, cookie)],
@@ -93,6 +108,7 @@ pub async fn start(
             `/settings?error=identity_in_use&provider=<p>` or `/login?error=<oauth_failed|invite_required|email_in_use|rate_limited>&provider=<p>`; \
             clears `cashflow_oauth` and sets the session cookie when signed in"),
         (status = 404, description = "provider_not_configured", body = ErrorBody),
+        InternalError,
     )
 )]
 pub async fn callback(
@@ -133,9 +149,9 @@ async fn finish(
 ) -> Result<(String, Option<String>), ApiError> {
     let to_login = |error: &str| Ok((format!("/login?error={error}&provider={name}"), None));
     let cookie = session::cookie_value(headers, "cashflow_oauth");
-    let Some([csrf, verifier, mode, invite]) = cookie
+    let Some([csrf, verifier, mode, invite, locale, tz]) = cookie
         .map(|c| c.split('.').collect::<Vec<_>>())
-        .and_then(|parts| <[&str; 4]>::try_from(parts).ok())
+        .and_then(|parts| <[&str; 6]>::try_from(parts).ok())
     else {
         return to_login("oauth_failed");
     };
@@ -210,13 +226,27 @@ async fn finish(
     if invites::redeem(&mut tx, invite).await?.is_none() {
         return to_login("invite_required");
     }
+    // Base currency from the language, as in the sign-up form (Decision 6).
+    let (locale, base_currency) = match locale {
+        "vi" => ("vi", "VND"),
+        "ko" => ("ko", "KRW"),
+        "zh" => ("zh", "CNY"),
+        _ => ("en", "USD"),
+    };
+    let tz = token::unhex(tz)
+        .and_then(|b| String::from_utf8(b).ok())
+        .filter(|z| !z.contains('\0'));
+    let timezone = match tz {
+        Some(z) if users::timezone_exists(&mut tx, &z).await? => z,
+        _ => "UTC".into(),
+    };
     let new_user = NewUser {
         email: id.email.as_deref(),
         password_hash: None,
         display_name: &id.name,
-        locale: "en",
-        base_currency: "USD",
-        timezone: "UTC",
+        locale,
+        base_currency,
+        timezone: &timezone,
     };
     let user_id = match users::insert(&mut tx, &new_user).await {
         Ok(user_id) => user_id,

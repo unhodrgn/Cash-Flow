@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::json;
-use utoipa::ToSchema;
+use utoipa::{IntoResponses, ToSchema};
 
 /// Body of every error response, for the OpenAPI document; `ApiError::into_response` writes this shape.
 #[derive(ToSchema)]
@@ -24,6 +24,23 @@ pub struct ErrorDetail {
     #[schema(nullable = false)]
     pub fields: Option<BTreeMap<String, String>>,
 }
+
+/// Errors any JSON `POST`/`PATCH`/`PUT` can return, for `responses(...)` in `#[utoipa::path]`.
+/// List endpoint-specific responses after it: a later entry with the same status wins.
+#[derive(IntoResponses)]
+pub enum JsonBodyErrors {
+    #[response(status = 400, description = "invalid_body")]
+    InvalidBody(ErrorBody),
+    #[response(status = 403, description = "csrf_header_missing")]
+    CsrfHeaderMissing(ErrorBody),
+    #[response(status = 413, description = "payload_too_large")]
+    PayloadTooLarge(ErrorBody),
+}
+
+/// The 500 every endpoint can return, for `responses(...)` in `#[utoipa::path]`.
+#[derive(IntoResponses)]
+#[response(status = 500, description = "internal")]
+pub struct InternalError(pub ErrorBody);
 
 #[derive(Debug)]
 pub struct ApiError {

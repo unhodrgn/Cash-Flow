@@ -172,3 +172,48 @@ async fn app_role_is_not_privileged(pool: PgPool) {
     .unwrap();
     assert_eq!(row, (false, false, "cashflow_app".to_string()));
 }
+
+/// Every `public` table with a `user_id`, except the auth tables (Decision 2: no RLS), and whether it has
+/// ENABLE + FORCE row security, the `user_isolation` policy and all four grants to `cashflow_app`.
+async fn user_tables(conn: &mut sqlx::PgConnection) -> Vec<(String, bool)> {
+    sqlx::query_as(
+        "SELECT c.relname::text,
+                c.relrowsecurity AND c.relforcerowsecurity
+                AND EXISTS (SELECT 1 FROM pg_policies p
+                            WHERE p.schemaname = 'public' AND p.tablename = c.relname
+                              AND p.policyname = 'user_isolation')
+                AND has_table_privilege('cashflow_app', c.oid, 'SELECT')
+                AND has_table_privilege('cashflow_app', c.oid, 'INSERT')
+                AND has_table_privilege('cashflow_app', c.oid, 'UPDATE')
+                AND has_table_privilege('cashflow_app', c.oid, 'DELETE')
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'user_id' AND NOT a.attisdropped
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+           AND c.relname NOT IN ('sessions', 'oauth_identities')
+         ORDER BY 1",
+    )
+    .fetch_all(conn)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test]
+async fn every_user_owned_table_has_rls(pool: PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        user_tables(&mut tx).await,
+        [("counterparties".to_string(), true)]
+    );
+
+    // The guard catches a new table that forgets RLS (rolled back with the transaction).
+    sqlx::query("CREATE TABLE rls_probe (user_id uuid)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(
+        user_tables(&mut tx)
+            .await
+            .contains(&("rls_probe".to_string(), false))
+    );
+}

@@ -54,6 +54,7 @@
     "oauth_failed": "Đăng nhập bằng {{provider}} không thành công",
     "rate_limited": "Thử quá nhiều lần. Vui lòng đợi rồi thử lại.",
     "validation": "Vui lòng kiểm tra các trường được đánh dấu",
+    "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
     "unknown": "Đã xảy ra lỗi. Vui lòng thử lại."
   },
   "fieldErrors": {

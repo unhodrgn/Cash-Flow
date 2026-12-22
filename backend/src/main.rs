@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter};
+use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter, state::argon2_permits};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -34,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(10))
             .build()?,
+        argon2: argon2_permits(),
     };
     axum::serve(
         listener,

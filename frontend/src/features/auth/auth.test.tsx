@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { routes } from '@/app/routes'
-import i18n from '@/i18n'
+import i18n, { changeLocale } from '@/i18n'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
 // openapi-fetch captures globalThis.fetch when the client module loads, so mock it before imports.
@@ -179,7 +179,8 @@ it('signup OAuth links carry the invite', async () => {
   serve({ 'GET /api/v1/me': unauth })
   renderAt('/signup?invite=abc')
   const link = await screen.findByRole('link', { name: 'Continue with Kakao' })
-  expect(link.getAttribute('href')).toBe('/api/v1/auth/oauth/kakao/start?mode=login&invite=abc')
+  const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(link.getAttribute('href')).toBe(`/api/v1/auth/oauth/kakao/start?mode=login&invite=abc&locale=en&tz=${tz}`)
 })
 
 it('keeps the app when a background /me refetch fails', async () => {
@@ -193,11 +194,34 @@ it('keeps the app when a background /me refetch fails', async () => {
   renderAt('/')
   await screen.findByText('Hello, Minh')
   fail = true
-  const before = fetchMock.mock.calls.length
+  const meCalls = () => fetchMock.mock.calls.filter(([r]: Request[]) => r.method === 'GET' && new URL(r.url).pathname === '/api/v1/me').length
+  const before = meCalls()
   focusManager.setFocused(false)
   focusManager.setFocused(true) // window focus triggers a refetch of the stale query
-  await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before))
+  await waitFor(() => expect(meCalls()).toBeGreaterThan(before))
   await new Promise((r) => setTimeout(r, 50))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('Hello, Minh')).toBeTruthy()
+})
+
+it('applies the profile language when /me loads', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me), 'GET /api/v1/health': health })
+  renderAt('/')
+  expect(await screen.findByText('안녕하세요, Minh님')).toBeTruthy()
+  expect(i18n.language).toBe('ko')
+})
+
+it('a language picked while /me is in flight is not undone by its reply', async () => {
+  let release: (() => void) | undefined
+  fetchMock.mockImplementation((req: Request) => {
+    if (new URL(req.url).pathname !== '/api/v1/me') return Promise.resolve(health())
+    // Held open until the test has changed the language; then answers with the old one.
+    return new Promise<Response>((r) => (release = () => r(json(200, { ...me, locale: 'en' }))))
+  })
+  renderAt('/')
+  await waitFor(() => expect(release).toBeDefined())
+  await act(() => changeLocale('vi'))
+  await act(async () => release!())
+  expect(await screen.findByText('Xin chào, Minh')).toBeTruthy()
+  expect(i18n.language).toBe('vi')
 })

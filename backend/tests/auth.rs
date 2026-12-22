@@ -422,3 +422,22 @@ async fn login_and_signup_are_rate_limited_per_ip(pool: PgPool) {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(res["error"]["code"], "rate_limited");
 }
+
+#[sqlx::test]
+async fn overlong_login_email_is_not_a_rate_limit_key(pool: PgPool) {
+    let state = state(&pool).await;
+    let email = format!("{}@x.com", "a".repeat(10_000));
+    // Past the per-email limit of 5: a keyed email would now be 429.
+    for i in 0..6 {
+        let (status, _, res) = send(
+            &state,
+            "POST",
+            "/api/v1/auth/login",
+            login_body(&email, "whatever long enough"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{i}");
+        assert_eq!(res["error"]["code"], "invalid_credentials");
+    }
+}

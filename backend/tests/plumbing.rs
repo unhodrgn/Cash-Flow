@@ -39,6 +39,7 @@ fn state() -> AppState {
         config: Arc::new(config),
         rate_limiter: Arc::new(RateLimiter::default()),
         http: reqwest::Client::new(),
+        argon2: cashflow_api::state::argon2_permits(),
     }
 }
 

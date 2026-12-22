@@ -76,7 +76,8 @@ it('shows linked state', async () => {
   renderAt('/settings')
   expect(await screen.findByText('Linked')).toBeTruthy()
   const link = screen.getByRole('link', { name: 'Link' })
-  expect(link.getAttribute('href')).toBe('/api/v1/auth/oauth/kakao/start?mode=link')
+  const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(link.getAttribute('href')).toBe(`/api/v1/auth/oauth/kakao/start?mode=link&locale=en&tz=${tz}`)
 })
 
 it('welcome after oauth signup', async () => {
@@ -162,4 +163,31 @@ it('unknown oauth error code shows the generic message', async () => {
   serve({ 'GET /api/v1/me': () => json(200, me) })
   renderAt('/settings?error=weird&provider=google')
   expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy()
+})
+
+it('saved notice goes away when the header changes the language', async () => {
+  patchServer([])
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved')
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
+  await waitFor(() => expect((screen.getByRole('combobox', { name: 'Ngôn ngữ' }) as HTMLSelectElement).value).toBe('vi'))
+  expect(screen.queryByText('Đã lưu')).toBeNull()
+})
+
+it('a session that ended sends save to the login page with a message', async () => {
+  let alive = true
+  const unauth = () => json(401, { error: { code: 'unauthenticated', message: '' } })
+  serve({
+    'GET /api/v1/me': () => (alive ? json(200, me) : unauth()),
+    'PATCH /api/v1/me': () => {
+      alive = false
+      return unauth()
+    },
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Your session has ended. Please log in again.')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
 })

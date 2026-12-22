@@ -29,6 +29,7 @@ fn state() -> AppState {
         config: Arc::new(config),
         rate_limiter: Arc::new(RateLimiter::default()),
         http: reqwest::Client::new(),
+        argon2: cashflow_api::state::argon2_permits(),
     }
 }
 
@@ -92,6 +93,26 @@ async fn openapi_error_responses_have_error_body() {
     let detail = &doc["components"]["schemas"]["ErrorDetail"];
     assert_eq!(detail["required"], serde_json::json!(["code", "message"]));
     assert!(detail["properties"]["fields"].is_object());
+}
+
+#[tokio::test]
+async fn openapi_lists_common_errors_on_every_endpoint() {
+    let doc = cashflow_api::openapi::openapi();
+    let doc = serde_json::to_value(&doc).unwrap();
+    let error_ref = "#/components/schemas/ErrorBody";
+    for (path, ops) in doc["paths"].as_object().unwrap() {
+        for (method, op) in ops.as_object().unwrap() {
+            let mut want = vec!["500"];
+            if op.get("requestBody").is_some() {
+                want.extend(["400", "403", "413"]);
+            }
+            for status in want {
+                let schema =
+                    &op["responses"][status]["content"]["application/json"]["schema"]["$ref"];
+                assert_eq!(schema, error_ref, "{method} {path} {status}");
+            }
+        }
+    }
 }
 
 fn preflight(origin: &str) -> Request<Body> {

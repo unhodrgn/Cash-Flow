@@ -54,6 +54,7 @@
     "oauth_failed": "Signing in with {{provider}} failed",
     "rate_limited": "Too many attempts. Please wait and try again.",
     "validation": "Please check the highlighted fields",
+    "unauthenticated": "Your session has ended. Please log in again.",
     "unknown": "Something went wrong. Please try again."
   },
   "fieldErrors": {

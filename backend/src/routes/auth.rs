@@ -20,11 +20,11 @@ use crate::{
         self, invites,
         users::{self, Me, NewUser},
     },
-    error::ErrorBody,
+    error::{ErrorBody, InternalError, JsonBodyErrors},
     routes::ApiJson,
 };
 
-const LOCALES: [&str; 4] = ["vi", "ko", "en", "zh"];
+pub(crate) const LOCALES: [&str; 4] = ["vi", "ko", "en", "zh"];
 const QUARTER_HOUR: Duration = Duration::from_secs(15 * 60);
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
@@ -56,11 +56,24 @@ pub(crate) fn check_signup_ip(
         .map_err(ApiError::rate_limited)
 }
 
-/// Argon2 is CPU-bound; keep it off the async workers.
+/// Argon2 is CPU-bound; keep it off the async workers, at most one call per permit.
 async fn blocking<T: Send + 'static>(
+    state: &AppState,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(f).await.map_err(|e| {
+    // Owned and moved into the task: a dropped request must not free the permit while argon2 still runs.
+    let permit = state
+        .argon2
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("never closed");
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        f()
+    })
+    .await
+    .map_err(|e| {
         tracing::error!(error = %e, "blocking task failed");
         ApiError::internal()
     })
@@ -117,6 +130,8 @@ pub struct SignupRequest {
     path = "/api/v1/auth/signup",
     request_body = SignupRequest,
     responses(
+        JsonBodyErrors,
+        InternalError,
         (status = 201, description = "Account created; session cookie set", body = Me),
         (status = 400, description = "invite_invalid or invalid_body", body = ErrorBody),
         (status = 409, description = "email_in_use", body = ErrorBody),
@@ -148,7 +163,7 @@ pub async fn signup(
         None
     } else {
         let password = req.password;
-        Some(blocking(move || password::hash(&password)).await?)
+        Some(blocking(&state, move || password::hash(&password)).await?)
     };
 
     let mut tx = db::app_tx(&state.pool).await?;
@@ -205,6 +220,8 @@ pub struct LoginRequest {
     path = "/api/v1/auth/login",
     request_body = LoginRequest,
     responses(
+        JsonBodyErrors,
+        InternalError,
         (status = 200, description = "Signed in; session cookie set", body = Me),
         (status = 401, description = "invalid_credentials", body = ErrorBody),
         (status = 429, description = "rate_limited", body = ErrorBody),
@@ -223,15 +240,19 @@ pub async fn login(
         .check(&ip_key, 20, QUARTER_HOUR, now)
         .map_err(ApiError::rate_limited)?;
     let email = req.email.trim().to_string();
+    // Longer than sign-up allows, so it cannot match; never a limiter key, or huge emails would fill memory.
+    let too_long = email.chars().count() > 254;
     let email_key = format!("login-email:{}", email.to_lowercase());
     // Counted before the slow verify, so a parallel burst cannot slip past the limit.
-    state
-        .rate_limiter
-        .check(&email_key, 5, QUARTER_HOUR, now)
-        .map_err(ApiError::rate_limited)?;
+    if !too_long {
+        state
+            .rate_limiter
+            .check(&email_key, 5, QUARTER_HOUR, now)
+            .map_err(ApiError::rate_limited)?;
+    }
 
     // A NUL byte cannot match a stored email (and Postgres would reject it), so it is an unknown email.
-    let found = if email.contains('\0') {
+    let found = if too_long || email.contains('\0') {
         None
     } else {
         // Its own transaction, ended before the slow verify, so no connection is held through argon2.
@@ -243,11 +264,11 @@ pub async fn login(
     let password = req.password;
     // An unknown email is checked against a dummy hash so both failures take the same time.
     let verified = match found {
-        Some((id, hash)) => blocking(move || password::verify(&password, &hash))
+        Some((id, hash)) => blocking(&state, move || password::verify(&password, &hash))
             .await?
             .then_some(id),
         None => {
-            blocking(move || password::verify_dummy(&password)).await?;
+            blocking(&state, move || password::verify_dummy(&password)).await?;
             None
         }
     };
@@ -267,6 +288,7 @@ pub async fn login(
     path = "/api/v1/auth/logout",
     responses(
         (status = 204, description = "Session deleted if it was valid; cookie always cleared"),
+        InternalError,
     )
 )]
 pub async fn logout(
@@ -289,6 +311,7 @@ pub async fn logout(
     path = "/api/v1/auth/logout-all",
     responses(
         (status = 204, description = "Every session of the user deleted if the session was valid; cookie always cleared"),
+        InternalError,
     )
 )]
 pub async fn logout_all(
