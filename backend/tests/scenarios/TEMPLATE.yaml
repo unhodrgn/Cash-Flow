@@ -21,6 +21,7 @@
 #   within the period belongs to accounts_added (decision 0003, Q2).
 # - Balances, debts and net_worth are at the period's end; cash flows, income and
 #   consumption are within the period.
+# - A parent category's figure is its own postings plus its children's; living is the only parent.
 
 name: "Short title of the rule being checked"
 description: >
@@ -62,6 +63,7 @@ events:
   #   shared_expense:   {date, total, my_share, from, category, person}   the rest becomes a receivable
   #   pay_for:          {date, amount, from, person}     paid entirely for someone else
   #   refund:           {date, amount, to, refund_of, others_part?, person?}   refund_of: id of the purchase, whose category is used
+  #                                                      others_part and person go together; a refund of pay_for takes neither
   #   deposit_paid:     {date, amount, from, deposit}
   #   deposit_returned: {date, amount, to, deposit}
   #   exchange:         {date, from, from_amount, to, to_amount, fee?}    fee in the source currency

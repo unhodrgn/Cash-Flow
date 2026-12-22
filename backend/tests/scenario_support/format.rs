@@ -1,6 +1,4 @@
 //! The scenario file format, documented in `tests/scenarios/TEMPLATE.yaml`.
-// Fields not read yet are read by the domain and HTTP runners (Step 3 tasks 3 and 6).
-#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,7 +12,9 @@ use time::Date;
 pub struct Scenario {
     #[serde(skip)]
     pub file: String,
+    #[allow(dead_code)] // for the reader of the file, never by a runner
     pub name: String,
+    #[allow(dead_code)] // for the reader of the file, never by a runner
     pub description: String,
     pub start_date: Date,
     pub accounts: Vec<Account>,
@@ -180,6 +180,7 @@ pub enum Event {
         date: Date,
         account: String,
         amount: Amount,
+        #[allow(dead_code)] // for the reader: no figure depends on it
         reason: String,
     },
 }
@@ -220,6 +221,7 @@ pub struct Expect {
     pub net_worth: Option<Amount>,
     /// Explanation only; a number in the same block pins each line.
     #[serde(default)]
+    #[allow(dead_code)]
     pub must_not: Vec<String>,
 }
 

@@ -1,0 +1,192 @@
+//! The definitions of `tests/scenarios/TEMPLATE.yaml`, computed directly from posting rows. This is
+//! the reference for the reports, so it shares no logic with `src/`.
+
+use std::collections::BTreeMap;
+
+use cashflow_api::domain::Kind;
+use time::Date;
+
+use super::format::{Amount, Expect, Period, Scenario};
+
+/// One posting with what the figures need to know about its account.
+pub struct Row {
+    pub entry: usize,
+    pub event_type: String,
+    pub date: Date,
+    /// The scenario alias: "bank", or the person for Receivable and Payable.
+    pub account: String,
+    pub kind: Kind,
+    pub is_cash: bool,
+    pub category_key: Option<String>,
+    pub currency: String,
+    pub amount_minor: i64,
+}
+
+/// A parent's total is its own postings plus its children's.
+const LIVING: [&str; 5] = ["food", "coffee", "household", "entertainment", "clothing"];
+
+/// The cash figures of one period and currency.
+pub struct Cash {
+    pub opening: i64,
+    pub added: i64,
+    pub inflow: i64,
+    pub outflow: i64,
+    pub closing: i64,
+}
+
+fn total<'a>(rows: impl Iterator<Item = &'a Row>) -> i64 {
+    rows.map(|r| r.amount_minor).sum()
+}
+
+pub fn cash(rows: &[Row], from: Date, to: Date, currency: &str) -> Cash {
+    let cash = || rows.iter().filter(|r| r.is_cash && r.currency == currency);
+    let opens = |r: &Row| r.event_type == "opening_balance";
+    let mut entries = BTreeMap::<usize, i64>::new();
+    for r in cash().filter(|r| !opens(r) && r.date >= from && r.date <= to) {
+        *entries.entry(r.entry).or_default() += r.amount_minor;
+    }
+    Cash {
+        opening: total(cash().filter(|r| r.date < from || (opens(r) && r.date == from))),
+        added: total(cash().filter(|r| opens(r) && r.date > from && r.date <= to)),
+        inflow: entries.values().filter(|&&net| net > 0).sum(),
+        outflow: -entries.values().filter(|&&net| net < 0).sum::<i64>(),
+        closing: total(cash().filter(|r| r.date <= to)),
+    }
+}
+
+/// Assets, receivables and debts at the end of `to`.
+pub fn net_worth(rows: &[Row], to: Date, currency: &str) -> i64 {
+    total(rows.iter().filter(|r| {
+        r.date <= to
+            && r.currency == currency
+            && matches!(
+                r.kind,
+                Kind::Bank
+                    | Kind::Cash
+                    | Kind::Wallet
+                    | Kind::Deposit
+                    | Kind::OtherAsset
+                    | Kind::Receivable
+                    | Kind::CreditCard
+                    | Kind::Loan
+                    | Kind::Payable
+            )
+    }))
+}
+
+/// One line per expected figure that the rows do not give; empty means the scenario passes.
+pub fn check(scenario: &Scenario, rows: &[Row]) -> Vec<String> {
+    let mut failures = Vec::new();
+    for block in &scenario.expect {
+        // No `..`: a new field must be checked here.
+        let Expect {
+            period: Period { from, to },
+            currency,
+            balances,
+            receivables,
+            payables,
+            opening_cash,
+            accounts_added,
+            cash_inflow,
+            cash_outflow,
+            net_cash_flow,
+            closing_cash,
+            income_total,
+            consumption_total,
+            consumption_by_category,
+            net_worth,
+            must_not: _,
+        } = block;
+        let (from, to) = (*from, *to);
+        let mut compare = |field: &str, expected: &Amount, currency: &str, actual: i64| {
+            let expected = expected.minor(currency);
+            if expected != actual {
+                failures.push(format!(
+                    "{}: {from}..{to} {currency} {field}: expected {expected}, actual {actual}",
+                    scenario.file
+                ));
+            }
+        };
+
+        let until = || rows.iter().filter(move |r| r.date <= to);
+        let in_currency = || until().filter(|r| r.currency == *currency);
+        let in_period = || in_currency().filter(|r| r.date >= from);
+
+        for (alias, expected) in balances {
+            let account = scenario
+                .accounts
+                .iter()
+                .find(|a| a.alias == *alias)
+                .unwrap_or_else(|| panic!("{}: no account {alias}", scenario.file));
+            let own = || {
+                until().filter(|r| {
+                    r.account == *alias
+                        && r.currency == account.currency
+                        && matches!(
+                            r.kind,
+                            Kind::Bank
+                                | Kind::Cash
+                                | Kind::Wallet
+                                | Kind::Deposit
+                                | Kind::OtherAsset
+                                | Kind::CreditCard
+                                | Kind::Loan
+                        )
+                })
+            };
+            // A card or loan shows the amount owed.
+            let owed = own().any(|r| matches!(r.kind, Kind::CreditCard | Kind::Loan));
+            let actual = if owed { -total(own()) } else { total(own()) };
+            compare(
+                &format!("balances.{alias}"),
+                expected,
+                &account.currency,
+                actual,
+            );
+        }
+        for (field, people, kind, sign) in [
+            ("receivables", receivables, Kind::Receivable, 1),
+            ("payables", payables, Kind::Payable, -1),
+        ] {
+            for (person, expected) in people {
+                let actual =
+                    sign * total(in_currency().filter(|r| r.kind == kind && r.account == *person));
+                compare(&format!("{field}.{person}"), expected, currency, actual);
+            }
+        }
+
+        let cash = cash(rows, from, to, currency);
+        let income = -total(in_period().filter(|r| r.kind == Kind::Income));
+        let consumption = total(in_period().filter(|r| r.kind == Kind::Expense));
+        for (field, expected, actual) in [
+            ("opening_cash", opening_cash, cash.opening),
+            ("accounts_added", accounts_added, cash.added),
+            ("cash_inflow", cash_inflow, cash.inflow),
+            ("cash_outflow", cash_outflow, cash.outflow),
+            ("net_cash_flow", net_cash_flow, cash.inflow - cash.outflow),
+            ("closing_cash", closing_cash, cash.closing),
+            ("income_total", income_total, income),
+            ("consumption_total", consumption_total, consumption),
+            ("net_worth", net_worth, self::net_worth(rows, to, currency)),
+        ] {
+            if let Some(expected) = expected {
+                compare(field, expected, currency, actual);
+            }
+        }
+        for (category, expected) in consumption_by_category {
+            let actual = total(in_period().filter(|r| {
+                r.kind == Kind::Expense
+                    && r.category_key.as_deref().is_some_and(|key| {
+                        key == category || (category == "living" && LIVING.contains(&key))
+                    })
+            }));
+            compare(
+                &format!("consumption_by_category.{category}"),
+                expected,
+                currency,
+                actual,
+            );
+        }
+    }
+    failures
+}

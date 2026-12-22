@@ -1,0 +1,27 @@
+name: "Refund of a purchase paid for a friend"
+description: >
+  The whole refund is the friend's: it lowers what they owe, never consumption (spec §6; decision 0003, Q4).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+people:
+  - {alias: friend_a}
+
+events:
+  - {type: pay_for, id: ticket, date: 2026-01-10, amount: 30000, from: bank, person: friend_a}
+  - {type: refund,  date: 2026-01-15, amount: 12000, to: bank, refund_of: ticket}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    receivables: {friend_a: 18000} # decision 0003, Q4: 30,000 - 12,000
+    opening_cash: 1000000
+    cash_inflow: 12000
+    cash_outflow: 30000
+    net_cash_flow: -18000
+    closing_cash: 982000           # 1,000,000 - 30,000 + 12,000
+    income_total: 0
+    consumption_total: 0           # spec §6: paying for a friend is not consumption
+    net_worth: 1000000             # 982,000 cash + 18,000 receivable

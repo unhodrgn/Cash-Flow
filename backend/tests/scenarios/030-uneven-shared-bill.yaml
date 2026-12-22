@@ -1,0 +1,28 @@
+name: "Uneven shared bill with a refund"
+description: >
+  My share and the friend's differ, in the bill and in its refund (spec §6.2; decision 0003, Q4).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+people:
+  - {alias: friend_a}
+
+events:
+  - {type: shared_expense, id: meal, date: 2026-01-10, total: 60000, my_share: 20000, from: bank, category: food, person: friend_a}
+  - {type: refund,         date: 2026-01-15, amount: 20000, to: bank, refund_of: meal, others_part: 5000, person: friend_a}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    receivables: {friend_a: 35000} # spec §6.2: 60,000 - 20,000 = 40,000; decision 0003, Q4: - 5,000
+    opening_cash: 1000000
+    cash_inflow: 20000
+    cash_outflow: 60000
+    net_cash_flow: -40000
+    closing_cash: 960000           # 1,000,000 - 60,000 + 20,000
+    income_total: 0
+    consumption_total: 5000        # decision 0003, Q4: 20,000 - (20,000 - 5,000)
+    consumption_by_category: {food: 5000}
+    net_worth: 995000              # 960,000 cash + 35,000 receivable
