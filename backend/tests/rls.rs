@@ -203,7 +203,14 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
     let mut tx = pool.begin().await.unwrap();
     assert_eq!(
         user_tables(&mut tx).await,
-        [("counterparties".to_string(), true)]
+        [
+            "accounts",
+            "counterparties",
+            "entries",
+            "entry_links",
+            "postings"
+        ]
+        .map(|t| (t.to_string(), true))
     );
 
     // The guard catches a new table that forgets RLS (rolled back with the transaction).
