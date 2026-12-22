@@ -1,5 +1,6 @@
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
+use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -108,6 +109,16 @@ pub async fn timezone_exists(tx: &mut PgConnection, name: &str) -> sqlx::Result<
     sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1) AS "exists!""#,
         name,
+    )
+    .fetch_one(tx)
+    .await
+}
+
+/// Today's date in the user's time zone.
+pub async fn today(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Date> {
+    sqlx::query_scalar!(
+        r#"SELECT (now() AT TIME ZONE timezone)::date AS "today!" FROM users WHERE id = $1"#,
+        user_id,
     )
     .fetch_one(tx)
     .await

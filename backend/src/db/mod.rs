@@ -1,3 +1,6 @@
+pub mod accounts;
+pub mod counterparties;
+pub mod entries;
 pub mod identities;
 pub mod invites;
 pub mod sessions;

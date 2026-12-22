@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.name AS \"name!\", a.kind, a.currency::text AS \"currency!\", a.is_cash,\n                  a.opened_on AS \"opened_on!\",\n                  COALESCE((SELECT sum(p.amount_minor) FROM postings p\n                            JOIN entries e ON e.id = p.entry_id\n                            WHERE p.account_id = a.id AND e.status <> 'void'), 0)::bigint AS \"balance!\"\n           FROM accounts a\n           WHERE a.opened_on IS NOT NULL AND NOT a.archived\n           ORDER BY a.created_at, a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_cash",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "is_cash"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "opened_on!",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "opened_on"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "balance!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      null,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "9f60e2b58ab6f437e044d2cf79b89926809112e019a0185822bddb4ff3d8d7b3"
+}

@@ -79,6 +79,21 @@ async fn blocking<T: Send + 'static>(
     })
 }
 
+/// The rules for a name shown to people; `name` must already be trimmed.
+pub(crate) fn check_name(
+    fields: &mut BTreeMap<&'static str, &'static str>,
+    field: &'static str,
+    name: &str,
+) {
+    if name.is_empty() {
+        fields.insert(field, "required");
+    } else if name.contains('\0') {
+        fields.insert(field, "invalid");
+    } else if name.chars().count() > 50 {
+        fields.insert(field, "too_long");
+    }
+}
+
 /// Checks the profile fields that are `Some`; `display_name` must already be trimmed.
 /// A NUL byte is `invalid` anywhere: Postgres text cannot hold one.
 pub(crate) async fn validate_profile(
@@ -90,13 +105,7 @@ pub(crate) async fn validate_profile(
     timezone: Option<&str>,
 ) -> sqlx::Result<()> {
     if let Some(name) = display_name {
-        if name.is_empty() {
-            fields.insert("display_name", "required");
-        } else if name.contains('\0') {
-            fields.insert("display_name", "invalid");
-        } else if name.chars().count() > 50 {
-            fields.insert("display_name", "too_long");
-        }
+        check_name(fields, "display_name", name);
     }
     if locale.is_some_and(|l| !LOCALES.contains(&l)) {
         fields.insert("locale", "invalid");

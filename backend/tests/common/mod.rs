@@ -126,3 +126,13 @@ pub async fn signup(state: &AppState, code: &str, email: &str) -> (StatusCode, H
     )
     .await
 }
+
+/// Signs up `email` through the API and returns the session cookie value.
+pub async fn signed_up(state: &AppState, owner: &PgPool, email: &str) -> String {
+    // An invite code of its own per email: 64 hex characters.
+    let hex: String = email.bytes().map(|b| format!("{b:02x}")).collect();
+    let code = invite(owner, &format!("{hex:0<64.64}"), 1, "1 day").await;
+    let (status, headers, _) = signup(state, &code, email).await;
+    assert_eq!(status, StatusCode::CREATED);
+    cookie_value(&headers)
+}

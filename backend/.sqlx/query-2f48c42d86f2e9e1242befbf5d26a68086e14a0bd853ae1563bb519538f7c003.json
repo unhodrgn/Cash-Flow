@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry_links (user_id, from_entry_id, to_entry_id, kind)\n             VALUES ($1, $2, $3, 'refund_of')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f48c42d86f2e9e1242befbf5d26a68086e14a0bd853ae1563bb519538f7c003"
+}

@@ -8,6 +8,8 @@ use axum::{
 use serde_json::json;
 use utoipa::{IntoResponses, ToSchema};
 
+use crate::domain::RuleError;
+
 /// Body of every error response, for the OpenAPI document; `ApiError::into_response` writes this shape.
 #[derive(ToSchema)]
 pub struct ErrorBody {
@@ -151,6 +153,12 @@ impl From<sqlx::Error> for ApiError {
     fn from(e: sqlx::Error) -> Self {
         tracing::error!(error = %e, "database error");
         Self::internal()
+    }
+}
+
+impl From<RuleError> for ApiError {
+    fn from(e: RuleError) -> Self {
+        Self::validation(BTreeMap::from([(e.field, e.reason)]))
     }
 }
 

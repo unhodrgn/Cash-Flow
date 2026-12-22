@@ -1,4 +1,7 @@
+pub(crate) mod accounts;
 pub(crate) mod auth;
+pub(crate) mod categories;
+pub(crate) mod counterparties;
 mod extract;
 pub(crate) mod health;
 pub(crate) mod me;
@@ -17,6 +20,12 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
         .route("/me", get(me::get_me).patch(me::patch_me))
+        .route("/accounts", get(accounts::list).post(accounts::create))
+        .route("/categories", get(categories::list))
+        .route(
+            "/counterparties",
+            get(counterparties::list).post(counterparties::create),
+        )
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
