@@ -4,7 +4,8 @@ use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::domain::{Account, Kind, Money, categories};
+use super::categories;
+use crate::domain::{Account, Kind, Money};
 
 #[derive(Serialize, ToSchema)]
 pub struct AccountView {
@@ -14,14 +15,18 @@ pub struct AccountView {
     pub currency: String,
     pub is_cash: bool,
     pub opened_on: Date,
+    pub archived: bool,
     /// The shown amount: for a card or loan, what is owed.
     pub balance: Money,
+    /// Its part that was there on `opened_on`.
+    pub opening_balance: Money,
 }
 
 /// One of the user's own accounts, the only kind with an opening date.
 pub struct OwnAccount {
     pub account: Account,
     pub opened_on: Date,
+    pub archived: bool,
 }
 
 pub struct NewAccount<'a> {
@@ -52,17 +57,49 @@ pub async fn insert(
     .await
 }
 
-/// Own accounts that are not archived, oldest first; balances leave out void entries.
+/// `None` leaves the name unchanged. The name must be unique, as in `insert`.
+pub async fn update(
+    tx: &mut PgConnection,
+    id: Uuid,
+    name: Option<&str>,
+    archived: bool,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE accounts SET name = COALESCE($2, name), archived = $3 WHERE id = $1",
+        id,
+        name,
+        archived,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 pub async fn list(tx: &mut PgConnection) -> sqlx::Result<Vec<AccountView>> {
+    find(tx, None).await
+}
+
+pub async fn get(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<AccountView>> {
+    Ok(find(tx, Some(id)).await?.pop())
+}
+
+/// Own accounts, oldest first; balances leave out void entries.
+async fn find(tx: &mut PgConnection, id: Option<Uuid>) -> sqlx::Result<Vec<AccountView>> {
     let rows = sqlx::query!(
         r#"SELECT a.id, a.name AS "name!", a.kind, a.currency::text AS "currency!", a.is_cash,
-                  a.opened_on AS "opened_on!",
-                  COALESCE((SELECT sum(p.amount_minor) FROM postings p
-                            JOIN entries e ON e.id = p.entry_id
-                            WHERE p.account_id = a.id AND e.status <> 'void'), 0)::bigint AS "balance!"
+                  a.opened_on AS "opened_on!", a.archived,
+                  COALESCE(b.balance, 0)::bigint AS "balance!",
+                  COALESCE(b.opening, 0)::bigint AS "opening!"
            FROM accounts a
-           WHERE a.opened_on IS NOT NULL AND NOT a.archived
+           CROSS JOIN LATERAL (
+               SELECT sum(p.amount_minor) AS balance,
+                      sum(p.amount_minor) FILTER (WHERE e.event_type = 'opening_balance') AS opening
+               FROM postings p JOIN entries e ON e.id = p.entry_id
+               WHERE p.account_id = a.id AND e.status <> 'void'
+           ) b
+           WHERE a.opened_on IS NOT NULL AND ($1::uuid IS NULL OR a.id = $1)
            ORDER BY a.created_at, a.id"#,
+        id,
     )
     .fetch_all(tx)
     .await?;
@@ -70,16 +107,19 @@ pub async fn list(tx: &mut PgConnection) -> sqlx::Result<Vec<AccountView>> {
         .into_iter()
         .map(|r| {
             let debt = Kind::parse(&r.kind).is_some_and(Kind::is_debt);
+            let shown = |amount: i64| Money {
+                amount_minor: if debt { -amount } else { amount },
+                currency: r.currency.clone(),
+            };
             AccountView {
                 id: r.id,
                 name: r.name,
                 kind: r.kind,
                 is_cash: r.is_cash,
                 opened_on: r.opened_on,
-                balance: Money {
-                    amount_minor: if debt { -r.balance } else { r.balance },
-                    currency: r.currency.clone(),
-                },
+                archived: r.archived,
+                balance: shown(r.balance),
+                opening_balance: shown(r.opening),
                 currency: r.currency,
             }
         })
@@ -88,7 +128,7 @@ pub async fn list(tx: &mut PgConnection) -> sqlx::Result<Vec<AccountView>> {
 
 pub async fn own(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<OwnAccount>> {
     let row = sqlx::query!(
-        r#"SELECT kind, currency::text AS "currency!", opened_on AS "opened_on!"
+        r#"SELECT kind, currency::text AS "currency!", opened_on AS "opened_on!", archived
            FROM accounts WHERE id = $1 AND opened_on IS NOT NULL"#,
         id,
     )
@@ -101,23 +141,27 @@ pub async fn own(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<OwnAcco
             currency: r.currency,
         },
         opened_on: r.opened_on,
+        archived: r.archived,
     }))
 }
 
-/// Get or create a default category, its parent first. `key` must be one of `DEFAULT_CATEGORIES`.
+/// Get or create the account of a category, its parent first; `None` if the user has no such category.
 pub async fn category(
     tx: &mut PgConnection,
     user_id: Uuid,
     kind: Kind,
     key: &str,
     currency: &str,
-) -> sqlx::Result<Account> {
-    let default = categories::find(kind, key).expect("a default category");
-    let parent_id = match default.parent {
+) -> sqlx::Result<Option<Account>> {
+    let Some(category) = categories::find(tx, kind, key).await? else {
+        return Ok(None);
+    };
+    let parent_id = match &category.parent_key {
         Some(parent) => Some(keyed(tx, user_id, kind, parent, None, currency).await?.id),
         None => None,
     };
-    keyed(tx, user_id, kind, key, parent_id, currency).await
+    let account = keyed(tx, user_id, kind, key, parent_id, currency).await?;
+    Ok(Some(account))
 }
 
 /// Get or create a system equity account.

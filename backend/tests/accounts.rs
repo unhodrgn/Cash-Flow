@@ -67,8 +67,9 @@ async fn create_and_list_accounts(pool: PgPool) {
         bank,
         json!({
             "id": bank["id"], "name": "Kookmin", "kind": "bank", "currency": "KRW",
-            "is_cash": true, "opened_on": "2026-01-01",
-            "balance": {"amount_minor": 1_000_000, "currency": "KRW"}
+            "is_cash": true, "opened_on": "2026-01-01", "archived": false,
+            "balance": {"amount_minor": 1_000_000, "currency": "KRW"},
+            "opening_balance": {"amount_minor": 1_000_000, "currency": "KRW"}
         })
     );
     let (status, card) = create(
@@ -117,13 +118,7 @@ async fn create_and_list_accounts(pool: PgPool) {
         .unwrap();
     let list = get(&state, &cookie, "/api/v1/accounts").await;
     assert_eq!(list[0]["balance"]["amount_minor"], 0);
-
-    sqlx::query("UPDATE accounts SET archived = true WHERE kind = 'bank'")
-        .execute(&pool)
-        .await
-        .unwrap();
-    let list = get(&state, &cookie, "/api/v1/accounts").await;
-    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["opening_balance"]["amount_minor"], 0);
 }
 
 #[sqlx::test]
@@ -355,7 +350,10 @@ async fn accounts_and_people_are_private(pool: PgPool) {
     };
     let (status, _, minh) = post(&ann, " Minh ").await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(minh, json!({"id": minh["id"], "name": "Minh"}));
+    assert_eq!(
+        minh,
+        json!({"id": minh["id"], "name": "Minh", "archived": false, "balances": []})
+    );
     let body = json!({ "name": "An", "nickname": "A" });
     let (status, _, err) = send(
         &state,
@@ -366,8 +364,7 @@ async fn accounts_and_people_are_private(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
-    // Two friends may share a name.
-    let (status, _, other) = post(&ann, "Minh").await;
+    let (status, _, other) = post(&ann, "Lan").await;
     assert_eq!(status, StatusCode::CREATED);
     for (name, reason) in [("", "required"), ("a\0", "invalid")] {
         let (status, _, err) = post(&ann, name).await;
@@ -401,8 +398,10 @@ async fn accounts_and_people_are_private(pool: PgPool) {
             assert_eq!(own.account.currency, "KRW");
             assert_eq!(own.opened_on, first_of(Month::January));
         }
-        let exists = db::counterparties::exists(&mut tx, minh_id).await.unwrap();
-        assert_eq!(exists, visible);
+        let archived = db::counterparties::archived(&mut tx, minh_id)
+            .await
+            .unwrap();
+        assert_eq!(archived, visible.then_some(false));
     }
 }
 
@@ -413,8 +412,14 @@ async fn categories_list(pool: PgPool) {
     let list = get(&state, &cookie, "/api/v1/categories").await;
     let list = list.as_array().unwrap();
     assert_eq!(list.len(), 20);
-    assert!(list.contains(&json!({"key": "food", "kind": "expense", "parent_key": "living"})));
-    assert!(list.contains(&json!({"key": "salary", "kind": "income", "parent_key": null})));
+    assert!(list.contains(
+        &json!({"key": "food", "kind": "expense", "parent_key": "living",
+                                    "name": null, "archived": false})
+    ));
+    assert!(list.contains(
+        &json!({"key": "salary", "kind": "income", "parent_key": null,
+                                    "name": null, "archived": false})
+    ));
 
     for uri in [
         "/api/v1/categories",
@@ -435,12 +440,14 @@ async fn first_use_of_a_category_at_the_same_time(pool: PgPool) {
     let mut first = user_tx(&state.pool, user).await.unwrap();
     let food = db::accounts::category(&mut first, user, Kind::Expense, "food", "VND")
         .await
+        .unwrap()
         .unwrap();
     let app = state.pool.clone();
     let second = tokio::spawn(async move {
         let mut tx = user_tx(&app, user).await.unwrap();
         let food = db::accounts::category(&mut tx, user, Kind::Expense, "food", "VND")
             .await
+            .unwrap()
             .unwrap();
         tx.commit().await.unwrap();
         food
@@ -479,6 +486,7 @@ async fn insert_entry_idempotency_and_refund_link(pool: PgPool) {
     let bank = db::accounts::own(&mut tx, bank_id).await.unwrap().unwrap();
     let food = db::accounts::category(&mut tx, user, Kind::Expense, "food", "KRW")
         .await
+        .unwrap()
         .unwrap();
     let amount = Money {
         amount_minor: 9_500,

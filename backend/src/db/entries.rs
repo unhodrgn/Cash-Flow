@@ -327,6 +327,38 @@ pub async fn to_confirm(tx: &mut PgConnection) -> sqlx::Result<ToConfirmSummary>
     })
 }
 
+/// The entry with an own account's opening balance; there is none while it is 0.
+pub async fn account_opening(
+    tx: &mut PgConnection,
+    account_id: Uuid,
+) -> sqlx::Result<Option<EntryView>> {
+    let id = sqlx::query_scalar!(
+        "SELECT e.id FROM entries e JOIN postings p ON p.entry_id = e.id
+         WHERE p.account_id = $1 AND e.event_type = 'opening_balance' AND e.status <> 'void'",
+        account_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    match id {
+        Some(id) => get(tx, id).await,
+        None => Ok(None),
+    }
+}
+
+/// The entry has a posting on an archived account or person.
+pub async fn touches_archived(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM postings p
+               JOIN accounts a ON a.id = p.account_id
+               LEFT JOIN counterparties c ON c.id = a.counterparty_id
+               WHERE p.entry_id = $1 AND (a.archived OR c.archived)) AS "exists!""#,
+        id,
+    )
+    .fetch_one(tx)
+    .await
+}
+
 /// The id and request hash of the entry saved with this key.
 pub async fn by_key(tx: &mut PgConnection, key: &str) -> sqlx::Result<Option<(Uuid, Vec<u8>)>> {
     let row = sqlx::query!(

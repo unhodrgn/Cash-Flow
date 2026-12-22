@@ -21,7 +21,7 @@ use crate::{
     },
     domain::{
         Account, Entry, Kind, Money, RuleError, Share,
-        categories::{self, BALANCE_ADJUSTMENT, FX_TRADING, OPENING_BALANCE},
+        categories::{BALANCE_ADJUSTMENT, FX_TRADING, OPENING_BALANCE},
         events,
         input::{Direction, EventInput, OtherShare},
     },
@@ -207,7 +207,7 @@ pub async fn get(
         (status = 200, description = "The entry as it is now", body = EntryView),
         (status = 401, description = "Not signed in", body = ErrorBody),
         (status = 404, description = "not_found", body = ErrorBody),
-        (status = 409, description = "entry_void, account_opening, has_refunds", body = ErrorBody),
+        (status = 409, description = "entry_void, account_opening, has_refunds, archived", body = ErrorBody),
         (status = 422, description = "validation", body = ErrorBody),
     )
 )]
@@ -257,7 +257,9 @@ pub async fn update(
     }
     // A refund always has its purchase's category (decision 0003, Q19).
     if category(&after) != category(&before) {
-        for refund in &refunds {
+        // One that is only the friends' has no category to move.
+        let has_category = |r: &&EntryView| r.postings.iter().any(|p| p.category_key.is_some());
+        for refund in refunds.iter().filter(has_category) {
             let event = refund.event.as_ref().expect("a refund has an event");
             let (on, description) = (refund.occurred_on, &refund.description);
             edit(&mut tx, user.id, refund, on, description, event).await?;
@@ -277,7 +279,7 @@ pub async fn update(
         (status = 401, description = "Not signed in", body = ErrorBody),
         (status = 403, description = "csrf_header_missing", body = ErrorBody),
         (status = 404, description = "not_found", body = ErrorBody),
-        (status = 409, description = "account_opening, has_refunds", body = ErrorBody),
+        (status = 409, description = "account_opening, has_refunds, archived", body = ErrorBody),
         InternalError,
     )
 )]
@@ -299,6 +301,7 @@ pub async fn void(
     if !db::entries::refunds(&mut tx, id).await?.is_empty() {
         return Err(ApiError::conflict("has_refunds"));
     }
+    check_open(&mut tx, id).await?;
     db::entries::void(&mut tx, id).await?;
     let after = view(&mut tx, id).await?;
     db::audit::insert(&mut tx, user.id, id, "void", &before, &after).await?;
@@ -317,10 +320,19 @@ fn category(purchase: &EntryView) -> Option<&str> {
 }
 
 /// The entry; `404 not_found` if the user has none with this id.
-async fn view(tx: &mut PgConnection, id: Uuid) -> Result<EntryView, ApiError> {
+pub(crate) async fn view(tx: &mut PgConnection, id: Uuid) -> Result<EntryView, ApiError> {
     db::entries::get(tx, id)
         .await?
         .ok_or_else(ApiError::not_found)
+}
+
+/// `409 archived` for an entry on an archived account or person: its balance stays 0 (decision
+/// 0003, Q20).
+async fn check_open(tx: &mut PgConnection, id: Uuid) -> Result<(), ApiError> {
+    if db::entries::touches_archived(tx, id).await? {
+        return Err(ApiError::conflict("archived"));
+    }
+    Ok(())
 }
 
 /// Replaces a saved entry and records it, unless nothing changed. Returns the new view.
@@ -333,6 +345,7 @@ async fn edit(
     event: &EventInput,
 ) -> Result<EntryView, ApiError> {
     let id = before.id;
+    check_open(tx, id).await?;
     let (new, entry) = checked(tx, user_id, Some(before), occurred_on, description, event).await?;
     db::entries::replace(tx, user_id, id, &new, &entry).await?;
     let after = view(tx, id).await?;
@@ -435,6 +448,9 @@ impl Book<'_> {
         let own = db::accounts::own(self.tx, id)
             .await?
             .ok_or_else(|| invalid(field, "not_found"))?;
+        if own.archived {
+            return Err(invalid(field, "archived"));
+        }
         self.opened_on = self.opened_on.max(Some(own.opened_on));
         Ok(own.account)
     }
@@ -446,8 +462,11 @@ impl Book<'_> {
         id: Uuid,
         currency: &str,
     ) -> Result<Account, ApiError> {
-        if !db::counterparties::exists(self.tx, id).await? {
-            return Err(invalid(field, "not_found"));
+        let archived = db::counterparties::archived(self.tx, id)
+            .await?
+            .ok_or_else(|| invalid(field, "not_found"))?;
+        if archived {
+            return Err(invalid(field, "archived"));
         }
         let account = db::accounts::person(self.tx, self.user_id, kind, id, currency).await?;
         self.people.push(account.id);
@@ -521,10 +540,9 @@ impl Book<'_> {
         key: &str,
         currency: &str,
     ) -> Result<Account, ApiError> {
-        if categories::find(kind, key).is_none() {
-            return Err(invalid(field, "invalid"));
-        }
-        let account = db::accounts::category(self.tx, self.user_id, kind, key, currency).await?;
+        let account = db::accounts::category(self.tx, self.user_id, kind, key, currency)
+            .await?
+            .ok_or_else(|| invalid(field, "invalid"))?;
         if key == "uncategorised" {
             self.uncategorised = Some(account.id);
         }

@@ -1,10 +1,9 @@
 mod common;
 
-use std::time::Duration;
-
 use axum::http::StatusCode;
 use common::{
-    User, count, dated, event, krw, lunch, money, owes, post_entry, send, share, state, uuid,
+    User, assert_conflict, assert_not_found, audit, count, dated, event, krw, lunch, money, owes,
+    path, post_entry, race, share, state, uuid,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -12,48 +11,6 @@ use time::Date;
 use uuid::Uuid;
 
 impl User {
-    async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let (status, _, res) = send(&self.state, method, uri, body, Some(&self.cookie)).await;
-        (status, res)
-    }
-
-    async fn get(&self, uri: &str) -> Value {
-        let (status, res) = self.call("GET", uri, None).await;
-        assert_eq!(status, StatusCode::OK, "{uri} {res}");
-        res
-    }
-
-    async fn entry(&self, id: &Value) -> Value {
-        self.get(&path(id)).await
-    }
-
-    async fn put(&self, id: &Value, body: Value) -> (StatusCode, Value) {
-        self.call("PUT", &path(id), Some(body)).await
-    }
-
-    async fn edited(&self, id: &Value, body: Value) -> Value {
-        let (status, res) = self.put(id, body).await;
-        assert_eq!(status, StatusCode::OK, "{res}");
-        res
-    }
-
-    async fn void(&self, id: &Value) -> (StatusCode, Value) {
-        self.call("POST", &format!("{}/void", path(id)), None).await
-    }
-
-    async fn put_rejected(&self, id: &Value, body: Value, field: &str, reason: &str) {
-        let (status, res) = self.put(id, body.clone()).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {res}");
-        assert_eq!(res["error"]["fields"], json!({field: reason}), "{body}");
-    }
-
-    async fn balance(&self, account: &Value) -> i64 {
-        let accounts = self.get("/api/v1/accounts").await;
-        let mut all = accounts.as_array().unwrap().iter();
-        let found = all.find(|a| a["id"] == *account).unwrap();
-        found["balance"]["amount_minor"].as_i64().unwrap()
-    }
-
     /// The ids of a list, following `next` to the end, and the size of each page.
     async fn listed(&self, query: &str) -> (Vec<Value>, Vec<usize>) {
         let (mut ids, mut pages) = (Vec::new(), Vec::new());
@@ -71,42 +28,12 @@ impl User {
     }
 }
 
-fn path(id: &Value) -> String {
-    format!("/api/v1/entries/{}", id.as_str().unwrap())
-}
-
 /// The request that saves an entry as it was returned.
 fn request(view: &Value) -> Value {
     let mut body = view["event"].clone();
     body["occurred_on"] = view["occurred_on"].clone();
     body["description"] = view["description"].clone();
     body
-}
-
-#[track_caller]
-fn assert_conflict((status, res): (StatusCode, Value), code: &str) {
-    assert_eq!(status, StatusCode::CONFLICT, "{res}");
-    assert_eq!(res["error"]["code"], code);
-}
-
-#[track_caller]
-fn assert_not_found((status, res): (StatusCode, Value)) {
-    assert_eq!(status, StatusCode::NOT_FOUND, "{res}");
-    assert_eq!(res["error"]["code"], "not_found");
-}
-
-/// (entry, action, before, after), oldest first.
-async fn audit(owner: &PgPool) -> Vec<(Uuid, String, Value, Value)> {
-    let rows: Vec<(Uuid, String, String, String)> = sqlx::query_as(
-        "SELECT entry_id, action, before::text, after::text FROM audit_log ORDER BY at",
-    )
-    .fetch_all(owner)
-    .await
-    .unwrap();
-    let json = |text: String| serde_json::from_str(&text).unwrap();
-    rows.into_iter()
-        .map(|(id, action, before, after)| (id, action, json(before), json(after)))
-        .collect()
 }
 
 /// The ids of all postings: an entry that was written again has new ones.
@@ -638,50 +565,16 @@ async fn replay_after_edit_returns_the_edited_entry(pool: PgPool) {
     assert_eq!(count(&pool, "entries").await, 1);
 }
 
-/// Waits until `n` requests are held back by a lock.
-async fn waiting(owner: &PgPool, n: i64) {
-    let sql = "SELECT count(*) FROM pg_stat_activity
-               WHERE datname = current_database() AND wait_event_type = 'Lock'";
-    for attempt in 0.. {
-        let found: i64 = sqlx::query_scalar(sql).fetch_one(owner).await.unwrap();
-        if found == n {
-            return;
-        }
-        assert!(attempt < 500, "{found} of {n} requests are waiting");
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-}
-
 #[sqlx::test]
 async fn concurrent_edits_keep_one_posting_set(pool: PgPool) {
     let state = state(&pool).await;
     let ann = User::new(&state, &pool, "ann@x.com").await;
     let bank = ann.bank().await;
-    // The first request reaches the user's lock before the second starts, and both wait there.
-    let race = async |first: (&str, String, Option<Value>),
-                      second: (&str, String, Option<Value>)| {
-        let mut gate = pool.begin().await.unwrap();
-        sqlx::query("SELECT id FROM users FOR NO KEY UPDATE")
-            .execute(&mut *gate)
-            .await
-            .unwrap();
-        let second = async {
-            waiting(&pool, 1).await;
-            ann.call(second.0, &second.1, second.2).await
-        };
-        let release = async {
-            waiting(&pool, 2).await;
-            gate.commit().await.unwrap();
-        };
-        let (a, b, ()) = tokio::join!(ann.call(first.0, &first.1, first.2), second, release);
-        (a, b)
-    };
-    let edit = |id: &Value, amount| ("PUT", path(id), Some(lunch(&bank, krw(amount))));
-    let void = |id: &Value| ("POST", format!("{}/void", path(id)), None);
+    let edit = |id, amount| ann.put(id, lunch(&bank, krw(amount)));
 
     let old = ann.saved(lunch(&bank, krw(1))).await;
     let id = &old["id"];
-    let (a, b) = race(edit(id, 2), edit(id, 3)).await;
+    let (a, b) = race(&pool, edit(id, 2), edit(id, 3)).await;
     assert_eq!((a.0, b.0), (StatusCode::OK, StatusCode::OK));
     assert_eq!(count(&pool, "postings").await, 2);
     assert_eq!(ann.balance(&bank).await, -3);
@@ -690,14 +583,14 @@ async fn concurrent_edits_keep_one_posting_set(pool: PgPool) {
     let edits: Vec<_> = audit(&pool).await.into_iter().map(|r| (r.2, r.3)).collect();
     assert_eq!(edits, [(old.clone(), a.1.clone()), (a.1, b.1)]);
 
-    let (a, b) = race(edit(id, 4), void(id)).await;
+    let (a, b) = race(&pool, edit(id, 4), ann.void(id)).await;
     assert_eq!((a.0, b.0), (StatusCode::OK, StatusCode::OK));
     assert_eq!(b.1["status"], "void");
     let last = audit(&pool).await.pop().unwrap();
     assert_eq!((last.2, last.3), (a.1, b.1));
 
     let id = &ann.saved(lunch(&bank, krw(1))).await["id"];
-    let (a, b) = race(void(id), edit(id, 5)).await;
+    let (a, b) = race(&pool, ann.void(id), edit(id, 5)).await;
     assert_eq!(a.0, StatusCode::OK);
     assert_conflict(b, "entry_void");
     assert_eq!(ann.entry(id).await, a.1);

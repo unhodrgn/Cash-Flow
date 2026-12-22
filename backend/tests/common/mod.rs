@@ -1,7 +1,7 @@
 // Each test crate compiles its own copy and uses only some helpers (rls.rs uses only `app_pool`).
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     body::Body,
@@ -25,7 +25,7 @@ pub async fn app_pool(owner: &PgPool) -> PgPool {
     {
         attempt += 1;
         assert!(attempt < 200, "{e}");
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let options = owner
         .connect_options()
@@ -224,6 +224,48 @@ impl User {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body} {res}");
         assert_eq!(res["error"]["code"], "invalid_body", "{body}");
     }
+
+    pub async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let (status, _, res) = send(&self.state, method, uri, body, Some(&self.cookie)).await;
+        (status, res)
+    }
+
+    pub async fn get(&self, uri: &str) -> Value {
+        let (status, res) = self.call("GET", uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {res}");
+        res
+    }
+
+    pub async fn entry(&self, id: &Value) -> Value {
+        self.get(&path(id)).await
+    }
+
+    pub async fn put(&self, id: &Value, body: Value) -> (StatusCode, Value) {
+        self.call("PUT", &path(id), Some(body)).await
+    }
+
+    pub async fn edited(&self, id: &Value, body: Value) -> Value {
+        let (status, res) = self.put(id, body).await;
+        assert_eq!(status, StatusCode::OK, "{res}");
+        res
+    }
+
+    pub async fn void(&self, id: &Value) -> (StatusCode, Value) {
+        self.call("POST", &format!("{}/void", path(id)), None).await
+    }
+
+    pub async fn put_rejected(&self, id: &Value, body: Value, field: &str, reason: &str) {
+        let (status, res) = self.put(id, body.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {res}");
+        assert_eq!(res["error"]["fields"], json!({field: reason}), "{body}");
+    }
+
+    pub async fn balance(&self, account: &Value) -> i64 {
+        let accounts = self.get("/api/v1/accounts").await;
+        let mut all = accounts.as_array().unwrap().iter();
+        let found = all.find(|a| a["id"] == *account).unwrap();
+        found["balance"]["amount_minor"].as_i64().unwrap()
+    }
 }
 
 pub fn money(amount_minor: i64, currency: &str) -> Value {
@@ -275,4 +317,72 @@ pub fn owes(direction: &str, person: &Value, amount: Value) -> Value {
 pub fn dated(on: &str, mut body: Value) -> Value {
     body["occurred_on"] = json!(on);
     body
+}
+
+pub fn path(id: &Value) -> String {
+    format!("/api/v1/entries/{}", id.as_str().unwrap())
+}
+
+#[track_caller]
+pub fn assert_conflict((status, res): (StatusCode, Value), code: &str) {
+    assert_eq!(status, StatusCode::CONFLICT, "{res}");
+    assert_eq!(res["error"]["code"], code);
+}
+
+#[track_caller]
+pub fn assert_not_found((status, res): (StatusCode, Value)) {
+    assert_eq!(status, StatusCode::NOT_FOUND, "{res}");
+    assert_eq!(res["error"]["code"], "not_found");
+}
+
+/// (entry, action, before, after), oldest first.
+pub async fn audit(owner: &PgPool) -> Vec<(Uuid, String, Value, Value)> {
+    let rows: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT entry_id, action, before::text, after::text FROM audit_log ORDER BY at",
+    )
+    .fetch_all(owner)
+    .await
+    .unwrap();
+    let json = |text: String| serde_json::from_str(&text).unwrap();
+    rows.into_iter()
+        .map(|(id, action, before, after)| (id, action, json(before), json(after)))
+        .collect()
+}
+
+/// Waits until `n` requests are held back by a lock.
+pub async fn waiting(owner: &PgPool, n: i64) {
+    let sql = "SELECT count(*) FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'";
+    for attempt in 0.. {
+        let found: i64 = sqlx::query_scalar(sql).fetch_one(owner).await.unwrap();
+        if found == n {
+            return;
+        }
+        assert!(attempt < 500, "{found} of {n} requests are waiting");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Both requests at once, in this order: the first reaches the user's lock before the second starts,
+/// and both wait there.
+pub async fn race<A, B>(
+    owner: &PgPool,
+    first: impl Future<Output = A>,
+    second: impl Future<Output = B>,
+) -> (A, B) {
+    let mut gate = owner.begin().await.unwrap();
+    sqlx::query("SELECT id FROM users FOR NO KEY UPDATE")
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let second = async {
+        waiting(owner, 1).await;
+        second.await
+    };
+    let release = async {
+        waiting(owner, 2).await;
+        gate.commit().await.unwrap();
+    };
+    let (a, b, ()) = tokio::join!(first, second, release);
+    (a, b)
 }

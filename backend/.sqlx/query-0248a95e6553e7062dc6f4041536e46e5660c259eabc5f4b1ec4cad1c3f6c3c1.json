@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.name, c.archived,\n                  b.currency AS \"currency?\", b.amount_minor AS \"amount_minor?\"\n           FROM counterparties c\n           LEFT JOIN (\n               SELECT a.counterparty_id, a.currency::text AS currency,\n                      sum(p.amount_minor)::bigint AS amount_minor\n               FROM accounts a\n               JOIN postings p ON p.account_id = a.id\n               JOIN entries e ON e.id = p.entry_id\n               WHERE a.counterparty_id IS NOT NULL AND e.status <> 'void'\n               GROUP BY a.counterparty_id, a.currency\n               HAVING sum(p.amount_minor) <> 0\n           ) b ON b.counterparty_id = c.id\n           WHERE $1::uuid IS NULL OR c.id = $1\n           ORDER BY c.name, c.id, b.currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "counterparties",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counterparties",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counterparties",
+            "name": "archived"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "currency?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "amount_minor?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "0248a95e6553e7062dc6f4041536e46e5660c259eabc5f4b1ec4cad1c3f6c3c1"
+}

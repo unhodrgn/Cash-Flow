@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, currency::text AS \"currency!\", opened_on AS \"opened_on!\"\n           FROM accounts WHERE id = $1 AND opened_on IS NOT NULL",
+  "query": "SELECT kind, currency::text AS \"currency!\", opened_on AS \"opened_on!\", archived\n           FROM accounts WHERE id = $1 AND opened_on IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -30,6 +30,17 @@
             "name": "opened_on"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "archived"
+          }
+        }
       }
     ],
     "parameters": {
@@ -40,8 +51,9 @@
     "nullable": [
       false,
       null,
-      true
+      true,
+      false
     ]
   },
-  "hash": "5c75129a24639efd0c3831b5f6149742565686327e004e629a4f48e1155dbb11"
+  "hash": "23f73b16c88f343383b9af960c0898ed1c884ddf2986b9522dfbb2f85c4bffdb"
 }

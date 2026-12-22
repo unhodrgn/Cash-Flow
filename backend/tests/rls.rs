@@ -210,7 +210,8 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
             "counterparties",
             "entries",
             "entry_links",
-            "postings"
+            "postings",
+            "user_categories"
         ]
         .map(|t| (t.to_string(), true))
     );

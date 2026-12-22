@@ -172,6 +172,28 @@ async fn audit(tx: &mut Tx, user: Uuid, entry: Uuid, action: &str) -> Result<(),
     .map(drop)
 }
 
+async fn user_category(
+    tx: &mut Tx,
+    user: Uuid,
+    key: &str,
+    kind: &str,
+    name: Option<&str>,
+    archived: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO user_categories (user_id, key, kind, name, archived)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(user)
+    .bind(key)
+    .bind(kind)
+    .bind(name)
+    .bind(archived)
+    .execute(&mut **tx)
+    .await
+    .map(drop)
+}
+
 /// A committed balanced KRW expense of 5 and the rows it uses.
 struct Ledger {
     user: Uuid,
@@ -328,7 +350,8 @@ async fn deleting_a_user_removes_the_ledger(pool: PgPool) {
     const ROWS: &str = "SELECT ARRAY[
         (SELECT count(*) FROM accounts), (SELECT count(*) FROM counterparties),
         (SELECT count(*) FROM entries), (SELECT count(*) FROM entry_links),
-        (SELECT count(*) FROM postings), (SELECT count(*) FROM audit_log)]";
+        (SELECT count(*) FROM postings), (SELECT count(*) FROM audit_log),
+        (SELECT count(*) FROM user_categories)]";
     let app = app_pool(&pool).await;
     let l = ledger(&app).await;
     let mut tx = user_tx(&app, l.user).await.unwrap();
@@ -345,24 +368,27 @@ async fn deleting_a_user_removes_the_ledger(pool: PgPool) {
         .await
         .unwrap();
     audit(&mut tx, l.user, l.entry, "edit").await.unwrap();
+    user_category(&mut tx, l.user, "food", "expense", None, false)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     // Another user sees none of it.
     let other = user(&app).await;
     let mut tx = user_tx(&app, other).await.unwrap();
     let n: Vec<i64> = sqlx::query_scalar(ROWS).fetch_one(&mut *tx).await.unwrap();
-    assert_eq!(n, [0, 0, 0, 0, 0, 0]);
+    assert_eq!(n, [0, 0, 0, 0, 0, 0, 0]);
     drop(tx);
 
     let n: Vec<i64> = sqlx::query_scalar(ROWS).fetch_one(&pool).await.unwrap();
-    assert_eq!(n, [4, 1, 2, 1, 2, 1]);
+    assert_eq!(n, [4, 1, 2, 1, 2, 1, 1]);
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(l.user)
         .execute(&pool)
         .await
         .unwrap();
     let n: Vec<i64> = sqlx::query_scalar(ROWS).fetch_one(&pool).await.unwrap();
-    assert_eq!(n, [0, 0, 0, 0, 0, 0]);
+    assert_eq!(n, [0, 0, 0, 0, 0, 0, 0]);
 }
 
 #[sqlx::test]
@@ -683,4 +709,73 @@ async fn audit_log_is_append_only(pool: PgPool) {
     let mut tx = user_tx(&app, l.user).await.unwrap();
     let e = audit(&mut tx, l.user, l.entry, "restore").await;
     assert_violates(e.unwrap_err(), "23514", "audit_log_action_check");
+}
+
+#[sqlx::test]
+async fn user_category_checks(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let owner = user(&app).await;
+    let mut tx = user_tx(&app, owner).await.unwrap();
+    let long = "가".repeat(50);
+    for (key, kind, name, archived) in [
+        ("a", "expense", Some("Pets"), false),
+        // Free: another kind, an archived one, and defaults without a name.
+        ("b", "income", Some("Pets"), false),
+        ("c", "expense", Some("Pets"), true),
+        ("d", "expense", None, false),
+        ("e", "expense", None, false),
+        ("f", "expense", Some(long.as_str()), false),
+    ] {
+        user_category(&mut tx, owner, key, kind, name, archived)
+            .await
+            .expect(key);
+    }
+    tx.commit().await.unwrap();
+
+    let too_long = "a".repeat(51);
+    for (key, kind, name, sqlstate, constraint) in [
+        ("a", "expense", None, "23505", "user_categories_pkey"),
+        (
+            "g",
+            "expense",
+            Some("Pets"),
+            "23505",
+            "user_categories_name_key",
+        ),
+        ("g", "equity", None, "23514", "user_categories_kind_check"),
+        (
+            "g",
+            "expense",
+            Some(""),
+            "23514",
+            "user_categories_name_check",
+        ),
+        (
+            "g",
+            "expense",
+            Some(too_long.as_str()),
+            "23514",
+            "user_categories_name_check",
+        ),
+    ] {
+        let mut tx = user_tx(&app, owner).await.unwrap();
+        let e = user_category(&mut tx, owner, key, kind, name, false).await;
+        assert_violates(e.expect_err(constraint), sqlstate, constraint);
+    }
+}
+
+#[sqlx::test]
+async fn open_people_have_different_names(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let l = ledger(&app).await;
+    let mut tx = user_tx(&app, l.user).await.unwrap();
+    sqlx::query("UPDATE counterparties SET archived = true")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    counterparty(&mut tx, l.user).await;
+    let e = sqlx::query("UPDATE counterparties SET archived = false")
+        .execute(&mut *tx)
+        .await;
+    assert_violates(e.unwrap_err(), "23505", "counterparties_name_key");
 }

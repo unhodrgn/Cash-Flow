@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM accounts a\n               JOIN postings p ON p.account_id = a.id\n               JOIN entries e ON e.id = p.entry_id\n               WHERE a.counterparty_id = $1 AND e.status <> 'void'\n               GROUP BY a.id HAVING sum(p.amount_minor) <> 0) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "27ef32a8d4335ffddac2729ccae1ab217b9edb47faa6243a6b40f749f6852258"
+}

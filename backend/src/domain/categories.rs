@@ -58,3 +58,22 @@ pub fn find(kind: Kind, key: &str) -> Option<&'static DefaultCategory> {
         .iter()
         .find(|c| c.kind == kind && c.key == key)
 }
+
+/// The app posts to these itself, so they stay as they are and have no children.
+pub fn is_system(key: &str) -> bool {
+    matches!(key, "uncategorised" | "fees_interest")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `PATCH /categories/{key}` names a category by its key alone.
+    #[test]
+    fn keys_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for c in DEFAULT_CATEGORIES {
+            assert!(seen.insert(c.key), "{}", c.key);
+        }
+    }
+}

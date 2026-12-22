@@ -12,25 +12,41 @@ pub use extract::{ApiJson, ApiPath, ApiQuery};
 
 use axum::{
     Json, Router,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 
-use crate::AppState;
+use crate::{ApiError, AppState};
+
+/// `409 name_in_use` if the write broke one of the unique indexes on names.
+pub(crate) fn name_in_use(e: sqlx::Error) -> ApiError {
+    match e.as_database_error().and_then(|d| d.constraint()) {
+        Some("accounts_name_key" | "counterparties_name_key" | "user_categories_name_key") => {
+            ApiError::conflict("name_in_use")
+        }
+        _ => e.into(),
+    }
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
         .route("/me", get(me::get_me).patch(me::patch_me))
         .route("/accounts", get(accounts::list).post(accounts::create))
+        .route("/accounts/{id}", patch(accounts::update))
         .route("/entries", get(entries::list).post(entries::create))
         .route("/entries/to-confirm", get(entries::to_confirm))
         .route("/entries/{id}", get(entries::get).put(entries::update))
         .route("/entries/{id}/void", post(entries::void))
-        .route("/categories", get(categories::list))
+        .route(
+            "/categories",
+            get(categories::list).post(categories::create),
+        )
+        .route("/categories/{key}", patch(categories::update))
         .route(
             "/counterparties",
             get(counterparties::list).post(counterparties::create),
         )
+        .route("/counterparties/{id}", patch(counterparties::update))
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
