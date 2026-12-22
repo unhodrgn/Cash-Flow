@@ -278,8 +278,18 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @description Without one the entry is `to_confirm`. */
             category?: string | null;
+            /**
+             * Format: uuid
+             * @description A counterparty who will not pay back what they owe; needs a `category`.
+             */
+            forgiven?: string | null;
             /** Format: uuid */
-            from: string;
+            from?: string | null;
+            /**
+             * Format: uuid
+             * @description A counterparty who paid for the user.
+             */
+            paid_by?: string | null;
             /** @enum {string} */
             type: "expense";
         } | {

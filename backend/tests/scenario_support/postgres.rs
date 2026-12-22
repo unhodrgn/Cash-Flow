@@ -127,12 +127,16 @@ pub async fn rows(state: &AppState, owner: &PgPool, scenario: &Scenario) -> Vec<
                 date,
                 amount,
                 from,
+                paid_by,
+                forgiven,
                 category,
             } => {
                 purchase = id.as_deref().map(|id| (id, None, false));
+                let currency = from.as_ref().map_or("KRW", |from| own[from.as_str()].1);
                 let body = json!({
-                    "type": "expense", "from": acc(from), "category": category,
-                    "amount": of(from, amount),
+                    "type": "expense", "from": from.as_ref().map(acc),
+                    "paid_by": paid_by.as_ref().map(who), "forgiven": forgiven.as_ref().map(who),
+                    "category": category, "amount": money(amount, currency),
                 });
                 (date, body)
             }

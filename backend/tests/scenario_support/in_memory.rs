@@ -137,16 +137,23 @@ pub fn rows(scenario: &Scenario) -> Vec<Row> {
                 date,
                 amount,
                 from,
+                paid_by,
+                forgiven,
                 category,
             } => {
-                let from = own(from);
+                let from = match (from, paid_by, forgiven) {
+                    (Some(from), None, None) => own(from).clone(),
+                    (None, Some(person), None) => book.account(Kind::Payable, person, "KRW"),
+                    (None, None, Some(person)) => book.account(Kind::Receivable, person, "KRW"),
+                    _ => panic!("{at}: one of from, paid_by, forgiven"),
+                };
                 let key = category.as_deref().unwrap_or("uncategorised");
                 if let Some(id) = id {
                     purchases.insert(id, Purchase::Own(key));
                 }
                 let category = book.account(Kind::Expense, key, &from.currency);
                 let amount = money(amount, &from.currency);
-                (date, events::expense(from, &category, &amount))
+                (date, events::expense(&from, &category, &amount))
             }
             Event::CardPayment {
                 date,

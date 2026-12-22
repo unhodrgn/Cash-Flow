@@ -20,7 +20,21 @@ fn refs<'a>(
     let mut refund_of_id = None;
     let (id, accounts, people) = match event {
         Income { id, to, .. } => (id, vec![to], vec![]),
-        Expense { id, from, .. } => (id, vec![from], vec![]),
+        Expense {
+            id,
+            from,
+            paid_by,
+            forgiven,
+            ..
+        } => {
+            let named = [from, paid_by, forgiven].into_iter().flatten().count();
+            assert_eq!(named, 1, "{file}: one of from, paid_by, forgiven");
+            (
+                id,
+                from.iter().collect(),
+                paid_by.iter().chain(forgiven).collect(),
+            )
+        }
         CardPayment { id, card, from, .. } => (id, vec![card, from], vec![]),
         CardFee { id, card, .. } => (id, vec![card], vec![]),
         Transfer { id, from, to, .. } => (id, vec![from, to], vec![]),

@@ -165,6 +165,39 @@ pub async fn person(
     })
 }
 
+/// The date of the opening balance on a person's account, leaving out entry `except`.
+pub async fn person_opening(
+    tx: &mut PgConnection,
+    account_id: Uuid,
+    except: Option<Uuid>,
+) -> sqlx::Result<Option<Date>> {
+    sqlx::query_scalar!(
+        "SELECT min(e.occurred_on) FROM postings p JOIN entries e ON e.id = p.entry_id
+         WHERE p.account_id = $1 AND e.event_type = 'opening_balance'
+           AND e.status <> 'void' AND e.id IS DISTINCT FROM $2",
+        account_id,
+        except,
+    )
+    .fetch_one(tx)
+    .await
+}
+
+/// The date of the earliest entry on an account, leaving out entry `except`.
+pub async fn first_entry(
+    tx: &mut PgConnection,
+    account_id: Uuid,
+    except: Option<Uuid>,
+) -> sqlx::Result<Option<Date>> {
+    sqlx::query_scalar!(
+        "SELECT min(e.occurred_on) FROM postings p JOIN entries e ON e.id = p.entry_id
+         WHERE p.account_id = $1 AND e.status <> 'void' AND e.id IS DISTINCT FROM $2",
+        account_id,
+        except,
+    )
+    .fetch_one(tx)
+    .await
+}
+
 /// Insert then select: of two first uses at once, the second waits and finds the first's row.
 async fn keyed(
     tx: &mut PgConnection,

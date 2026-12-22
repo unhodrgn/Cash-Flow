@@ -51,8 +51,13 @@ pub enum EventInput {
         source: String,
         amount: Money,
     },
+    /// Exactly one of `from`, `paid_by` and `forgiven`.
     Expense {
-        from: Uuid,
+        from: Option<Uuid>,
+        /// A counterparty who paid for the user.
+        paid_by: Option<Uuid>,
+        /// A counterparty who will not pay back what they owe; needs a `category`.
+        forgiven: Option<Uuid>,
         /// Without one the entry is `to_confirm`.
         category: Option<String>,
         amount: Money,
@@ -224,12 +229,19 @@ pub async fn create(
         tx: &mut tx,
         user_id: user.id,
         opened_on: None,
+        purchased_on: None,
+        people: Vec::new(),
         uncategorised: None,
     };
     let (entry, refund_of) = book.entry(&req.event).await?;
     if book.opened_on.is_some_and(|on| req.occurred_on < on) {
         return Err(invalid("occurred_on", "before_opening"));
     }
+    if book.purchased_on.is_some_and(|on| req.occurred_on < on) {
+        return Err(invalid("occurred_on", "before_purchase"));
+    }
+    let opening = matches!(req.event, EventInput::OpeningBalance { .. });
+    book.check_people(opening, req.occurred_on, None).await?;
     let to_confirm = entry
         .postings()
         .iter()
@@ -268,6 +280,10 @@ struct Book<'a> {
     user_id: Uuid,
     /// The latest opening date of the user's own accounts in the entry.
     opened_on: Option<Date>,
+    /// The date of the purchase a refund links to.
+    purchased_on: Option<Date>,
+    /// The people's accounts in the entry.
+    people: Vec<Uuid>,
     uncategorised: Option<Uuid>,
 }
 
@@ -291,7 +307,46 @@ impl Book<'_> {
         if !db::counterparties::exists(self.tx, id).await? {
             return Err(invalid(field, "not_found"));
         }
-        Ok(db::accounts::person(self.tx, self.user_id, kind, id, currency).await?)
+        let account = db::accounts::person(self.tx, self.user_id, kind, id, currency).await?;
+        self.people.push(account.id);
+        Ok(account)
+    }
+
+    /// A person's opening balance already contains the earlier debts, so there is one of it and
+    /// nothing is older (decision 0003, Q9, Q15, Q16).
+    async fn check_people(
+        &mut self,
+        opening: bool,
+        occurred_on: Date,
+        except: Option<Uuid>,
+    ) -> Result<(), ApiError> {
+        for &id in &self.people {
+            let opened = db::accounts::person_opening(self.tx, id, except).await?;
+            if !opening {
+                if opened.is_some_and(|on| occurred_on < on) {
+                    return Err(invalid("occurred_on", "before_opening"));
+                }
+                continue;
+            }
+            if opened.is_some() {
+                return Err(invalid("counterparty_id", "opening_exists"));
+            }
+            let first = db::accounts::first_entry(self.tx, id, except).await?;
+            if first.is_some_and(|on| occurred_on > on) {
+                return Err(invalid("occurred_on", "after_entries"));
+            }
+        }
+        Ok(())
+    }
+
+    /// For events with no own account to take the currency from.
+    async fn known_currency(&mut self, amount: &Money) -> Result<(), ApiError> {
+        if amount.currency.contains('\0')
+            || !db::users::currency_exists(self.tx, &amount.currency).await?
+        {
+            return Err(invalid("amount", "invalid"));
+        }
+        Ok(())
     }
 
     async fn receivable(&mut self, id: Uuid, currency: &str) -> Result<Account, ApiError> {
@@ -399,6 +454,7 @@ impl Book<'_> {
         if !refundable || purchase.status == "void" {
             return Err(invalid("refund_of", "not_refundable"));
         }
+        self.purchased_on = Some(purchase.occurred_on);
         // The app never guesses who gets the money (decision 0003, Q4).
         if purchase.shared && !others_sent {
             return Err(invalid("others", "required"));
@@ -413,8 +469,9 @@ impl Book<'_> {
     /// The entry and, for a refund, the purchase it links to.
     async fn entry(&mut self, event: &EventInput) -> Result<(Entry, Option<Uuid>), ApiError> {
         let mut linked = None;
-        // Accounts other than the user's own are in the currency of an own one, never the
-        // request's, so an unknown currency is a mismatch and not a foreign-key error.
+        // Accounts other than the user's own take the currency of an own one, so an unknown
+        // currency is a mismatch and not a foreign-key error. Events without an own account call
+        // `known_currency` first.
         let entry = match event {
             EventInput::Income { to, source, amount } => {
                 let to = self.own("to", *to).await?;
@@ -425,10 +482,30 @@ impl Book<'_> {
             }
             EventInput::Expense {
                 from,
+                paid_by,
+                forgiven,
                 category,
                 amount,
             } => {
-                let from = self.own("from", *from).await?;
+                let from = match (*from, *paid_by, *forgiven) {
+                    (None, None, None) => return Err(invalid("from", "required")),
+                    (Some(id), None, None) => self.own("from", id).await?,
+                    (None, Some(id), None) => {
+                        self.known_currency(amount).await?;
+                        self.person("paid_by", Kind::Payable, id, &amount.currency)
+                            .await?
+                    }
+                    (None, None, Some(id)) => {
+                        // Writing a debt off is a choice, so it is never left to confirm.
+                        if matches!(category.as_deref(), None | Some("uncategorised")) {
+                            return Err(invalid("category", "required"));
+                        }
+                        self.known_currency(amount).await?;
+                        self.person("forgiven", Kind::Receivable, id, &amount.currency)
+                            .await?
+                    }
+                    _ => return Err(invalid("from", "not_allowed")),
+                };
                 let category = self.expense(category.as_deref(), &from.currency).await?;
                 events::expense(&from, &category, amount)
             }
@@ -579,12 +656,7 @@ impl Book<'_> {
                 direction,
                 amount,
             } => {
-                // No own account to take the currency from.
-                if amount.currency.contains('\0')
-                    || !db::users::currency_exists(self.tx, &amount.currency).await?
-                {
-                    return Err(invalid("amount", "invalid"));
-                }
+                self.known_currency(amount).await?;
                 // The direction carries the sign.
                 if amount.amount_minor <= 0 {
                     return Err(invalid("amount", "not_positive"));

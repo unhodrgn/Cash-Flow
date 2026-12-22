@@ -1242,8 +1242,8 @@
           },
           {
             "type": "object",
+            "description": "Exactly one of `from`, `paid_by` and `forgiven`.",
             "required": [
-              "from",
               "amount",
               "type"
             ],
@@ -1258,9 +1258,28 @@
                 ],
                 "description": "Without one the entry is `to_confirm`."
               },
+              "forgiven": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "A counterparty who will not pay back what they owe; needs a `category`."
+              },
               "from": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "format": "uuid"
+              },
+              "paid_by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "A counterparty who paid for the user."
               },
               "type": {
                 "type": "string",

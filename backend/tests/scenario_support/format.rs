@@ -84,7 +84,10 @@ pub enum Event {
         id: Option<String>,
         date: Date,
         amount: Amount,
-        from: String,
+        /// Exactly one of `from`, `paid_by` and `forgiven`; the last two name a person, in KRW.
+        from: Option<String>,
+        paid_by: Option<String>,
+        forgiven: Option<String>,
         /// None means "to confirm".
         category: Option<String>,
     },

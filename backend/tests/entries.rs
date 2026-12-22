@@ -475,6 +475,16 @@ async fn foreign_ids_are_not_found(pool: PgPool) {
                 "counterparty_id",
             ),
             (
+                "expense",
+                json!({"paid_by": minh, "amount": krw(1)}),
+                "paid_by",
+            ),
+            (
+                "expense",
+                json!({"forgiven": minh, "category": "food", "amount": krw(1)}),
+                "forgiven",
+            ),
+            (
                 "opening_balance",
                 json!({"counterparty_id": minh, "direction": "owed_to_me", "amount": krw(1)}),
                 "counterparty_id",
@@ -985,4 +995,233 @@ async fn each_friend_owes_their_own_part(pool: PgPool) {
     let mut actual = owed(&pool).await;
     actual.sort();
     assert_eq!(actual, expected(26, 39));
+}
+
+/// (account kind, counterparty, amount) of an entry's postings.
+async fn lines(owner: &PgPool, entry: &Value) -> Vec<(String, Option<Uuid>, i64)> {
+    sqlx::query_as(
+        "SELECT a.kind, a.counterparty_id, p.amount_minor FROM postings p
+         JOIN accounts a ON a.id = p.account_id
+         WHERE p.entry_id = $1 ORDER BY 1",
+    )
+    .bind(uuid(&entry["id"]))
+    .fetch_all(owner)
+    .await
+    .unwrap()
+}
+
+fn owes(direction: &str, person: &Value, amount: Value) -> Value {
+    event(
+        "opening_balance",
+        json!({"counterparty_id": person, "direction": direction, "amount": amount}),
+    )
+}
+
+fn dated(on: &str, mut body: Value) -> Value {
+    body["occurred_on"] = json!(on);
+    body
+}
+
+#[sqlx::test]
+async fn expense_with_a_person(pool: PgPool) {
+    let state = state(&pool).await;
+    let ann = User::new(&state, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let minh = ann.person("Minh").await;
+    let spent = |mut fields: Value| {
+        if fields["amount"].is_null() {
+            fields["amount"] = krw(10);
+        }
+        event("expense", fields)
+    };
+    let before = counts(&pool).await;
+    for (fields, field, reason) in [
+        (json!({"category": "food"}), "from", "required"),
+        (
+            json!({"from": bank, "paid_by": minh}),
+            "from",
+            "not_allowed",
+        ),
+        (
+            json!({"from": bank, "forgiven": minh, "category": "food"}),
+            "from",
+            "not_allowed",
+        ),
+        (
+            json!({"paid_by": minh, "forgiven": minh, "category": "food"}),
+            "from",
+            "not_allowed",
+        ),
+        (json!({"forgiven": minh}), "category", "required"),
+        (
+            json!({"forgiven": minh, "category": "uncategorised"}),
+            "category",
+            "required",
+        ),
+        (
+            json!({"paid_by": minh, "amount": money(1, "EUR")}),
+            "amount",
+            "invalid",
+        ),
+        (
+            json!({"forgiven": minh, "category": "food", "amount": money(1, "K\0W")}),
+            "amount",
+            "invalid",
+        ),
+        (
+            json!({"paid_by": minh, "amount": krw(0)}),
+            "amount",
+            "not_positive",
+        ),
+    ] {
+        ann.rejected(spent(fields), field, reason).await;
+    }
+    assert_eq!(counts(&pool).await, before);
+
+    let person = Some(uuid(&minh));
+    let treated = ann
+        .saved(spent(json!({"paid_by": minh, "category": "food"})))
+        .await;
+    assert_eq!(treated["type"], "expense");
+    assert_eq!(
+        lines(&pool, &treated).await,
+        [
+            ("expense".into(), None, 10),
+            ("payable".into(), person, -10)
+        ]
+    );
+    let lost = ann
+        .saved(spent(json!({"forgiven": minh, "category": "food"})))
+        .await;
+    assert_eq!(
+        lines(&pool, &lost).await,
+        [
+            ("expense".into(), None, 10),
+            ("receivable".into(), person, -10)
+        ]
+    );
+    // The currency is the amount's, and without a category it is still to confirm.
+    let abroad = ann
+        .saved(spent(json!({"paid_by": minh, "amount": money(5, "CNY")})))
+        .await;
+    assert_eq!(abroad["status"], "to_confirm");
+    assert_eq!(
+        keys(&pool, &abroad, "expense").await,
+        [pair("uncategorised", "CNY")]
+    );
+}
+
+#[sqlx::test]
+async fn person_entries_respect_the_opening(pool: PgPool) {
+    let state = state(&pool).await;
+    let ann = User::new(&state, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let cny = ann.account("cny", "bank", "CNY", "2026-01-01").await;
+    let (minh, lan) = (ann.person("Minh").await, ann.person("Lan").await);
+    ann.saved(owes("owed_to_me", &minh, krw(100))).await;
+    ann.saved(owes("owed_by_me", &lan, krw(100))).await;
+
+    let lend = |from: &Value, amount: Value| {
+        event(
+            "lend",
+            json!({"from": from, "counterparty_id": minh, "amount": amount}),
+        )
+    };
+    let collect = event(
+        "collect",
+        json!({"to": bank, "counterparty_id": minh, "amount": krw(1)}),
+    );
+    let treated = |person: &Value| {
+        event(
+            "expense",
+            json!({"paid_by": person, "category": "food", "amount": krw(1)}),
+        )
+    };
+    let bill = event(
+        "shared_expense",
+        json!({"from": bank, "amount": krw(10), "others": [share(&lan, 1), share(&minh, 1)]}),
+    );
+    let before = counts(&pool).await;
+    for body in [
+        lend(&bank, krw(1)),
+        collect.clone(),
+        treated(&lan),
+        bill.clone(),
+    ] {
+        ann.rejected(dated("2026-03-04", body), "occurred_on", "before_opening")
+            .await;
+    }
+    assert_eq!(counts(&pool).await, before);
+    // The same day is allowed.
+    for body in [lend(&bank, krw(1)), collect, treated(&lan), bill] {
+        ann.saved(body).await;
+    }
+    // The other direction and another currency have no opening.
+    ann.saved(dated("2026-03-04", treated(&minh))).await;
+    ann.saved(dated("2026-03-04", lend(&cny, money(1, "CNY"))))
+        .await;
+}
+
+#[sqlx::test]
+async fn one_opening_per_person(pool: PgPool) {
+    let state = state(&pool).await;
+    let ann = User::new(&state, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let (minh, lan) = (ann.person("Minh").await, ann.person("Lan").await);
+
+    let first = ann.saved(owes("owed_to_me", &minh, krw(100))).await;
+    ann.rejected(
+        dated("2026-03-01", owes("owed_to_me", &minh, krw(100))),
+        "counterparty_id",
+        "opening_exists",
+    )
+    .await;
+    ann.saved(owes("owed_by_me", &minh, krw(100))).await;
+    ann.saved(owes("owed_to_me", &minh, money(100, "CNY")))
+        .await;
+    // A void one no longer counts.
+    sqlx::query("UPDATE entries SET status = 'void' WHERE id = $1")
+        .bind(uuid(&first["id"]))
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Later than the void one, which would otherwise be an older entry.
+    ann.saved(dated("2026-03-06", owes("owed_to_me", &minh, krw(100))))
+        .await;
+
+    // Entries that already exist must not be older than the opening balance.
+    ann.saved(event(
+        "lend",
+        json!({"from": bank, "counterparty_id": lan, "amount": krw(1)}),
+    ))
+    .await;
+    ann.rejected(
+        dated("2026-03-06", owes("owed_to_me", &lan, krw(100))),
+        "occurred_on",
+        "after_entries",
+    )
+    .await;
+    // Other direction.
+    ann.saved(dated("2026-03-06", owes("owed_by_me", &lan, krw(100))))
+        .await;
+    ann.saved(owes("owed_to_me", &lan, krw(100))).await;
+}
+
+#[sqlx::test]
+async fn refund_before_purchase_is_rejected(pool: PgPool) {
+    let state = state(&pool).await;
+    let ann = User::new(&state, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let bought = ann.saved(lunch(&bank, krw(10))).await["id"].clone();
+    let back = event(
+        "refund",
+        json!({"to": bank, "amount": krw(5), "refund_of": bought}),
+    );
+    ann.rejected(
+        dated("2026-03-04", back.clone()),
+        "occurred_on",
+        "before_purchase",
+    )
+    .await;
+    ann.saved(back).await;
 }

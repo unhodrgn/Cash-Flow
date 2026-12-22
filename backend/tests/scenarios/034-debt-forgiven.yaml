@@ -1,0 +1,34 @@
+name: "A friend will never pay back"
+description: >
+  What is left of the debt becomes consumption on that day, with no cash outflow (decision 0003, Q12).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+people:
+  - {alias: friend_a}
+
+events:
+  - {type: lend,    date: 2026-01-05, amount: 100000, from: bank, person: friend_a}
+  - {type: collect, date: 2026-01-20, amount: 40000, to: bank, person: friend_a}
+  - {type: expense, date: 2026-02-10, amount: 60000, forgiven: friend_a, category: entertainment}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    receivables: {friend_a: 60000}
+    closing_cash: 940000
+    income_total: 0
+    consumption_total: 0
+    net_worth: 1000000
+  - period: {from: 2026-02-01, to: 2026-02-28}
+    balances: {bank: 940000}
+    receivables: {friend_a: 0}
+    cash_inflow: 0
+    cash_outflow: 0
+    closing_cash: 940000
+    income_total: 0
+    consumption_total: 60000
+    consumption_by_category: {entertainment: 60000}
+    net_worth: 940000

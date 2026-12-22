@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min(e.occurred_on) FROM postings p JOIN entries e ON e.id = p.entry_id\n         WHERE p.account_id = $1 AND e.status <> 'void' AND e.id IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4de10393194ad28f279c151eda0f0af40e93dd5ddc9a686ac1e74a9b00aea7e8"
+}

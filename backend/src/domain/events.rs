@@ -10,8 +10,10 @@ pub fn income(to: &Account, source: &Account, amount: &Money) -> Result<Entry, R
     Ok(Entry::new("income", vec![post(to, x), post(source, -x)]))
 }
 
+/// `from` may be a person's account: they paid for the user, or will not pay the user back.
 pub fn expense(from: &Account, category: &Account, amount: &Money) -> Result<Entry, RuleError> {
-    kind("from", pays(from))?;
+    let person = matches!(from.kind, Kind::Receivable | Kind::Payable);
+    kind("from", pays(from) || person)?;
     kind("category", category.kind == Kind::Expense)?;
     let x = positive("amount", amount, &[from, category])?;
     Ok(Entry::new(
@@ -461,6 +463,17 @@ mod tests {
             "expense",
             &[(&b.food, 9_500), (&b.card, -9_500)],
         );
+        // A friend paid for me, and a friend who will not pay me back.
+        check(
+            expense(&b.owed, &b.food, x),
+            "expense",
+            &[(&b.food, 9_500), (&b.owed, -9_500)],
+        );
+        check(
+            expense(&b.friend, &b.food, x),
+            "expense",
+            &[(&b.food, 9_500), (&b.friend, -9_500)],
+        );
         check(
             card_payment(&b.card, &b.bank, x),
             "card_payment",
@@ -839,6 +852,12 @@ mod tests {
         err(repay(&b.card, &b.loan, ten, None), "from", "wrong_kind");
         err(deposit_paid(&b.card, &b.deposit, ten), "from", "wrong_kind");
         err(pay_for(&b.loan, &b.friend, ten), "from", "wrong_kind");
+        err(pay_for(&b.owed, &b.friend, ten), "from", "wrong_kind");
+        err(
+            shared_expense(&b.owed, &b.food, ten, &[share(&b.friend, &krw(4))]),
+            "from",
+            "wrong_kind",
+        );
         err(transfer(&b.bank, &b.card, ten, None), "to", "wrong_kind");
         err(borrow(&b.card, &b.owed, ten), "to", "wrong_kind");
         err(refund(&b.loan, Some(&b.food), ten, &[]), "to", "wrong_kind");

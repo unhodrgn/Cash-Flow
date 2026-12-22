@@ -52,7 +52,10 @@ people:
 events:
   # Supported types and their fields (any event may also have an id):
   #   income:           {date, amount, to, source}       source: salary | part_time | translation | interpreting | scholarship | other
-  #   expense:          {date, amount, from, category?}  from: an account or a credit card; no category = "to confirm"
+  #   expense:          {date, amount, from | paid_by | forgiven, category?}   no category = "to confirm"
+  #                                                      from: an account or a credit card
+  #                                                      paid_by: a person who paid for me, in KRW
+  #                                                      forgiven: a person who will not pay me back, in KRW; needs a category
   #   card_payment:     {date, amount, card, from}
   #   card_fee:         {date, amount, card}             interest, annual or instalment fee
   #   transfer:         {date, amount, from, to, fee?}

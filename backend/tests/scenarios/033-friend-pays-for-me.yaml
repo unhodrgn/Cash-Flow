@@ -1,0 +1,34 @@
+name: "A friend pays for me"
+description: >
+  Consumption and my debt go up when the friend pays; cash moves only when I pay them back (decision 0003, Q10).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+people:
+  - {alias: friend_a}
+
+events:
+  - {type: expense, date: 2026-01-10, amount: 12000, paid_by: friend_a, category: food}
+  - {type: repay,   date: 2026-01-20, principal: 12000, from: bank, person: friend_a}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-15}
+    payables: {friend_a: 12000}
+    cash_inflow: 0
+    cash_outflow: 0
+    closing_cash: 1000000
+    income_total: 0
+    consumption_total: 12000
+    consumption_by_category: {food: 12000}
+    net_worth: 988000
+  - period: {from: 2026-01-16, to: 2026-01-31}
+    balances: {bank: 988000}
+    payables: {friend_a: 0}
+    cash_outflow: 12000
+    closing_cash: 988000
+    income_total: 0
+    consumption_total: 0
+    net_worth: 988000

@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.occurred_on, e.event_type, e.status,\n                  (SELECT a.category_key FROM postings p JOIN accounts a ON a.id = p.account_id\n                   WHERE p.entry_id = e.id AND a.kind = 'expense' LIMIT 1) AS category_key,\n                  EXISTS (SELECT 1 FROM postings p JOIN accounts a ON a.id = p.account_id\n                          WHERE p.entry_id = e.id AND a.kind = 'receivable'\n                            AND p.amount_minor > 0) AS \"shared!\"\n           FROM entries e WHERE e.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "occurred_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "occurred_on"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "category_key",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "shared!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "81f0ad4a0ee4b56c5b744cf02deaa6f6e30be6d9218d65053d756cd796f08c79"
+}

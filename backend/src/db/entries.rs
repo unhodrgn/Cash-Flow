@@ -27,11 +27,12 @@ pub struct PostingView {
 
 /// What a refund needs to know about its purchase.
 pub struct Purchase {
+    pub occurred_on: Date,
     pub event_type: String,
     pub status: String,
     /// `None` for `pay_for`, which has no expense posting.
     pub category_key: Option<String>,
-    /// Someone else has a part in it.
+    /// Someone else has a part in it. A forgiven debt takes a receivable down, so it does not count.
     pub shared: bool,
 }
 
@@ -155,11 +156,12 @@ pub async fn by_key(tx: &mut PgConnection, key: &str) -> sqlx::Result<Option<(Uu
 pub async fn purchase(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<Purchase>> {
     sqlx::query_as!(
         Purchase,
-        r#"SELECT e.event_type, e.status,
+        r#"SELECT e.occurred_on, e.event_type, e.status,
                   (SELECT a.category_key FROM postings p JOIN accounts a ON a.id = p.account_id
                    WHERE p.entry_id = e.id AND a.kind = 'expense' LIMIT 1) AS category_key,
                   EXISTS (SELECT 1 FROM postings p JOIN accounts a ON a.id = p.account_id
-                          WHERE p.entry_id = e.id AND a.kind = 'receivable') AS "shared!"
+                          WHERE p.entry_id = e.id AND a.kind = 'receivable'
+                            AND p.amount_minor > 0) AS "shared!"
            FROM entries e WHERE e.id = $1"#,
         id,
     )
