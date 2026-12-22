@@ -1,0 +1,30 @@
+name: "Card interest and fees"
+description: >
+  A card fee is consumption that raises the debt; cash moves only when the card is paid (spec §6.1).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: card, kind: credit_card, currency: KRW, opening_balance: 0}
+
+events:
+  - {type: expense,      date: 2026-01-10, amount: 100000, from: card, category: household}
+  - {type: card_fee,     date: 2026-01-25, amount: 3000, card: card}
+  - {type: card_payment, date: 2026-02-10, amount: 103000, card: card, from: bank}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {card: 103000}       # 100,000 + 3,000 fee
+    cash_outflow: 0
+    income_total: 0
+    consumption_total: 103000      # 100,000 + 3,000 fee
+    consumption_by_category: {household: 100000, fees_interest: 3000}
+    net_worth: 897000              # 1,000,000 cash - 103,000 card
+
+  - period: {from: 2026-02-01, to: 2026-02-28}
+    balances: {card: 0}
+    cash_outflow: 103000
+    closing_cash: 897000           # 1,000,000 - 103,000
+    income_total: 0
+    consumption_total: 0

@@ -1,0 +1,31 @@
+name: "Debts that existed before the start"
+description: >
+  Paying or collecting an opening debt moves cash but is not consumption or income (spec §4 steps 1-2).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: card, kind: credit_card, currency: KRW, opening_balance: 40000}
+  - {alias: deposit, kind: deposit, currency: KRW, cash_scope: false, opening_balance: 2000000}
+
+people:
+  - {alias: friend_a, owes_me: 100000}
+  - {alias: friend_b, i_owe: 50000}
+
+events:
+  - {type: card_payment, date: 2026-01-14, amount: 40000, card: card, from: bank}
+  - {type: collect,      date: 2026-01-20, amount: 100000, to: bank, person: friend_a}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {card: 0}
+    receivables: {friend_a: 0}
+    payables: {friend_b: 50000}
+    opening_cash: 1000000
+    cash_inflow: 100000
+    cash_outflow: 40000
+    closing_cash: 1060000          # 1,000,000 + 100,000 - 40,000
+    income_total: 0
+    consumption_total: 0           # spec §4 step 2: the purchases happened before the start
+    net_worth: 3010000             # 1,060,000 cash + 2,000,000 deposit - 50,000 owed

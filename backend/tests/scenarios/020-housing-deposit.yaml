@@ -1,0 +1,30 @@
+name: "Refundable housing deposit"
+description: >
+  Paying a deposit turns cash into a non-cash asset; getting it back is not income (spec §6).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 10000000}
+  - {alias: deposit, kind: deposit, currency: KRW, cash_scope: false, opening_balance: 0}
+
+events:
+  - {type: deposit_paid,     date: 2026-01-02, amount: 5000000, from: bank, deposit: deposit}
+  - {type: deposit_returned, date: 2026-06-30, amount: 5000000, to: bank, deposit: deposit}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {deposit: 5000000}
+    cash_outflow: 5000000
+    closing_cash: 5000000
+    income_total: 0
+    consumption_total: 0
+    net_worth: 10000000            # 5,000,000 cash + 5,000,000 deposit
+
+  - period: {from: 2026-06-01, to: 2026-06-30}
+    balances: {deposit: 0}
+    cash_inflow: 5000000
+    closing_cash: 10000000
+    income_total: 0
+    consumption_total: 0
+    net_worth: 10000000

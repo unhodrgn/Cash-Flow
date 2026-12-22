@@ -1,0 +1,25 @@
+name: "Own transfer with a fee"
+description: >
+  Moving money between own accounts is not cash flow; only the fee leaves (spec §2.4, §6).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 500000}
+  - {alias: savings, kind: bank, currency: KRW, cash_scope: true, opening_balance: 0}
+
+events:
+  - {type: transfer, date: 2026-01-10, amount: 100000, from: bank, to: savings, fee: 500}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {bank: 399500, savings: 100000} # 500,000 - 100,000 - 500 fee
+    cash_inflow: 0                 # spec §2.4: internal transfers cancel
+    cash_outflow: 500
+    closing_cash: 499500           # 500,000 - 500 fee
+    income_total: 0
+    consumption_total: 500
+    consumption_by_category: {fees_interest: 500}
+    net_worth: 499500
+    must_not:
+      - "The transferred 100,000 is neither inflow nor outflow"

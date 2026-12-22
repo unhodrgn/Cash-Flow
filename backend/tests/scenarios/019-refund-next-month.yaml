@@ -1,0 +1,26 @@
+name: "Refund arriving the next month"
+description: >
+  The refund counts in the month it arrives; the purchase month does not change (design §7.3).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+events:
+  - {type: expense, id: buy, date: 2026-01-25, amount: 50000, from: bank, category: clothing}
+  - {type: refund,  date: 2026-02-05, amount: 20000, to: bank, refund_of: buy}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    closing_cash: 950000           # unchanged by the February refund
+    income_total: 0
+    consumption_total: 50000
+    consumption_by_category: {clothing: 50000}
+
+  - period: {from: 2026-02-01, to: 2026-02-28}
+    cash_inflow: 20000
+    closing_cash: 970000           # 950,000 + 20,000
+    income_total: 0
+    consumption_total: -20000      # design §7.3: refund counted in the arrival month
+    consumption_by_category: {clothing: -20000}

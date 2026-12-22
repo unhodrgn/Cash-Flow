@@ -1,0 +1,25 @@
+name: "Refund of a shared bill"
+description: >
+  The friends' part of the refund lowers what they owe, the rest lowers my consumption (decision 0003, Q4).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+people:
+  - {alias: friend_a}
+
+events:
+  - {type: shared_expense, id: meal, date: 2026-01-10, total: 60000, my_share: 30000, from: bank, category: food, person: friend_a}
+  - {type: refund,         date: 2026-01-15, amount: 20000, to: bank, refund_of: meal, others_part: 10000, person: friend_a}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    receivables: {friend_a: 20000} # decision 0003, Q4: 30,000 - 10,000
+    cash_inflow: 20000
+    closing_cash: 960000           # 1,000,000 - 60,000 + 20,000
+    income_total: 0
+    consumption_total: 20000       # decision 0003, Q4: 30,000 - (20,000 - 10,000)
+    consumption_by_category: {food: 20000}
+    net_worth: 980000              # 960,000 cash + 20,000 receivable

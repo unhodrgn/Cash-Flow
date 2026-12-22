@@ -1,0 +1,33 @@
+name: "Card purchase paid the next month"
+description: >
+  A card purchase is consumption when bought and cash outflow when paid, never consumption twice (spec §6.1).
+
+start_date: 2026-10-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: card, kind: credit_card, currency: KRW, opening_balance: 0}
+
+events:
+  - {type: expense,      date: 2026-10-20, amount: 80000, from: card, category: clothing}
+  - {type: card_payment, date: 2026-11-14, amount: 80000, card: card, from: bank}
+
+expect:
+  - period: {from: 2026-10-01, to: 2026-10-31}
+    balances: {card: 80000}
+    cash_outflow: 0
+    closing_cash: 1000000
+    income_total: 0
+    consumption_total: 80000       # spec §6.1: the purchase date
+    consumption_by_category: {clothing: 80000}
+    net_worth: 920000              # 1,000,000 cash - 80,000 card
+
+  - period: {from: 2026-11-01, to: 2026-11-30}
+    balances: {card: 0}
+    cash_outflow: 80000            # spec §6.1: the payment date
+    closing_cash: 920000
+    income_total: 0
+    consumption_total: 0
+    net_worth: 920000              # 920,000 cash - 0 card
+    must_not:
+      - "The card payment is not counted as consumption again"

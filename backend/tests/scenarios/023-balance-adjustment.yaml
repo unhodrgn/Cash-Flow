@@ -1,0 +1,22 @@
+name: "Balance adjustment"
+description: >
+  A correction changes the balance and cash flow but is neither income nor consumption (spec §4 step 6; decision 0003, Q6).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+events:
+  - {type: adjustment, date: 2026-01-31, account: bank, amount: -5000, reason: "bank statement differs"}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {bank: 995000}       # 1,000,000 - 5,000
+    cash_inflow: 0
+    cash_outflow: 5000             # decision 0003, Q6: counted by its sign
+    net_cash_flow: -5000           # decision 0003, Q6: its own row in net cash flow
+    closing_cash: 995000
+    income_total: 0
+    consumption_total: 0
+    net_worth: 995000

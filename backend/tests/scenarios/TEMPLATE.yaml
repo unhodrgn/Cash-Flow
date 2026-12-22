@@ -1,13 +1,26 @@
 # Scenario template — drafted from the spec, approved by the owner, run as automated tests (decision 0002).
-# Copy this file, rename it (e.g. 010-credit-card-cross-month.yaml) and fill it in.
+# Copy this file, rename it (e.g. 030-short-name.yaml) and fill it in.
 # One file = one story. Keep each story small and focused on one rule.
 #
 # Conventions
-# - Amounts are plain integers in the currency's normal unit as people write them:
-#   KRW and VND have no decimals; CNY and USD may use up to 2 decimals (e.g. 12.50).
+# - Amounts are in the currency's normal unit as people write them. KRW and VND are
+#   plain integers. CNY and USD are integers or quoted decimals: "12.50", never 12.50.
 # - Dates are YYYY-MM-DD.
 # - Every account and person is given a short alias (bank, card, friend_a...) used below.
-# - "expect" lists only what this story is about; anything not listed is not checked.
+# - Unknown fields are errors.
+# - "expect" is a list of blocks; only what a block lists is checked.
+#
+# Definitions used by "expect"
+# - Cash figures use the accounts with cash_scope: true.
+# - cash_inflow / cash_outflow are counted per entry and currency after netting
+#   (spec §2.4: internal transfers cancel).
+# - closing_cash = opening_cash + accounts_added + cash_inflow - cash_outflow.
+# - net_cash_flow = cash_inflow - cash_outflow; a balance adjustment counts in inflow or
+#   outflow by its sign, as its own row, never as income or consumption.
+# - An opening balance dated on a period's first day belongs to opening_cash; a later one
+#   within the period belongs to accounts_added (decision 0003, Q2).
+# - Balances, debts and net_worth are at the period's end; cash flows, income and
+#   consumption are within the period.
 
 name: "Short title of the rule being checked"
 description: >
@@ -16,8 +29,9 @@ description: >
 start_date: 2026-01-01
 
 accounts:
-  # kind: bank | cash | wallet | deposit | credit_card | loan
+  # kind: bank | cash | wallet | deposit | other_asset | credit_card | loan
   # cash_scope: true if it counts as "managed cash" (spec §2.1). Deposits are false.
+  # opened_on: optional, default start_date.
   - alias: bank
     kind: bank
     currency: KRW
@@ -26,28 +40,33 @@ accounts:
   - alias: card
     kind: credit_card
     currency: KRW
-    opening_balance: 0      # unpaid amount at start, as a positive number
+    opening_balance: 0      # card or loan: the amount owed at the start
 
 people:
+  # Optional opening debts on start_date, in KRW: owes_me, i_owe.
   - alias: friend_a
+    owes_me: 0
+    i_owe: 0
 
 events:
-  # Supported types and their fields:
-  #   income:         {date, amount, to, source}            source: salary | part_time | translation | interpreting | scholarship | other
-  #   expense:        {date, amount, from, category}        from: a cash account or a credit card
-  #   card_payment:   {date, amount, card, from}
-  #   transfer:       {date, amount, from, to, fee?}
-  #   lend:           {date, amount, from, person}
-  #   collect:        {date, amount, to, person}             friend pays back a loan or a pay-for-them amount (partial allowed)
-  #   borrow:         {date, amount, to, person}
-  #   repay:          {date, principal, interest?, from, person}
-  #   shared_expense: {date, total, my_share, from, category, person}   others' share becomes a receivable
-  #   pay_for:        {date, amount, from, person}           paid entirely for someone else
-  #   refund:         {date, amount, to, category, refund_of_date}       to: bank/cash or the card
-  #   deposit_paid:   {date, amount, from, deposit}
+  # Supported types and their fields (any event may also have an id):
+  #   income:           {date, amount, to, source}       source: salary | part_time | translation | interpreting | scholarship | other
+  #   expense:          {date, amount, from, category?}  from: an account or a credit card; no category = "to confirm"
+  #   card_payment:     {date, amount, card, from}
+  #   card_fee:         {date, amount, card}             interest, annual or instalment fee
+  #   transfer:         {date, amount, from, to, fee?}
+  #   lend:             {date, amount, from, person}
+  #   collect:          {date, amount, to, person}       friend pays back a loan or a pay-for-them amount (partial allowed)
+  #   borrow:           {date, amount, to, person | loan}
+  #   repay:            {date, principal, interest?, from, person | loan}
+  #   shared_expense:   {date, total, my_share, from, category, person}   the rest becomes a receivable
+  #   pay_for:          {date, amount, from, person}     paid entirely for someone else
+  #   refund:           {date, amount, to, refund_of, others_part?, person?}   refund_of: id of the purchase, whose category is used
+  #   deposit_paid:     {date, amount, from, deposit}
   #   deposit_returned: {date, amount, to, deposit}
-  #   exchange:       {date, from, from_amount, to, to_amount, fee?}
-  #   adjustment:     {date, account, amount, reason}        amount may be negative
+  #   exchange:         {date, from, from_amount, to, to_amount, fee?}    fee in the source currency
+  #   adjustment:       {date, account, amount, reason}  amount: change of the shown balance
+  #                                                      (card: of the amount owed); may be negative
   - type: income
     date: 2026-01-01
     amount: 0
@@ -55,20 +74,25 @@ events:
     source: salary
 
 expect:
-  # Any subset of the following. Period defaults to the whole scenario.
-  period: {from: 2026-01-01, to: 2026-01-31}
-  balances:            # at period end; credit card / loan = amount owed (positive)
-    bank: 0
-    card: 0
-  receivables:         # still owed to me, per person
-    friend_a: 0
-  cash_inflow: 0
-  cash_outflow: 0
-  net_cash_flow: 0
-  closing_cash: 0
-  consumption_total: 0
-  consumption_by_category:
-    food: 0
-  net_worth: 0
-  must_not:            # optional plain-language checks the developer turns into assertions
-    - "Card principal repayment is not counted as consumption"
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    currency: KRW            # optional, default KRW
+    balances:                # card / loan = amount owed (positive)
+      bank: 0
+      card: 0
+    receivables:             # owed to me, per person
+      friend_a: 0
+    payables:                # owed by me, per person
+      friend_a: 0
+    opening_cash: 0
+    accounts_added: 0        # opening balances of accounts added within the period
+    cash_inflow: 0
+    cash_outflow: 0
+    net_cash_flow: 0
+    closing_cash: 0
+    income_total: 0
+    consumption_total: 0
+    consumption_by_category: # rent | telecom | transport | education | living | food | coffee | household |
+      food: 0                # entertainment | clothing | health_insurance | medical | fees_interest | uncategorised
+    net_worth: 0
+    must_not:                # explanation only; a number in the same block must pin each line
+      - "Card principal repayment is not counted as consumption"

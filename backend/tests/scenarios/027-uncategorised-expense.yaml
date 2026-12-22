@@ -1,0 +1,19 @@
+name: "Expense without a category"
+description: >
+  An expense still to be confirmed already counts in consumption (spec §5.3; decision 0003, Q1).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+events:
+  - {type: expense, date: 2026-01-05, amount: 12000, from: bank}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    cash_outflow: 12000
+    closing_cash: 988000           # 1,000,000 - 12,000
+    income_total: 0
+    consumption_total: 12000       # decision 0003, Q1
+    consumption_by_category: {uncategorised: 12000}

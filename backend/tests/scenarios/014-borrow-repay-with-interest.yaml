@@ -1,0 +1,27 @@
+name: "Borrowing and repaying with interest"
+description: >
+  Borrowed money is not income and repaid principal is not consumption; the interest is (spec §6).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+people:
+  - {alias: friend_a}
+
+events:
+  - {type: borrow, date: 2026-01-03, amount: 200000, to: bank, person: friend_a}
+  - {type: repay,  date: 2026-01-28, principal: 150000, interest: 5000, from: bank, person: friend_a}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    payables: {friend_a: 50000}    # 200,000 - 150,000 principal
+    cash_inflow: 200000
+    cash_outflow: 155000           # 150,000 principal + 5,000 interest
+    net_cash_flow: 45000
+    closing_cash: 1045000
+    income_total: 0
+    consumption_total: 5000
+    consumption_by_category: {fees_interest: 5000}
+    net_worth: 995000              # 1,045,000 cash - 50,000 payable

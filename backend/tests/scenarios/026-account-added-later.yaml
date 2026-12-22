@@ -1,0 +1,29 @@
+name: "Account added after the start"
+description: >
+  Its opening balance is its own line between opening and closing cash (spec §4 step 1; decision 0003, Q2).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: wallet, kind: wallet, currency: KRW, cash_scope: true, opening_balance: 300000, opened_on: 2026-02-10}
+
+events:
+  - {type: expense, date: 2026-02-12, amount: 10000, from: wallet, category: food}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    accounts_added: 0
+    closing_cash: 1000000
+
+  - period: {from: 2026-02-01, to: 2026-02-28}
+    opening_cash: 1000000
+    accounts_added: 300000         # decision 0003, Q2
+    cash_inflow: 0
+    cash_outflow: 10000
+    closing_cash: 1290000          # 1,000,000 + 300,000 - 10,000
+    income_total: 0
+    consumption_total: 10000
+    consumption_by_category: {food: 10000}
+    must_not:
+      - "The wallet's opening 300,000 is neither income nor cash inflow"

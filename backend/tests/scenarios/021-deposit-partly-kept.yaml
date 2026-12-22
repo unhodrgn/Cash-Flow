@@ -1,0 +1,24 @@
+name: "Deposit partly kept by the landlord"
+description: >
+  Two entries: the returned part, and an expense paid from the deposit account (decision 0003, Q5).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: deposit, kind: deposit, currency: KRW, cash_scope: false, opening_balance: 5000000}
+
+events:
+  - {type: deposit_returned, date: 2026-01-30, amount: 4800000, to: bank, deposit: deposit}
+  - {type: expense,          date: 2026-01-30, amount: 200000, from: deposit, category: rent}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {deposit: 0}
+    cash_inflow: 4800000
+    cash_outflow: 0                # decision 0003, Q5: the kept part never touches cash
+    closing_cash: 5800000          # 1,000,000 + 4,800,000
+    income_total: 0
+    consumption_total: 200000      # decision 0003, Q5
+    consumption_by_category: {rent: 200000}
+    net_worth: 5800000

@@ -1,0 +1,22 @@
+name: "Bank loan instalment"
+description: >
+  An instalment on an existing loan: principal lowers the debt, interest is consumption (spec §4 step 2, §6).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 500000}
+  - {alias: loan, kind: loan, currency: KRW, opening_balance: 1000000}
+
+events:
+  - {type: repay, date: 2026-01-25, principal: 100000, interest: 4000, from: bank, loan: loan}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {bank: 396000, loan: 900000} # loan: 1,000,000 - 100,000 principal
+    cash_outflow: 104000           # 100,000 principal + 4,000 interest
+    closing_cash: 396000
+    income_total: 0
+    consumption_total: 4000
+    consumption_by_category: {fees_interest: 4000}
+    net_worth: -504000             # 396,000 cash - 900,000 loan

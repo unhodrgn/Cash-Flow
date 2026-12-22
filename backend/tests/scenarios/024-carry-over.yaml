@@ -1,0 +1,26 @@
+name: "Closing cash carries over"
+description: >
+  Closing cash of one period is the opening cash of the next (spec §2.4, §11.2).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: cash, kind: cash, currency: KRW, cash_scope: true, opening_balance: 50000}
+
+events:
+  - {type: income,  date: 2026-01-10, amount: 500000, to: bank, source: salary}
+  - {type: expense, date: 2026-01-15, amount: 200000, from: bank, category: rent}
+  - {type: expense, date: 2026-02-10, amount: 30000, from: cash, category: food}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    opening_cash: 1050000          # 1,000,000 bank + 50,000 cash
+    net_cash_flow: 300000          # 500,000 - 200,000
+    closing_cash: 1350000
+
+  - period: {from: 2026-02-01, to: 2026-02-28}
+    opening_cash: 1350000          # spec §2.4: January's closing
+    net_cash_flow: -30000
+    closing_cash: 1320000
+    income_total: 0

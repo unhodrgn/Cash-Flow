@@ -1,0 +1,24 @@
+name: "Refund to the credit card"
+description: >
+  A refund to the card lowers the debt and consumption; no cash moves (spec §6).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: card, kind: credit_card, currency: KRW, opening_balance: 0}
+
+events:
+  - {type: expense, id: buy, date: 2026-01-05, amount: 50000, from: card, category: clothing}
+  - {type: refund,  date: 2026-01-15, amount: 20000, to: card, refund_of: buy}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {card: 30000}        # 50,000 - 20,000 refund
+    cash_inflow: 0
+    cash_outflow: 0
+    closing_cash: 1000000
+    income_total: 0
+    consumption_total: 30000       # 50,000 - 20,000 refund
+    consumption_by_category: {clothing: 30000}
+    net_worth: 970000              # 1,000,000 cash - 30,000 card

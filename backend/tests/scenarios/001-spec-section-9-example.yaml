@@ -30,22 +30,23 @@ events:
   - {type: card_payment, date: 2026-01-25, amount: 60000,   card: card, from: bank}
 
 expect:
-  period: {from: 2026-01-01, to: 2026-01-31}
-  balances:
-    bank: 2080000
-    card: 40000
-  receivables:
-    friend_a: 10000
-  cash_inflow: 1520000
-  cash_outflow: 440000
-  net_cash_flow: 1080000
-  closing_cash: 2080000
-  consumption_total: 450000
-  consumption_by_category:
-    rent: 350000
-    food: 100000
-  net_worth: 2050000
-  must_not:
-    - "Card payment of 60,000 is not counted as consumption"
-    - "Friend's 20,000 repayment is not counted as income"
-    - "The 100,000 card meal is not a cash outflow in January"
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances:
+      bank: 2080000
+      card: 40000
+    receivables:
+      friend_a: 10000
+    cash_inflow: 1520000
+    cash_outflow: 440000
+    net_cash_flow: 1080000
+    closing_cash: 2080000
+    income_total: 1500000
+    consumption_total: 450000
+    consumption_by_category:
+      rent: 350000
+      food: 100000
+    net_worth: 2050000
+    must_not:
+      - "Card payment of 60,000 is not counted as consumption"
+      - "Friend's 20,000 repayment is not counted as income"
+      - "The 100,000 card meal is not a cash outflow in January"

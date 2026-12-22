@@ -1,0 +1,22 @@
+name: "Refund to the bank account"
+description: >
+  A refund raises cash and lowers consumption; it is not income (spec §6, §2.2).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+
+events:
+  - {type: expense, id: buy, date: 2026-01-05, amount: 50000, from: bank, category: clothing}
+  - {type: refund,  date: 2026-01-15, amount: 20000, to: bank, refund_of: buy}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    cash_inflow: 20000             # spec §2.2: cash rises
+    cash_outflow: 50000
+    closing_cash: 970000           # 1,000,000 - 50,000 + 20,000
+    income_total: 0
+    consumption_total: 30000       # 50,000 - 20,000 refund
+    consumption_by_category: {clothing: 30000}
+    net_worth: 970000
