@@ -63,6 +63,7 @@
     "account_opening": "Change the opening balance on the account's page",
     "has_refunds": "This purchase has refunds. Delete them first.",
     "balance_not_zero": "The balance isn't 0. Move or adjust it first.",
+    "balance_not_zero_person": "There are still open debts with this person, perhaps in both directions. Settle them first.",
     "archived": "This uses an archived account or person. Unarchive it first.",
     "system_category": "This category can't be changed",
     "has_children": "Archive its subcategories first",
@@ -84,9 +85,9 @@
     "exceeds_total": "More than the total",
     "before_opening": "The date is before the opening date",
     "before_purchase": "The date is before the purchase",
-    "after_entries": "The date is after the first entry with this person",
+    "after_entries": "The date is after the first entry with this person in this currency and direction",
     "after_refund": "The date is after a refund of this purchase",
-    "opening_exists": "This person already has an opening balance",
+    "opening_exists": "There is already an opening balance with this person in this currency and direction",
     "in_future": "The date can't be in the future",
     "not_found": "Not found",
     "not_refundable": "This entry can't be refunded",
@@ -97,7 +98,8 @@
   "nav": {
     "label": "Main menu",
     "home": "Home",
-    "accounts": "Accounts"
+    "accounts": "Accounts",
+    "people": "People"
   },
   "kinds": {
     "bank": "Bank account",
@@ -161,5 +163,30 @@
     "matches": "The balances match. Nothing to adjust.",
     "adjusted": "Balance adjusted",
     "changeSign": "Change sign"
+  },
+  "people": {
+    "title": "People",
+    "add": "Add person",
+    "name": "Name",
+    "owesYou": "Owes you {{amount}}",
+    "youOwe": "You owe {{amount}}",
+    "settled": "Nothing owed",
+    "direction": "Direction",
+    "theyOweMe": "They owe me",
+    "iOweThem": "I owe them",
+    "amount": "Amount",
+    "date": "Date",
+    "openingHint": "What was owed at the start of that day, from before you began recording",
+    "addOpening": "Add opening balance"
+  },
+  "categoriesPage": {
+    "title": "Categories",
+    "add": "Add category",
+    "expense": "Expenses",
+    "income": "Income",
+    "edit": "Edit",
+    "parent": "Parent category",
+    "noParent": "None",
+    "renameHint": "A new name shows in every language"
   }
 }

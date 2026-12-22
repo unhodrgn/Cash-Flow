@@ -63,6 +63,7 @@
     "account_opening": "请在账户页面修改期初余额",
     "has_refunds": "这笔支出有退款，请先删除退款。",
     "balance_not_zero": "余额不为 0，请先转出或调整。",
+    "balance_not_zero_person": "与该联系人还有未结清的欠款，可能双方都有。请先结清。",
     "archived": "涉及已归档的账户或联系人，请先取消归档。",
     "system_category": "此分类不能更改",
     "has_children": "请先归档其子分类",
@@ -84,9 +85,9 @@
     "exceeds_total": "超过总金额",
     "before_opening": "日期早于起始日期",
     "before_purchase": "日期早于购买日期",
-    "after_entries": "日期晚于与该联系人的第一条记录",
+    "after_entries": "日期晚于与该联系人相同货币和欠款方向的第一条记录",
     "after_refund": "日期晚于退款日期",
-    "opening_exists": "该联系人已有期初余额",
+    "opening_exists": "该联系人已有相同货币和欠款方向的期初余额",
     "in_future": "日期不能晚于今天",
     "not_found": "未找到",
     "not_refundable": "这条记录不能退款",
@@ -97,7 +98,8 @@
   "nav": {
     "label": "主菜单",
     "home": "首页",
-    "accounts": "账户"
+    "accounts": "账户",
+    "people": "联系人"
   },
   "kinds": {
     "bank": "银行账户",
@@ -161,5 +163,30 @@
     "matches": "余额一致，无需调整。",
     "adjusted": "余额已调整",
     "changeSign": "切换正负号"
+  },
+  "people": {
+    "title": "联系人",
+    "add": "添加联系人",
+    "name": "姓名",
+    "owesYou": "欠你 {{amount}}",
+    "youOwe": "你欠 {{amount}}",
+    "settled": "互不相欠",
+    "direction": "欠款方向",
+    "theyOweMe": "对方欠我",
+    "iOweThem": "我欠对方",
+    "amount": "金额",
+    "date": "日期",
+    "openingHint": "开始记账之前就有的欠款，填当天开始时的金额",
+    "addOpening": "添加期初余额"
+  },
+  "categoriesPage": {
+    "title": "分类",
+    "add": "添加分类",
+    "expense": "支出",
+    "income": "收入",
+    "edit": "编辑",
+    "parent": "上级分类",
+    "noParent": "无",
+    "renameHint": "新名称会在所有语言中显示"
   }
 }

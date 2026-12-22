@@ -5,32 +5,25 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
 import { useMe } from '@/features/auth/useMe'
+import { ArchiveButton } from '@/features/ledger/ArchiveButton'
 import { formatDate, todayIn } from '@/features/ledger/date'
 import { MoneyField } from '@/features/ledger/MoneyField'
 import { amountText, formatMoney, parseAmount } from '@/features/ledger/money'
-import { newKey, useAccounts, useLedgerForm, usePatchAccount } from '@/features/ledger/useLedger'
+import { NameForm } from '@/features/ledger/NameForm'
+import { Notes } from '@/features/ledger/Notes'
+import { useAccounts, useCreateEntry, useLedgerForm, usePatchAccount } from '@/features/ledger/useLedger'
 import { debtKinds } from '@/i18n/options'
-import { api } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema'
 import NotFoundPage from './NotFoundPage'
 
 type Account = components['schemas']['AccountView']
-
-function Notes({ message, notice }: { message?: string; notice?: string }) {
-  return (
-    <>
-      {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-    </>
-  )
-}
 
 function CompareForm({ account, timezone }: { account: Account; timezone: string }) {
   const { t } = useTranslation()
   const { refetch } = useAccounts()
   const [real, setReal] = useState('')
   const [reason, setReason] = useState('')
-  const [key, setKey] = useState(newKey) // a failed save keeps it, so a retry cannot post twice
+  const { create, renewKey } = useCreateEntry()
   const [notice, setNotice] = useState<string>()
   const { save, invalid, busy, fields, message } = useLedgerForm(['amount', 'description'])
   const { currency } = account
@@ -46,20 +39,15 @@ function CompareForm({ account, timezone }: { account: Account; timezone: string
       const shown = accounts?.find((a) => a.id === account.id)
       if (isError || !shown) return {}
       const amount_minor = realMinor - shown.balance.amount_minor
-      if (amount_minor === 0) return { data: 'accounts.matches' }
-      const { data, error, response } = await api.POST('/api/v1/entries', {
-        params: { header: { 'Idempotency-Key': key } },
-        body: { type: 'adjustment', account: account.id, amount: { amount_minor, currency }, occurred_on: todayIn(timezone), description: reason },
-      })
-      // 200: the entry of an earlier save with this key, not a new one.
-      if (response.status === 200 || error?.error.code === 'idempotency_key_reused') {
-        setKey(newKey())
-        return { error: { error: { code: 'idempotency_key_reused' } } }
+      if (amount_minor === 0) {
+        renewKey() // a save whose answer was lost may have used it
+        return { data: 'accounts.matches' }
       }
+      const { data, error, replayed } = await create({ type: 'adjustment', account: account.id, amount: { amount_minor, currency }, occurred_on: todayIn(timezone), description: reason })
+      if (replayed) return { error: { error: { code: 'idempotency_key_reused' } } }
       return { data: data && 'accounts.adjusted', error }
     })
     if (!done) return
-    setKey(newKey())
     setNotice(done)
     setReal('')
     setReason('')
@@ -73,31 +61,6 @@ function CompareForm({ account, timezone }: { account: Account; timezone: string
       <Field label={t('accounts.reason')} autoComplete="off" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} error={fields.description} />
       <Notes message={message} notice={notice && t(notice)} />
       <Button type="submit" disabled={busy}>{t('accounts.adjust')}</Button>
-    </form>
-  )
-}
-
-function NameForm({ account }: { account: Account }) {
-  const { t } = useTranslation()
-  const [typed, setTyped] = useState<string>()
-  const name = typed ?? account.name
-  const [saved, setSaved] = useState(false)
-  const { save, busy, fields, message } = useLedgerForm(['name'])
-  const patch = usePatchAccount(account.id)
-
-  async function submit(e: React.SyntheticEvent) {
-    e.preventDefault()
-    setSaved(false)
-    if (!(await save(() => patch({ name })))) return
-    setTyped((now) => (now === name ? undefined : now)) // keeps what was typed meanwhile
-    setSaved(true)
-  }
-
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label={t('accounts.name')} autoComplete="off" required maxLength={50} value={name} onChange={(e) => setTyped(e.target.value)} error={fields.name} />
-      <Notes message={message} notice={saved ? t('settings.saved') : undefined} />
-      <Button type="submit" variant="outline" disabled={busy}>{t('accounts.rename')}</Button>
     </form>
   )
 }
@@ -131,34 +94,12 @@ function OpeningForm({ account }: { account: Account }) {
   )
 }
 
-function ArchiveButton({ account }: { account: Account }) {
-  const { t } = useTranslation()
-  const { save, busy, message } = useLedgerForm([])
-  const patch = usePatchAccount(account.id)
-  const [asked, setAsked] = useState<boolean>()
-
-  function toggle() {
-    const archived = !account.archived
-    setAsked(archived)
-    void save(() => patch({ archived }))
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {/* A lost answer is no error once the account is as asked. */}
-      <Notes message={account.archived === asked ? undefined : message} />
-      <Button variant="outline" disabled={busy} onClick={toggle}>
-        {t(account.archived ? 'accounts.unarchive' : 'accounts.archive')}
-      </Button>
-    </div>
-  )
-}
-
 export default function AccountPage() {
   const { t, i18n } = useTranslation()
-  const { id } = useParams()
+  const { id = '' } = useParams()
   const { data: me } = useMe()
   const { data: accounts, isPending, isError } = useAccounts()
+  const patch = usePatchAccount(id)
   if (!me || isPending) return null
   if (isError && !accounts) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
   const account = accounts?.find((a) => a.id === id)
@@ -178,9 +119,9 @@ export default function AccountPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-8">
           {!account.archived && <CompareForm account={account} timezone={me.timezone} />}
-          <NameForm account={account} />
+          <NameForm name={account.name} patch={patch} />
           {!account.archived && <OpeningForm account={account} />}
-          <ArchiveButton account={account} />
+          <ArchiveButton archived={account.archived} patch={patch} />
         </CardContent>
       </Card>
     </>

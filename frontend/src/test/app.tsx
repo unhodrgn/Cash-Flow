@@ -1,6 +1,6 @@
 // First: openapi-fetch keeps the `fetch` it finds when the client module loads.
 import { fetchMock } from './fetchMock'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach } from 'vitest'
 import { routes } from '@/app/routes'
@@ -33,6 +33,10 @@ export const account = (over: Partial<components['schemas']['AccountView']> = {}
   ...over,
 })
 
+export const person = (over: Partial<components['schemas']['Counterparty']> = {}): components['schemas']['Counterparty'] => ({
+  id: 'p1', name: 'Lan', archived: false, balances: [], ...over,
+})
+
 let sent: { key: string; body: unknown }[] = []
 
 /** Answers "METHOD /path" with its handler; anything else is a 404. */
@@ -58,6 +62,11 @@ export function renderAt(path: string) {
     </ThemeProvider>,
   )
 }
+
+export const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+export const describedBy = (label: string) =>
+  (screen.getByLabelText(label).getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent)
 
 beforeEach(() => i18n.changeLanguage('en'))
 afterEach(() => {

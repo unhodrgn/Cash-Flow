@@ -35,31 +35,56 @@ export function useRefreshLedger(): () => Promise<void> {
   return () => queryClient.invalidateQueries({ queryKey: ['ledger', me?.id] })
 }
 
-/** Changes an account. The answer goes into the cached list, so it shows even if the reload after it fails. */
-export function usePatchAccount(id: string) {
+type Schemas = components['schemas']
+
+/** Changes the name or `archived` of an account, a person or a category. */
+export type Patch = (body: { name?: string; archived?: boolean }) => Promise<{ data?: unknown; error?: unknown; response?: Response }>
+
+/** A change of one row. The answer goes into the cached list, so it shows even if the reload after it fails. */
+function usePatch<T, B>(list: string, id: keyof T, patch: (body: B) => Promise<{ data?: T; error?: unknown }>) {
   const queryClient = useQueryClient()
   const { data: me } = useMe()
-  return async (body: components['schemas']['UpdateAccount']) => {
-    const result = await api.PATCH('/api/v1/accounts/{id}', { params: { path: { id } }, body })
+  return async (body: B) => {
+    const result = await patch(body)
     const { data } = result
     if (data) {
-      queryClient.setQueryData<components['schemas']['AccountView'][]>(['ledger', me?.id, 'accounts'], (list) =>
-        list?.map((a) => (a.id === id ? data : a)),
-      )
+      queryClient.setQueryData<T[]>(['ledger', me?.id, list], (rows) => rows?.map((row) => (row[id] === data[id] ? data : row)))
     }
     return result
   }
 }
 
+export const usePatchAccount = (id: string) =>
+  usePatch('accounts', 'id', (body: Schemas['UpdateAccount']) => api.PATCH('/api/v1/accounts/{id}', { params: { path: { id } }, body }))
+export const usePatchPerson = (id: string) =>
+  usePatch('people', 'id', (body: Schemas['UpdateCounterparty']) => api.PATCH('/api/v1/counterparties/{id}', { params: { path: { id } }, body }))
+export const usePatchCategory = (key: string) =>
+  usePatch('categories', 'key', (body: Schemas['UpdateCategory']) => api.PATCH('/api/v1/categories/{key}', { params: { path: { key } }, body }))
+
 /** A new idempotency key. `crypto.randomUUID` does not exist on a phone testing over plain http. */
-export const newKey = () =>
+const newKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 /**
- * The state of a form that writes to the ledger. `inputs` are the API fields it has an input for;
- * the error of any other field is told in `message`.
+ * Saves a new entry. A failed save keeps its idempotency key, so a retry cannot post twice; a saved entry
+ * and `idempotency_key_reused` take a new one. `replayed`: the entry is that of an earlier save with this key.
  */
-export function useLedgerForm(inputs: string[]) {
+export function useCreateEntry() {
+  const [key, setKey] = useState(newKey)
+  const renewKey = () => setKey(newKey())
+  async function create(body: Schemas['NewEntryRequest']) {
+    const { data, error, response } = await api.POST('/api/v1/entries', { params: { header: { 'Idempotency-Key': key } }, body })
+    if (data || error?.error.code === 'idempotency_key_reused') renewKey()
+    return { data, error, replayed: response.status === 200 }
+  }
+  return { create, renewKey }
+}
+
+/**
+ * The state of a form that writes to the ledger. `inputs` are the API fields it has an input for;
+ * the error of any other field is told in `message`. `context` picks an error text of its own, if there is one.
+ */
+export function useLedgerForm(inputs: string[], context?: string) {
   const { t } = useTranslation()
   const refresh = useRefreshLedger()
   const [error, setError] = useState<unknown>()
@@ -84,7 +109,7 @@ export function useLedgerForm(inputs: string[]) {
   const fields = errorFields(error)
   const others = Object.keys(fields).filter((f) => !inputs.includes(f))
   const reasons = others.map((f) => t(`fieldErrors.${fields[f]}`, { defaultValue: t('fieldErrors.invalid') }))
-  const message = error === undefined ? undefined : reasons.join('. ') || t(errorKey(error))
+  const message = error === undefined ? undefined : reasons.join('. ') || t(errorKey(error), { context })
   /** Marks an amount that did not parse. */
   const invalid = (field: string) => setError({ error: { code: 'validation', fields: { [field]: 'invalid' } } })
   return { save, invalid, busy, fields, message }

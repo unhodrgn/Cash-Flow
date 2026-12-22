@@ -1,16 +1,19 @@
-import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { useMe } from '@/features/auth/useMe'
 import { AccountForm } from '@/features/ledger/AccountForm'
+import { ListHeader } from '@/features/ledger/ListHeader'
 import { formatMoney } from '@/features/ledger/money'
 import { useAccounts } from '@/features/ledger/useLedger'
 import { debtKinds } from '@/i18n/options'
 import type { components } from '@/lib/api/schema'
 
 type Account = components['schemas']['AccountView']
+
+function AddAccount({ onSaved }: { onSaved: () => void }) {
+  const { data: me } = useMe()
+  return me && <AccountForm me={me} onSaved={onSaved} />
+}
 
 function AccountList({ accounts }: { accounts: Account[] }) {
   const { t, i18n } = useTranslation()
@@ -33,11 +36,7 @@ function AccountList({ accounts }: { accounts: Account[] }) {
 
 export default function AccountsPage() {
   const { t } = useTranslation()
-  const { data: me } = useMe()
   const { data: accounts, isError } = useAccounts()
-  const [adding, setAdding] = useState(false)
-  const addButton = useRef<HTMLButtonElement>(null)
-  if (!me) return null // RequireAuth guards this page
 
   const open = accounts?.filter((a) => !a.archived) ?? []
   const archived = accounts?.filter((a) => a.archived) ?? []
@@ -48,26 +47,9 @@ export default function AccountsPage() {
     { title: 'accounts.groupDebts', items: open.filter(isDebt) },
   ].filter((g) => g.items.length > 0)
 
-  function closeForm() {
-    setAdding(false)
-    addButton.current?.focus()
-  }
-
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{t('accounts.title')}</h1>
-        <Button ref={addButton} variant="outline" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          {t('accounts.add')}
-        </Button>
-      </div>
-      {adding && (
-        <Card className="mx-auto w-full max-w-sm">
-          <CardContent>
-            <AccountForm me={me} onSaved={closeForm} />
-          </CardContent>
-        </Card>
-      )}
+      <ListHeader title={t('accounts.title')} add={t('accounts.add')} Form={AddAccount} />
       {isError && <p role="alert" className="text-sm text-destructive">{t(accounts ? 'errors.stale' : 'errors.unknown')}</p>}
       {groups.map((g) => (
         <section key={g.title}>

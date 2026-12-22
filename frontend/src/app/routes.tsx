@@ -2,9 +2,12 @@ import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import AccountPage from '@/pages/AccountPage'
 import AccountsPage from '@/pages/AccountsPage'
+import CategoriesPage from '@/pages/CategoriesPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import PeoplePage from '@/pages/PeoplePage'
+import PersonPage from '@/pages/PersonPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SignupPage from '@/pages/SignupPage'
 import App from './App'
@@ -44,6 +47,30 @@ export const routes = [
         element: (
           <RequireAuth>
             <AccountPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'people',
+        element: (
+          <RequireAuth>
+            <PeoplePage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'people/:id',
+        element: (
+          <RequireAuth>
+            <PersonPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'categories',
+        element: (
+          <RequireAuth>
+            <CategoriesPage />
           </RequireAuth>
         ),
       },

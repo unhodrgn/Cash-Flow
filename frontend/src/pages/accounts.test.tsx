@@ -311,6 +311,29 @@ it('a retry keeps the idempotency key; a finished save takes a new one', async (
   expect(new Set(keys).size).toBe(3)
 })
 
+it('balances that match after a lost answer end that save: the next one takes a new key', async () => {
+  const keys: (string | null)[] = []
+  let balance = 100000
+  serve({
+    ...signedIn,
+    [LIST]: () => json(200, [account({ balance: krw(balance) })]),
+    [ENTRY]: (_body, req) => {
+      keys.push(req.headers.get('idempotency-key'))
+      balance = 95000
+      return keys.length === 1 ? offline() : json(201, { id: 'e2' })
+    },
+  })
+  await openAccount()
+  compare('95,000')
+  await screen.findByText('₩95,000')
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Compare and adjust' }) as HTMLButtonElement).disabled).toBe(false))
+  click('Compare and adjust')
+  await screen.findByText('The balances match. Nothing to adjust.')
+  compare('90,000')
+  await screen.findByText('Balance adjusted')
+  expect(keys[1]).not.toBe(keys[0])
+})
+
 it('a field error without an input is told in the alert', async () => {
   serve({ ...signedIn, [LIST]: () => json(200, [account()]), [ENTRY]: () => failure(422, 'validation', { occurred_on: 'before_opening' }) })
   await openAccount()

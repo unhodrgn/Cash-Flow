@@ -63,6 +63,7 @@
     "account_opening": "Hãy đổi số dư đầu kỳ trong trang của tài khoản",
     "has_refunds": "Khoản chi này có hoàn tiền. Hãy xóa các khoản hoàn tiền trước.",
     "balance_not_zero": "Số dư chưa bằng 0. Hãy chuyển hoặc điều chỉnh trước.",
+    "balance_not_zero_person": "Với người này vẫn còn nợ chưa tất toán, có thể ở cả hai chiều. Hãy tất toán trước.",
     "archived": "Có tài khoản hoặc người đã lưu trữ. Hãy bỏ lưu trữ trước.",
     "system_category": "Không thể thay đổi danh mục này",
     "has_children": "Hãy lưu trữ các danh mục con trước",
@@ -84,9 +85,9 @@
     "exceeds_total": "Vượt quá tổng số tiền",
     "before_opening": "Ngày này trước ngày bắt đầu",
     "before_purchase": "Ngày này trước ngày mua",
-    "after_entries": "Ngày này sau bản ghi đầu tiên với người này",
+    "after_entries": "Ngày này sau bản ghi đầu tiên với người này cùng tiền tệ và cùng chiều nợ",
     "after_refund": "Ngày này sau ngày hoàn tiền",
-    "opening_exists": "Người này đã có số dư đầu kỳ",
+    "opening_exists": "Với người này đã có số dư đầu kỳ cùng tiền tệ và cùng chiều nợ",
     "in_future": "Ngày không được sau hôm nay",
     "not_found": "Không tìm thấy",
     "not_refundable": "Bản ghi này không thể hoàn tiền",
@@ -97,7 +98,8 @@
   "nav": {
     "label": "Menu chính",
     "home": "Trang chủ",
-    "accounts": "Tài khoản"
+    "accounts": "Tài khoản",
+    "people": "Mọi người"
   },
   "kinds": {
     "bank": "Tài khoản ngân hàng",
@@ -161,5 +163,30 @@
     "matches": "Số dư đã khớp, không cần điều chỉnh.",
     "adjusted": "Đã điều chỉnh số dư",
     "changeSign": "Đổi dấu"
+  },
+  "people": {
+    "title": "Mọi người",
+    "add": "Thêm người",
+    "name": "Tên",
+    "owesYou": "Nợ bạn {{amount}}",
+    "youOwe": "Bạn nợ {{amount}}",
+    "settled": "Không có nợ",
+    "direction": "Chiều nợ",
+    "theyOweMe": "Người này nợ tôi",
+    "iOweThem": "Tôi nợ người này",
+    "amount": "Số tiền",
+    "date": "Ngày",
+    "openingHint": "Số tiền còn nợ lúc bắt đầu ngày đó, từ trước khi bạn bắt đầu ghi chép",
+    "addOpening": "Thêm số dư đầu kỳ"
+  },
+  "categoriesPage": {
+    "title": "Danh mục",
+    "add": "Thêm danh mục",
+    "expense": "Chi tiêu",
+    "income": "Thu nhập",
+    "edit": "Sửa",
+    "parent": "Danh mục cha",
+    "noParent": "Không có",
+    "renameHint": "Tên mới sẽ hiển thị ở mọi ngôn ngữ"
   }
 }

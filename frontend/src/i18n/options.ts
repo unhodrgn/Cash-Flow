@@ -12,3 +12,7 @@ export const minorUnits: Record<string, number> = { KRW: 0, VND: 0, CNY: 2, USD:
 export const cashKinds = ['bank', 'cash', 'wallet']
 export const debtKinds = ['credit_card', 'loan']
 export const accountKinds = [...cashKinds, 'deposit', 'other_asset', ...debtKinds]
+
+export const categoryKinds = ['expense', 'income']
+/** The app posts to these itself, so they cannot be changed. */
+export const systemCategories = ['uncategorised', 'fees_interest']

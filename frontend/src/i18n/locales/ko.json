@@ -63,6 +63,7 @@
     "account_opening": "시작 잔액은 계좌 화면에서 변경하세요",
     "has_refunds": "환불 기록이 있는 지출입니다. 환불을 먼저 삭제하세요.",
     "balance_not_zero": "잔액이 0이 아닙니다. 먼저 옮기거나 조정하세요.",
+    "balance_not_zero_person": "이 사람과 아직 정산하지 않은 금액이 있습니다. 양쪽 방향 모두일 수도 있습니다. 먼저 정산하세요.",
     "archived": "보관된 계좌나 사람이 포함되어 있습니다. 먼저 보관을 해제하세요.",
     "system_category": "변경할 수 없는 카테고리입니다",
     "has_children": "하위 카테고리를 먼저 보관하세요",
@@ -84,9 +85,9 @@
     "exceeds_total": "총액보다 많습니다",
     "before_opening": "시작일보다 이른 날짜입니다",
     "before_purchase": "구매일보다 이른 날짜입니다",
-    "after_entries": "이 사람과의 첫 기록보다 늦은 날짜입니다",
+    "after_entries": "이 사람과의 같은 통화와 방향의 첫 기록보다 늦은 날짜입니다",
     "after_refund": "환불일보다 늦은 날짜입니다",
-    "opening_exists": "이 사람은 이미 시작 잔액이 있습니다",
+    "opening_exists": "이 사람과는 같은 통화와 방향의 시작 잔액이 이미 있습니다",
     "in_future": "미래 날짜는 사용할 수 없습니다",
     "not_found": "찾을 수 없습니다",
     "not_refundable": "환불할 수 없는 기록입니다",
@@ -97,7 +98,8 @@
   "nav": {
     "label": "주 메뉴",
     "home": "홈",
-    "accounts": "계좌"
+    "accounts": "계좌",
+    "people": "사람"
   },
   "kinds": {
     "bank": "은행 계좌",
@@ -161,5 +163,30 @@
     "matches": "잔액이 일치합니다. 조정할 필요가 없습니다.",
     "adjusted": "잔액이 조정되었습니다",
     "changeSign": "부호 바꾸기"
+  },
+  "people": {
+    "title": "사람",
+    "add": "사람 추가",
+    "name": "이름",
+    "owesYou": "받을 금액 {{amount}}",
+    "youOwe": "갚을 금액 {{amount}}",
+    "settled": "주고받을 금액 없음",
+    "direction": "방향",
+    "theyOweMe": "내가 받을 금액",
+    "iOweThem": "내가 갚을 금액",
+    "amount": "금액",
+    "date": "날짜",
+    "openingHint": "기록을 시작하기 전부터 있던 금액으로, 그날이 시작될 때 기준입니다",
+    "addOpening": "시작 잔액 추가"
+  },
+  "categoriesPage": {
+    "title": "카테고리",
+    "add": "카테고리 추가",
+    "expense": "지출",
+    "income": "수입",
+    "edit": "수정",
+    "parent": "상위 카테고리",
+    "noParent": "없음",
+    "renameHint": "모든 언어에서 새 이름으로 표시됩니다"
   }
 }
