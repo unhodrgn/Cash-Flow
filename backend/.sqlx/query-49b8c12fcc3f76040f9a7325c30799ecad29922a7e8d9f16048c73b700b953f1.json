@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries SET occurred_on = $2, event_type = $3, description = $4, status = $5\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "49b8c12fcc3f76040f9a7325c30799ecad29922a7e8d9f16048c73b700b953f1"
+}

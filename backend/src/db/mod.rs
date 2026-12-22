@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod audit;
 pub mod counterparties;
 pub mod entries;
 pub mod identities;

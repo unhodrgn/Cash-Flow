@@ -174,7 +174,8 @@ async fn app_role_is_not_privileged(pool: PgPool) {
 }
 
 /// Every `public` table with a `user_id`, except the auth tables (Decision 2: no RLS), and whether it has
-/// ENABLE + FORCE row security, the `user_isolation` policy and all four grants to `cashflow_app`.
+/// ENABLE + FORCE row security, the `user_isolation` policy and all four grants to `cashflow_app`
+/// (`audit_log`: only SELECT and INSERT).
 async fn user_tables(conn: &mut sqlx::PgConnection) -> Vec<(String, bool)> {
     sqlx::query_as(
         "SELECT c.relname::text,
@@ -184,8 +185,8 @@ async fn user_tables(conn: &mut sqlx::PgConnection) -> Vec<(String, bool)> {
                               AND p.policyname = 'user_isolation')
                 AND has_table_privilege('cashflow_app', c.oid, 'SELECT')
                 AND has_table_privilege('cashflow_app', c.oid, 'INSERT')
-                AND has_table_privilege('cashflow_app', c.oid, 'UPDATE')
-                AND has_table_privilege('cashflow_app', c.oid, 'DELETE')
+                AND has_table_privilege('cashflow_app', c.oid, 'UPDATE') = (c.relname <> 'audit_log')
+                AND has_table_privilege('cashflow_app', c.oid, 'DELETE') = (c.relname <> 'audit_log')
          FROM pg_class c
          JOIN pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'user_id' AND NOT a.attisdropped
@@ -205,6 +206,7 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
         user_tables(&mut tx).await,
         [
             "accounts",
+            "audit_log",
             "counterparties",
             "entries",
             "entry_links",

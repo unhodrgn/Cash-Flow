@@ -1,109 +1,13 @@
 mod common;
 
 use axum::http::StatusCode;
-use cashflow_api::AppState;
-use common::{post_entry, send, signed_up, state};
+use common::{
+    User, count, dated, event, krw, lunch, money, owes, post_entry, send, share, state, uuid,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::Date;
 use uuid::Uuid;
-
-struct User {
-    state: AppState,
-    cookie: String,
-}
-
-impl User {
-    async fn new(state: &AppState, owner: &PgPool, email: &str) -> Self {
-        Self {
-            cookie: signed_up(state, owner, email).await,
-            state: state.clone(),
-        }
-    }
-
-    async fn create(&self, uri: &str, body: Value) -> Value {
-        let (status, _, res) = send(&self.state, "POST", uri, Some(body), Some(&self.cookie)).await;
-        assert_eq!(status, StatusCode::CREATED, "{res}");
-        res["id"].clone()
-    }
-
-    async fn account(&self, name: &str, kind: &str, currency: &str, opened_on: &str) -> Value {
-        let body = json!({
-            "name": name, "kind": kind, "currency": currency, "opened_on": opened_on,
-            "opening_balance": {"amount_minor": 0, "currency": currency}
-        });
-        self.create("/api/v1/accounts", body).await
-    }
-
-    async fn bank(&self) -> Value {
-        self.account("bank", "bank", "KRW", "2026-01-01").await
-    }
-
-    async fn person(&self, name: &str) -> Value {
-        self.create("/api/v1/counterparties", json!({ "name": name }))
-            .await
-    }
-
-    /// With a key of its own.
-    async fn post(&self, body: &Value) -> (StatusCode, Value) {
-        let key = Uuid::new_v4().to_string();
-        post_entry(&self.state, &self.cookie, Some(&key), body).await
-    }
-
-    async fn saved(&self, body: Value) -> Value {
-        let (status, res) = self.post(&body).await;
-        assert_eq!(status, StatusCode::CREATED, "{body} {res}");
-        res
-    }
-
-    async fn rejected(&self, body: Value, field: &str, reason: &str) {
-        let (status, res) = self.post(&body).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {res}");
-        assert_eq!(res["error"]["code"], "validation", "{body}");
-        assert_eq!(res["error"]["fields"], json!({field: reason}), "{body}");
-    }
-
-    async fn invalid_body(&self, body: Value) {
-        let (status, res) = self.post(&body).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body} {res}");
-        assert_eq!(res["error"]["code"], "invalid_body", "{body}");
-    }
-}
-
-fn money(amount_minor: i64, currency: &str) -> Value {
-    json!({ "amount_minor": amount_minor, "currency": currency })
-}
-
-fn krw(amount_minor: i64) -> Value {
-    money(amount_minor, "KRW")
-}
-
-/// An event dated 2026-03-05.
-fn event(kind: &str, mut fields: Value) -> Value {
-    fields["type"] = json!(kind);
-    if fields["occurred_on"].is_null() {
-        fields["occurred_on"] = json!("2026-03-05");
-    }
-    fields
-}
-
-fn lunch(bank: &Value, amount: Value) -> Value {
-    event(
-        "expense",
-        json!({"from": bank, "category": "food", "amount": amount}),
-    )
-}
-
-fn share(person: &Value, amount: i64) -> Value {
-    json!({ "counterparty_id": person, "amount": krw(amount) })
-}
-
-async fn count(owner: &PgPool, table: &'static str) -> i64 {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
-        .fetch_one(owner)
-        .await
-        .unwrap()
-}
 
 async fn counts(owner: &PgPool) -> [i64; 3] {
     [
@@ -111,10 +15,6 @@ async fn counts(owner: &PgPool) -> [i64; 3] {
         count(owner, "entries").await,
         count(owner, "postings").await,
     ]
-}
-
-fn uuid(value: &Value) -> Uuid {
-    value.as_str().unwrap().parse().unwrap()
 }
 
 /// (category key, currency) of an entry's postings on accounts of `kind`.
@@ -1008,18 +908,6 @@ async fn lines(owner: &PgPool, entry: &Value) -> Vec<(String, Option<Uuid>, i64)
     .fetch_all(owner)
     .await
     .unwrap()
-}
-
-fn owes(direction: &str, person: &Value, amount: Value) -> Value {
-    event(
-        "opening_balance",
-        json!({"counterparty_id": person, "direction": direction, "amount": amount}),
-    )
-}
-
-fn dated(on: &str, mut body: Value) -> Value {
-    body["occurred_on"] = json!(on);
-    body
 }
 
 #[sqlx::test]

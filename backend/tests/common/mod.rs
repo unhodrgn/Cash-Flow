@@ -12,6 +12,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
+use uuid::Uuid;
 
 /// Pool logged in as `cashflow_app`, on the same per-test database as `owner`.
 /// The ALTER lives here (not in a migration, which must hold no password) so CI needs no extra step.
@@ -161,4 +162,117 @@ pub async fn post_entry(
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
+}
+
+pub struct User {
+    pub state: AppState,
+    pub cookie: String,
+}
+
+impl User {
+    pub async fn new(state: &AppState, owner: &PgPool, email: &str) -> Self {
+        Self {
+            cookie: signed_up(state, owner, email).await,
+            state: state.clone(),
+        }
+    }
+
+    pub async fn create(&self, uri: &str, body: Value) -> Value {
+        let (status, _, res) = send(&self.state, "POST", uri, Some(body), Some(&self.cookie)).await;
+        assert_eq!(status, StatusCode::CREATED, "{res}");
+        res["id"].clone()
+    }
+
+    pub async fn account(&self, name: &str, kind: &str, currency: &str, opened_on: &str) -> Value {
+        let body = json!({
+            "name": name, "kind": kind, "currency": currency, "opened_on": opened_on,
+            "opening_balance": {"amount_minor": 0, "currency": currency}
+        });
+        self.create("/api/v1/accounts", body).await
+    }
+
+    pub async fn bank(&self) -> Value {
+        self.account("bank", "bank", "KRW", "2026-01-01").await
+    }
+
+    pub async fn person(&self, name: &str) -> Value {
+        self.create("/api/v1/counterparties", json!({ "name": name }))
+            .await
+    }
+
+    /// With a key of its own.
+    pub async fn post(&self, body: &Value) -> (StatusCode, Value) {
+        let key = Uuid::new_v4().to_string();
+        post_entry(&self.state, &self.cookie, Some(&key), body).await
+    }
+
+    pub async fn saved(&self, body: Value) -> Value {
+        let (status, res) = self.post(&body).await;
+        assert_eq!(status, StatusCode::CREATED, "{body} {res}");
+        res
+    }
+
+    pub async fn rejected(&self, body: Value, field: &str, reason: &str) {
+        let (status, res) = self.post(&body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {res}");
+        assert_eq!(res["error"]["code"], "validation", "{body}");
+        assert_eq!(res["error"]["fields"], json!({field: reason}), "{body}");
+    }
+
+    pub async fn invalid_body(&self, body: Value) {
+        let (status, res) = self.post(&body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body} {res}");
+        assert_eq!(res["error"]["code"], "invalid_body", "{body}");
+    }
+}
+
+pub fn money(amount_minor: i64, currency: &str) -> Value {
+    json!({ "amount_minor": amount_minor, "currency": currency })
+}
+
+pub fn krw(amount_minor: i64) -> Value {
+    money(amount_minor, "KRW")
+}
+
+/// An event dated 2026-03-05.
+pub fn event(kind: &str, mut fields: Value) -> Value {
+    fields["type"] = json!(kind);
+    if fields["occurred_on"].is_null() {
+        fields["occurred_on"] = json!("2026-03-05");
+    }
+    fields
+}
+
+pub fn lunch(bank: &Value, amount: Value) -> Value {
+    event(
+        "expense",
+        json!({"from": bank, "category": "food", "amount": amount}),
+    )
+}
+
+pub fn share(person: &Value, amount: i64) -> Value {
+    json!({ "counterparty_id": person, "amount": krw(amount) })
+}
+
+pub async fn count(owner: &PgPool, table: &'static str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+        .fetch_one(owner)
+        .await
+        .unwrap()
+}
+
+pub fn uuid(value: &Value) -> Uuid {
+    value.as_str().unwrap().parse().unwrap()
+}
+
+pub fn owes(direction: &str, person: &Value, amount: Value) -> Value {
+    event(
+        "opening_balance",
+        json!({"counterparty_id": person, "direction": direction, "amount": amount}),
+    )
+}
+
+pub fn dated(on: &str, mut body: Value) -> Value {
+    body["occurred_on"] = json!(on);
+    body
 }

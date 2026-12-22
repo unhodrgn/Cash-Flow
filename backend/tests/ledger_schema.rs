@@ -159,6 +159,19 @@ async fn link(
     .map(drop)
 }
 
+async fn audit(tx: &mut Tx, user: Uuid, entry: Uuid, action: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO audit_log (user_id, entry_id, action, before, after)
+         VALUES ($1, $2, $3, '{}', '{}')",
+    )
+    .bind(user)
+    .bind(entry)
+    .bind(action)
+    .execute(&mut **tx)
+    .await
+    .map(drop)
+}
+
 /// A committed balanced KRW expense of 5 and the rows it uses.
 struct Ledger {
     user: Uuid,
@@ -281,6 +294,10 @@ async fn foreign_keys_cannot_cross_users(pool: PgPool) {
         let e = link(&mut tx, b.user, from, to, "refund_of").await;
         assert_violates(e.unwrap_err(), "23503", constraint);
     }
+
+    let mut tx = as_b().await;
+    let e = audit(&mut tx, b.user, a.entry, "edit").await;
+    assert_violates(e.unwrap_err(), "23503", "audit_log_entry_fk");
 }
 
 #[sqlx::test]
@@ -311,7 +328,7 @@ async fn deleting_a_user_removes_the_ledger(pool: PgPool) {
     const ROWS: &str = "SELECT ARRAY[
         (SELECT count(*) FROM accounts), (SELECT count(*) FROM counterparties),
         (SELECT count(*) FROM entries), (SELECT count(*) FROM entry_links),
-        (SELECT count(*) FROM postings)]";
+        (SELECT count(*) FROM postings), (SELECT count(*) FROM audit_log)]";
     let app = app_pool(&pool).await;
     let l = ledger(&app).await;
     let mut tx = user_tx(&app, l.user).await.unwrap();
@@ -327,24 +344,25 @@ async fn deleting_a_user_removes_the_ledger(pool: PgPool) {
     link(&mut tx, l.user, refund, l.entry, "refund_of")
         .await
         .unwrap();
+    audit(&mut tx, l.user, l.entry, "edit").await.unwrap();
     tx.commit().await.unwrap();
 
     // Another user sees none of it.
     let other = user(&app).await;
     let mut tx = user_tx(&app, other).await.unwrap();
     let n: Vec<i64> = sqlx::query_scalar(ROWS).fetch_one(&mut *tx).await.unwrap();
-    assert_eq!(n, [0, 0, 0, 0, 0]);
+    assert_eq!(n, [0, 0, 0, 0, 0, 0]);
     drop(tx);
 
     let n: Vec<i64> = sqlx::query_scalar(ROWS).fetch_one(&pool).await.unwrap();
-    assert_eq!(n, [4, 1, 2, 1, 2]);
+    assert_eq!(n, [4, 1, 2, 1, 2, 1]);
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(l.user)
         .execute(&pool)
         .await
         .unwrap();
     let n: Vec<i64> = sqlx::query_scalar(ROWS).fetch_one(&pool).await.unwrap();
-    assert_eq!(n, [0, 0, 0, 0, 0]);
+    assert_eq!(n, [0, 0, 0, 0, 0, 0]);
 }
 
 #[sqlx::test]
@@ -621,4 +639,48 @@ async fn entry_posting_and_link_checks(pool: PgPool) {
     let mut tx = user_tx(&app, l.user).await.unwrap();
     let e = link(&mut tx, l.user, l.entry, l.entry, "settles").await;
     assert_violates(e.unwrap_err(), "23514", "entry_links_kind_check");
+}
+
+#[sqlx::test]
+async fn a_refund_has_one_purchase(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let l = ledger(&app).await;
+    let mut tx = user_tx(&app, l.user).await.unwrap();
+    let (other, refund) = (entry(&mut tx, l.user).await, entry(&mut tx, l.user).await);
+    link(&mut tx, l.user, refund, l.entry, "refund_of")
+        .await
+        .unwrap();
+    let e = link(&mut tx, l.user, refund, other, "refund_of").await;
+    assert_violates(e.unwrap_err(), "23505", "entry_links_from_key");
+}
+
+#[sqlx::test]
+async fn audit_log_is_append_only(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let l = ledger(&app).await;
+    let mut tx = user_tx(&app, l.user).await.unwrap();
+    for action in ["edit", "void"] {
+        audit(&mut tx, l.user, l.entry, action).await.unwrap();
+    }
+    // Not the start of the transaction, which says nothing about the order.
+    let times: i64 = sqlx::query_scalar("SELECT count(DISTINCT at) FROM audit_log")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(times, 2);
+    tx.commit().await.unwrap();
+
+    for sql in [
+        "UPDATE audit_log SET action = 'void'",
+        "DELETE FROM audit_log",
+    ] {
+        let mut tx = user_tx(&app, l.user).await.unwrap();
+        let e = sqlx::query(sql).execute(&mut *tx).await.unwrap_err();
+        let code = e.as_database_error().and_then(|d| d.code());
+        assert_eq!(code.as_deref(), Some("42501"), "{sql}");
+    }
+
+    let mut tx = user_tx(&app, l.user).await.unwrap();
+    let e = audit(&mut tx, l.user, l.entry, "restore").await;
+    assert_violates(e.unwrap_err(), "23514", "audit_log_action_check");
 }

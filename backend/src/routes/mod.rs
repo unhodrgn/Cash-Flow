@@ -8,7 +8,7 @@ pub(crate) mod health;
 pub(crate) mod me;
 pub(crate) mod oauth;
 
-pub use extract::ApiJson;
+pub use extract::{ApiJson, ApiPath, ApiQuery};
 
 use axum::{
     Json, Router,
@@ -22,7 +22,10 @@ pub fn router() -> Router<AppState> {
         .route("/health", get(health::health))
         .route("/me", get(me::get_me).patch(me::patch_me))
         .route("/accounts", get(accounts::list).post(accounts::create))
-        .route("/entries", post(entries::create))
+        .route("/entries", get(entries::list).post(entries::create))
+        .route("/entries/to-confirm", get(entries::to_confirm))
+        .route("/entries/{id}", get(entries::get).put(entries::update))
+        .route("/entries/{id}/void", post(entries::void))
         .route("/categories", get(categories::list))
         .route(
             "/counterparties",

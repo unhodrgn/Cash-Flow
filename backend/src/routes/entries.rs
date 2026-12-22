@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, mem::discriminant};
 
 use axum::{
     Json,
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use time::Date;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::{
@@ -17,15 +17,16 @@ use crate::{
     auth::session::CurrentUser,
     db::{
         self,
-        entries::{EntryView, NewEntry},
+        entries::{EntryPage, EntryView, Filter, NewEntry, ToConfirmSummary},
     },
     domain::{
         Account, Entry, Kind, Money, RuleError, Share,
         categories::{self, BALANCE_ADJUSTMENT, FX_TRADING, OPENING_BALANCE},
         events,
+        input::{Direction, EventInput, OtherShare},
     },
     error::{ErrorBody, InternalError, JsonBodyErrors},
-    routes::{ApiJson, accounts::date_problem},
+    routes::{ApiJson, ApiPath, ApiQuery, accounts::date_problem},
 };
 
 /// Bounds the cost of the balance trigger, which sums the whole entry once per posting.
@@ -40,130 +41,6 @@ pub struct NewEntryRequest {
     description: String,
     #[serde(flatten)]
     event: EventInput,
-}
-
-/// Amounts are positive, except an adjustment's.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum EventInput {
-    Income {
-        to: Uuid,
-        source: String,
-        amount: Money,
-    },
-    /// Exactly one of `from`, `paid_by` and `forgiven`.
-    Expense {
-        from: Option<Uuid>,
-        /// A counterparty who paid for the user.
-        paid_by: Option<Uuid>,
-        /// A counterparty who will not pay back what they owe; needs a `category`.
-        forgiven: Option<Uuid>,
-        /// Without one the entry is `to_confirm`.
-        category: Option<String>,
-        amount: Money,
-    },
-    CardPayment {
-        card: Uuid,
-        from: Uuid,
-        amount: Money,
-    },
-    CardFee {
-        card: Uuid,
-        amount: Money,
-    },
-    Transfer {
-        from: Uuid,
-        to: Uuid,
-        amount: Money,
-        fee: Option<Money>,
-    },
-    Lend {
-        from: Uuid,
-        counterparty_id: Uuid,
-        amount: Money,
-    },
-    Collect {
-        to: Uuid,
-        counterparty_id: Uuid,
-        amount: Money,
-    },
-    /// Either `counterparty_id` or `loan`.
-    Borrow {
-        to: Uuid,
-        counterparty_id: Option<Uuid>,
-        loan: Option<Uuid>,
-        amount: Money,
-    },
-    /// Either `counterparty_id` or `loan`.
-    Repay {
-        from: Uuid,
-        counterparty_id: Option<Uuid>,
-        loan: Option<Uuid>,
-        principal: Money,
-        interest: Option<Money>,
-    },
-    SharedExpense {
-        from: Uuid,
-        category: Option<String>,
-        /// The whole bill; the user's part is what `others` leave.
-        amount: Money,
-        others: Vec<OtherShare>,
-    },
-    PayFor {
-        from: Uuid,
-        counterparty_id: Uuid,
-        amount: Money,
-    },
-    Refund {
-        to: Uuid,
-        amount: Money,
-        refund_of: Option<Uuid>,
-        category: Option<String>,
-        /// The friends' part.
-        others: Option<Vec<OtherShare>>,
-    },
-    DepositPaid {
-        from: Uuid,
-        deposit: Uuid,
-        amount: Money,
-    },
-    DepositReturned {
-        to: Uuid,
-        deposit: Uuid,
-        amount: Money,
-    },
-    Exchange {
-        from: Uuid,
-        from_amount: Money,
-        to: Uuid,
-        to_amount: Money,
-        fee: Option<Money>,
-    },
-    /// An account's own opening balance goes through `POST /accounts`.
-    OpeningBalance {
-        counterparty_id: Uuid,
-        direction: Direction,
-        amount: Money,
-    },
-    Adjustment {
-        account: Uuid,
-        /// The signed change of the shown balance.
-        amount: Money,
-    },
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct OtherShare {
-    counterparty_id: Uuid,
-    amount: Money,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Direction {
-    OwedToMe,
-    OwedByMe,
 }
 
 #[utoipa::path(
@@ -207,57 +84,322 @@ pub async fn create(
         if saved != hash.as_slice() {
             return Err(ApiError::conflict("idempotency_key_reused"));
         }
-        return Ok((StatusCode::OK, Json(db::entries::get(&mut tx, id).await?)));
+        return Ok((StatusCode::OK, Json(view(&mut tx, id).await?)));
     }
 
-    let adjustment = matches!(req.event, EventInput::Adjustment { .. });
-    if req.description.contains('\0') {
+    let (new, entry) = checked(
+        &mut tx,
+        user.id,
+        None,
+        req.occurred_on,
+        &req.description,
+        &req.event,
+    )
+    .await?;
+    let new = NewEntry {
+        idempotency: Some((key, hash.as_slice())),
+        ..new
+    };
+    let id = db::entries::insert(&mut tx, user.id, &new, &entry).await?;
+    let view = view(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusFilter {
+    ToConfirm,
+}
+
+/// All optional; an entry must match every one that is sent.
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ListQuery {
+    #[param(inline)]
+    status: Option<StatusFilter>,
+    account_id: Option<Uuid>,
+    counterparty_id: Option<Uuid>,
+    /// The refunds of this purchase.
+    refund_of: Option<Uuid>,
+    /// `next` of the page before.
+    cursor: Option<Uuid>,
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "list_entries",
+    path = "/api/v1/entries",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "Up to 50 entries, newest first, without void ones", body = EntryPage),
+        (status = 400, description = "invalid_query", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiQuery(query): ApiQuery<ListQuery>,
+) -> Result<Json<EntryPage>, ApiError> {
+    let filter = Filter {
+        id: None,
+        to_confirm: matches!(query.status, Some(StatusFilter::ToConfirm)),
+        account_id: query.account_id,
+        counterparty_id: query.counterparty_id,
+        refund_of: query.refund_of,
+        cursor: query.cursor,
+    };
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    Ok(Json(db::entries::page(&mut tx, &filter).await?))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "to_confirm_summary",
+    path = "/api/v1/entries/to-confirm",
+    responses(
+        (status = 200, description = "The entries that still need a category", body = ToConfirmSummary),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn to_confirm(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<ToConfirmSummary>, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    Ok(Json(db::entries::to_confirm(&mut tx).await?))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "get_entry",
+    path = "/api/v1/entries/{id}",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The entry, also a void one", body = EntryView),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn get(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<EntryView>, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    Ok(Json(view(&mut tx, id).await?))
+}
+
+#[utoipa::path(
+    put,
+    operation_id = "update_entry",
+    path = "/api/v1/entries/{id}",
+    params(("id" = Uuid, Path)),
+    request_body = NewEntryRequest,
+    responses(
+        JsonBodyErrors,
+        InternalError,
+        (status = 200, description = "The entry as it is now", body = EntryView),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+        (status = 409, description = "entry_void, account_opening, has_refunds", body = ErrorBody),
+        (status = 422, description = "validation", body = ErrorBody),
+    )
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<NewEntryRequest>,
+) -> Result<Json<EntryView>, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    // Before reading, so the entry cannot change under the checks.
+    db::users::lock(&mut tx, user.id).await?;
+    let before = view(&mut tx, id).await?;
+    if before.status == "void" {
+        return Err(ApiError::conflict("entry_void"));
+    }
+    let Some(old) = &before.event else {
+        return Err(ApiError::conflict("account_opening"));
+    };
+    let opening = |e: &EventInput| matches!(e, EventInput::OpeningBalance { .. });
+    if opening(old) != opening(&req.event) {
+        return Err(invalid("type", "not_allowed"));
+    }
+    let refunds = db::entries::refunds(&mut tx, id).await?;
+    if !refunds.is_empty() && discriminant(old) != discriminant(&req.event) {
+        return Err(ApiError::conflict("has_refunds"));
+    }
+    if refunds.iter().any(|r| req.occurred_on > r.occurred_on) {
+        return Err(invalid("occurred_on", "after_refund"));
+    }
+    if matches!(&req.event, EventInput::Refund { refund_of, .. } if *refund_of == Some(id)) {
+        return Err(invalid("refund_of", "not_refundable"));
+    }
+
+    let after = edit(
+        &mut tx,
+        user.id,
+        &before,
+        req.occurred_on,
+        &req.description,
+        &req.event,
+    )
+    .await?;
+    if after == before {
+        // Without a commit, so nothing is written.
+        return Ok(Json(after));
+    }
+    // A refund always has its purchase's category (decision 0003, Q19).
+    if category(&after) != category(&before) {
+        for refund in &refunds {
+            let event = refund.event.as_ref().expect("a refund has an event");
+            let (on, description) = (refund.occurred_on, &refund.description);
+            edit(&mut tx, user.id, refund, on, description, event).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(Json(after))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "void_entry",
+    path = "/api/v1/entries/{id}/void",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The entry, now void", body = EntryView),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "csrf_header_missing", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+        (status = 409, description = "account_opening, has_refunds", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn void(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<EntryView>, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    db::users::lock(&mut tx, user.id).await?;
+    let before = view(&mut tx, id).await?;
+    if before.status == "void" {
+        return Ok(Json(before));
+    }
+    if before.event.is_none() {
+        return Err(ApiError::conflict("account_opening"));
+    }
+    // The refund money did arrive, so its entries go first (decision 0003, Q18).
+    if !db::entries::refunds(&mut tx, id).await?.is_empty() {
+        return Err(ApiError::conflict("has_refunds"));
+    }
+    db::entries::void(&mut tx, id).await?;
+    let after = view(&mut tx, id).await?;
+    db::audit::insert(&mut tx, user.id, id, "void", &before, &after).await?;
+    tx.commit().await?;
+    Ok(Json(after))
+}
+
+/// The category a refund of this entry takes.
+fn category(purchase: &EntryView) -> Option<&str> {
+    match purchase.event.as_ref()? {
+        EventInput::Expense { category, .. } | EventInput::SharedExpense { category, .. } => {
+            category.as_deref()
+        }
+        _ => None,
+    }
+}
+
+/// The entry; `404 not_found` if the user has none with this id.
+async fn view(tx: &mut PgConnection, id: Uuid) -> Result<EntryView, ApiError> {
+    db::entries::get(tx, id)
+        .await?
+        .ok_or_else(ApiError::not_found)
+}
+
+/// Replaces a saved entry and records it, unless nothing changed. Returns the new view.
+async fn edit(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    before: &EntryView,
+    occurred_on: Date,
+    description: &str,
+    event: &EventInput,
+) -> Result<EntryView, ApiError> {
+    let id = before.id;
+    let (new, entry) = checked(tx, user_id, Some(before), occurred_on, description, event).await?;
+    db::entries::replace(tx, user_id, id, &new, &entry).await?;
+    let after = view(tx, id).await?;
+    if after != *before {
+        db::audit::insert(tx, user_id, id, "edit", before, &after).await?;
+    }
+    Ok(after)
+}
+
+/// Checks a request and builds its entry. `before` is the entry it replaces.
+async fn checked<'a>(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    before: Option<&EntryView>,
+    occurred_on: Date,
+    description: &'a str,
+    event: &EventInput,
+) -> Result<(NewEntry<'a>, Entry), ApiError> {
+    let adjustment = matches!(event, EventInput::Adjustment { .. });
+    if description.contains('\0') {
         return Err(invalid("description", "invalid"));
     }
-    if req.description.chars().count() > 500 {
+    if description.chars().count() > 500 {
         return Err(invalid("description", "too_long"));
     }
-    if adjustment && req.description.trim().is_empty() {
+    if adjustment && description.trim().is_empty() {
         return Err(invalid("description", "required"));
     }
-    let today = db::users::today(&mut tx, user.id).await?;
-    if let Some(reason) = date_problem(req.occurred_on, today) {
-        return Err(invalid("occurred_on", reason));
+    // A date that stays was accepted before, perhaps in a time zone that is ahead.
+    if before.is_none_or(|b| b.occurred_on != occurred_on) {
+        let today = db::users::today(tx, user_id).await?;
+        if let Some(reason) = date_problem(occurred_on, today) {
+            return Err(invalid("occurred_on", reason));
+        }
     }
 
     let mut book = Book {
-        tx: &mut tx,
-        user_id: user.id,
+        tx,
+        user_id,
         opened_on: None,
         purchased_on: None,
         people: Vec::new(),
         uncategorised: None,
     };
-    let (entry, refund_of) = book.entry(&req.event).await?;
-    if book.opened_on.is_some_and(|on| req.occurred_on < on) {
+    let (entry, refund_of) = book.entry(event).await?;
+    if book.opened_on.is_some_and(|on| occurred_on < on) {
         return Err(invalid("occurred_on", "before_opening"));
     }
-    if book.purchased_on.is_some_and(|on| req.occurred_on < on) {
+    if book.purchased_on.is_some_and(|on| occurred_on < on) {
         return Err(invalid("occurred_on", "before_purchase"));
     }
-    let opening = matches!(req.event, EventInput::OpeningBalance { .. });
-    book.check_people(opening, req.occurred_on, None).await?;
+    let opening = matches!(event, EventInput::OpeningBalance { .. });
+    let except = before.map(|b| b.id);
+    book.check_people(opening, occurred_on, except).await?;
     let to_confirm = entry
         .postings()
         .iter()
         .any(|p| Some(p.account_id) == book.uncategorised);
 
     let new = NewEntry {
-        occurred_on: req.occurred_on,
-        description: &req.description,
+        occurred_on,
+        description,
         to_confirm,
         refund_of,
-        idempotency: Some((key, hash.as_slice())),
+        idempotency: None,
     };
-    let id = db::entries::insert(&mut tx, user.id, &new, &entry).await?;
-    let view = db::entries::get(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(view)))
+    Ok((new, entry))
 }
 
 fn invalid(field: &'static str, reason: &'static str) -> ApiError {
