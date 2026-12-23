@@ -931,6 +931,9 @@ export interface components {
         };
         Me: {
             base_currency: string;
+            daily_reminder_enabled: boolean;
+            /** Format: int32 */
+            daily_reminder_hour: number;
             display_name: string;
             email?: string | null;
             has_password: boolean;
@@ -1041,6 +1044,9 @@ export interface components {
         /** @description A missing field and `null` both leave the value unchanged. */
         UpdateMe: {
             base_currency?: string | null;
+            daily_reminder_enabled?: boolean | null;
+            /** Format: int32 */
+            daily_reminder_hour?: number | null;
             display_name?: string | null;
             locale?: string | null;
             timezone?: string | null;

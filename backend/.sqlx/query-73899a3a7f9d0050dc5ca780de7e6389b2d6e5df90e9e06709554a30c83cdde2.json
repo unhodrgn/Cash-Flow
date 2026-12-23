@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.email::text AS \"email?\", u.display_name, u.locale,\n                  u.base_currency::text AS \"base_currency!\", u.timezone,\n                  u.password_hash IS NOT NULL AS \"has_password!\",\n                  ARRAY(SELECT provider FROM oauth_identities WHERE user_id = u.id ORDER BY provider) AS \"identities!\"\n           FROM users u WHERE u.id = $1",
+  "query": "SELECT u.id, u.email::text AS \"email?\", u.display_name, u.locale,\n                  u.base_currency::text AS \"base_currency!\", u.timezone,\n                  u.daily_reminder_enabled, u.daily_reminder_hour,\n                  u.password_hash IS NOT NULL AS \"has_password!\",\n                  ARRAY(SELECT provider FROM oauth_identities WHERE user_id = u.id ORDER BY provider) AS \"identities!\"\n           FROM users u WHERE u.id = $1",
   "describe": {
     "columns": [
       {
@@ -61,12 +61,34 @@
       },
       {
         "ordinal": 6,
+        "name": "daily_reminder_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "daily_reminder_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "daily_reminder_hour",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "daily_reminder_hour"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "identities!",
         "type_info": "TextArray",
         "origin": "Expression"
@@ -84,9 +106,11 @@
       false,
       null,
       false,
+      false,
+      false,
       null,
       null
     ]
   },
-  "hash": "03b353aa46f63b43115d9bf18e0f8d235a5f7c27361d87c14c939787964bf67c"
+  "hash": "73899a3a7f9d0050dc5ca780de7e6389b2d6e5df90e9e06709554a30c83cdde2"
 }

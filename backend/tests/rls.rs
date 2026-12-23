@@ -226,11 +226,15 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
         [
             "accounts",
             "audit_log",
+            "bill_occurrences",
+            "budgets",
             "counterparties",
             "entries",
             "entry_links",
             "fx_overrides",
+            "notifications",
             "postings",
+            "recurring_bills",
             "user_categories"
         ]
         .map(|t| (t.to_string(), true))

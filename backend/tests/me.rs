@@ -61,8 +61,70 @@ async fn me_returns_profile(pool: PgPool) {
     assert_eq!(me["locale"], "en");
     assert_eq!(me["base_currency"], "USD");
     assert_eq!(me["timezone"], "Asia/Seoul");
+    assert_eq!(me["daily_reminder_enabled"], false);
+    assert_eq!(me["daily_reminder_hour"], 20);
     assert_eq!(me["has_password"], true);
     assert_eq!(me["identities"], json!([]));
+}
+
+#[sqlx::test]
+async fn patch_me_updates_and_validates_daily_reminder(pool: PgPool) {
+    let state = state(&pool).await;
+    let cookie = signed_up(&pool, &state).await;
+
+    let (status, me) = send(
+        &state,
+        "PATCH",
+        Some(json!({ "daily_reminder_enabled": true, "daily_reminder_hour": 0 })),
+        Some(&cookie),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["daily_reminder_enabled"], true);
+    assert_eq!(me["daily_reminder_hour"], 0);
+
+    let (status, me) = send(
+        &state,
+        "PATCH",
+        Some(json!({ "daily_reminder_hour": 23 })),
+        Some(&cookie),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["daily_reminder_enabled"], true);
+    assert_eq!(me["daily_reminder_hour"], 23);
+
+    // Omitted and null values leave reminder settings unchanged.
+    let (status, me) = send(
+        &state,
+        "PATCH",
+        Some(json!({ "daily_reminder_enabled": null, "daily_reminder_hour": null })),
+        Some(&cookie),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["daily_reminder_enabled"], true);
+    assert_eq!(me["daily_reminder_hour"], 23);
+
+    for bad_hour in [-1, 24] {
+        let (status, err) = send(
+            &state,
+            "PATCH",
+            Some(json!({ "daily_reminder_hour": bad_hour })),
+            Some(&cookie),
+            true,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err["error"]["fields"]["daily_reminder_hour"], "invalid");
+    }
+
+    let (_, me) = send(&state, "GET", None, Some(&cookie), true).await;
+    assert_eq!(me["daily_reminder_enabled"], true);
+    assert_eq!(me["daily_reminder_hour"], 23);
 }
 
 #[sqlx::test]

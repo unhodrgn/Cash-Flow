@@ -17,7 +17,7 @@ export const failure = (status: number, code: string, fields?: Record<string, st
   json(status, { error: { code, message: '', fields } })
 
 export const me: components['schemas']['Me'] = {
-  id: 'u1', display_name: 'Minh', email: 'a@b.co', locale: 'en', base_currency: 'KRW', timezone: 'Asia/Seoul', has_password: true, identities: [],
+  id: 'u1', display_name: 'Minh', email: 'a@b.co', locale: 'en', base_currency: 'KRW', timezone: 'Asia/Seoul', daily_reminder_enabled: false, daily_reminder_hour: 20, has_password: true, identities: [],
 }
 
 export const account = (over: Partial<components['schemas']['AccountView']> = {}): components['schemas']['AccountView'] => ({

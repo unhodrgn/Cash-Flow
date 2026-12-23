@@ -4461,12 +4461,21 @@
           "locale",
           "base_currency",
           "timezone",
+          "daily_reminder_enabled",
+          "daily_reminder_hour",
           "has_password",
           "identities"
         ],
         "properties": {
           "base_currency": {
             "type": "string"
+          },
+          "daily_reminder_enabled": {
+            "type": "boolean"
+          },
+          "daily_reminder_hour": {
+            "type": "integer",
+            "format": "int32"
           },
           "display_name": {
             "type": "string"
@@ -4816,6 +4825,19 @@
               "string",
               "null"
             ]
+          },
+          "daily_reminder_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "daily_reminder_hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "display_name": {
             "type": [

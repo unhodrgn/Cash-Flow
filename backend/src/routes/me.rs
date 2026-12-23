@@ -46,6 +46,8 @@ pub struct UpdateMe {
     locale: Option<String>,
     base_currency: Option<String>,
     timezone: Option<String>,
+    daily_reminder_enabled: Option<bool>,
+    daily_reminder_hour: Option<i16>,
 }
 
 #[utoipa::path(
@@ -77,6 +79,11 @@ pub async fn patch_me(
         req.timezone.as_deref(),
     )
     .await?;
+    if let Some(hour) = req.daily_reminder_hour
+        && !(0..=23).contains(&hour)
+    {
+        fields.insert("daily_reminder_hour", "invalid");
+    }
     if !fields.is_empty() {
         return Err(ApiError::validation(fields));
     }
@@ -87,6 +94,8 @@ pub async fn patch_me(
         req.locale.as_deref(),
         req.base_currency.as_deref(),
         req.timezone.as_deref(),
+        req.daily_reminder_enabled,
+        req.daily_reminder_hour,
     )
     .await?;
     let me = db::users::me(&mut tx, user.id).await?;

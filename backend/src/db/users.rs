@@ -12,6 +12,8 @@ pub struct Me {
     pub locale: String,
     pub base_currency: String,
     pub timezone: String,
+    pub daily_reminder_enabled: bool,
+    pub daily_reminder_hour: i16,
     pub has_password: bool,
     /// OAuth providers linked to the account (`google`, `kakao`).
     pub identities: Vec<String>,
@@ -22,6 +24,7 @@ pub async fn me(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Me> {
         Me,
         r#"SELECT u.id, u.email::text AS "email?", u.display_name, u.locale,
                   u.base_currency::text AS "base_currency!", u.timezone,
+                  u.daily_reminder_enabled, u.daily_reminder_hour,
                   u.password_hash IS NOT NULL AS "has_password!",
                   ARRAY(SELECT provider FROM oauth_identities WHERE user_id = u.id ORDER BY provider) AS "identities!"
            FROM users u WHERE u.id = $1"#,
@@ -32,6 +35,7 @@ pub async fn me(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Me> {
 }
 
 /// `None` leaves a column unchanged.
+#[allow(clippy::too_many_arguments)]
 pub async fn update_profile(
     tx: &mut PgConnection,
     id: Uuid,
@@ -39,17 +43,23 @@ pub async fn update_profile(
     locale: Option<&str>,
     base_currency: Option<&str>,
     timezone: Option<&str>,
+    daily_reminder_enabled: Option<bool>,
+    daily_reminder_hour: Option<i16>,
 ) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE users SET display_name = COALESCE($2, display_name), locale = COALESCE($3, locale),
                 base_currency = COALESCE($4::text, base_currency::text)::char(3),
-                timezone = COALESCE($5, timezone)
+                timezone = COALESCE($5, timezone),
+                daily_reminder_enabled = COALESCE($6, daily_reminder_enabled),
+                daily_reminder_hour = COALESCE($7, daily_reminder_hour)
          WHERE id = $1 AND deleted_at IS NULL",
         id,
         display_name,
         locale,
         base_currency,
         timezone,
+        daily_reminder_enabled,
+        daily_reminder_hour,
     )
     .execute(tx)
     .await?;

@@ -116,6 +116,55 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
         .await;
     assert_eq!(st, StatusCode::OK);
 
+    // Planning tables for A: budget, recurring bills (with and without account_id), occurrences, notification.
+    sqlx::query(
+        "INSERT INTO budgets (user_id, category_key, currency, effective_month, amount_minor)
+         VALUES ($1, 'food', 'KRW', '2026-03-01', 300000)",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let a_bill_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'Rent', 'rent', $2, 500000, 'KRW', 'monthly', 1, '2026-04-01')
+         RETURNING id",
+    )
+    .bind(a_id)
+    .bind(uuid(&bank))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'Phone', 'telecom', NULL, 40000, 'KRW', 'monthly', 15, '2026-04-15')",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bill_occurrences (user_id, bill_id, due_on, status, entry_id)
+         VALUES ($1, $2, '2026-03-01', 'paid', $3),
+                ($1, $2, '2026-02-01', 'skipped', NULL)",
+    )
+    .bind(a_id)
+    .bind(a_bill_id)
+    .bind(uuid(&purchase["id"]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
+         VALUES ($1, 'daily_reminder', 'daily_reminder:2026-03-01', '{\"date\":\"2026-03-01\"}'::jsonb)",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Second session, OAuth identity, and an invite created by A.
     sqlx::query(
         "INSERT INTO sessions (user_id, token_hash, expires_at, last_seen_at)
@@ -142,9 +191,46 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .await
     .unwrap();
 
-    // User B also has data that must remain untouched.
+    // User B also has data across all ledger and planning tables that must remain untouched.
     let b_bank = b.bank().await;
-    b.saved(lunch(&b_bank, krw(12_000))).await;
+    let b_entry = b.saved(lunch(&b_bank, krw(12_000))).await;
+    sqlx::query(
+        "INSERT INTO budgets (user_id, category_key, currency, effective_month, amount_minor)
+         VALUES ($1, 'food', 'KRW', '2026-03-01', 200000)",
+    )
+    .bind(b_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let b_bill_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'Gym', 'living', $2, 30000, 'KRW', 'monthly', 5, '2026-04-05')
+         RETURNING id",
+    )
+    .bind(b_id)
+    .bind(uuid(&b_bank))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bill_occurrences (user_id, bill_id, due_on, status, entry_id)
+         VALUES ($1, $2, '2026-03-05', 'paid', $3)",
+    )
+    .bind(b_id)
+    .bind(b_bill_id)
+    .bind(uuid(&b_entry["id"]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
+         VALUES ($1, 'daily_reminder', 'daily_reminder:2026-03-01', '{\"date\":\"2026-03-01\"}'::jsonb)",
+    )
+    .bind(b_id)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     // Delete A.
     let (status, headers, _) = delete_me(
@@ -171,6 +257,10 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
         "entry_links",
         "audit_log",
         "fx_overrides",
+        "budgets",
+        "recurring_bills",
+        "bill_occurrences",
+        "notifications",
     ] {
         assert_eq!(count_for_user(&pool, table, a_id).await, 0, "{table}");
     }
@@ -191,6 +281,10 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
 
     // B is completely untouched.
     assert_eq!(count_for_user(&pool, "users", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "budgets", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "recurring_bills", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "bill_occurrences", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "notifications", b_id).await, 1);
     assert_eq!(b.get("/api/v1/me").await["email"], "b@x.com");
     assert_eq!(b.balance(&b_bank).await, -12_000);
 }
@@ -343,4 +437,142 @@ async fn delete_user_account_refuses_other_user_id(pool: PgPool) {
         .unwrap_or_default();
     assert_eq!(code, "42501");
     assert_eq!(count_for_user(&pool, "users", b_id).await, 1);
+}
+
+#[sqlx::test]
+async fn rls_isolates_planning_tables_and_enforces_bill_account_fk(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let b = User::new(&state, &pool, "b@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+    let b_id = uuid(&b.get("/api/v1/me").await["id"]);
+    let a_bank = uuid(&a.bank().await);
+    let b_bank = uuid(&b.bank().await);
+
+    sqlx::query(
+        "INSERT INTO budgets (user_id, category_key, currency, effective_month, amount_minor)
+         VALUES ($1, 'food', 'KRW', '2026-03-01', 300000)",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let a_bill_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'Rent', 'rent', $2, 500000, 'KRW', 'monthly', 1, '2026-04-01')
+         RETURNING id",
+    )
+    .bind(a_id)
+    .bind(a_bank)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bill_occurrences (user_id, bill_id, due_on, status, entry_id)
+         VALUES ($1, $2, '2026-03-01', 'skipped', NULL)",
+    )
+    .bind(a_id)
+    .bind(a_bill_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
+         VALUES ($1, 'daily_reminder', 'daily_reminder:2026-03-01', '{}'::jsonb)",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // User B sees 0 of user A's rows through cashflow_app + RLS.
+    let mut tx = db::user_tx(&state.pool, b_id).await.unwrap();
+    for table in [
+        "budgets",
+        "recurring_bills",
+        "bill_occurrences",
+        "notifications",
+    ] {
+        let visible: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(visible, 0, "{table} leaked across RLS");
+    }
+
+    // User B cannot insert rows claiming user A's user_id (RLS WITH CHECK).
+    for query in [
+        "INSERT INTO budgets (user_id, category_key, currency, effective_month, amount_minor)
+         VALUES ($1, 'rent', 'KRW', '2026-03-01', 100)",
+        "INSERT INTO recurring_bills (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'X', 'rent', NULL, 100, 'KRW', 'monthly', 1, '2026-04-01')",
+        "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
+         VALUES ($1, 'daily_reminder', 'daily_reminder:2026-03-02', '{}'::jsonb)",
+    ] {
+        let mut wtx = db::user_tx(&state.pool, b_id).await.unwrap();
+        let err = sqlx::query(query)
+            .bind(a_id)
+            .execute(&mut *wtx)
+            .await
+            .unwrap_err();
+        let code = err
+            .as_database_error()
+            .and_then(|d| d.code().map(|c| c.to_string()))
+            .unwrap_or_default();
+        assert_eq!(code, "42501", "{query}");
+    }
+    let mut wtx = db::user_tx(&state.pool, b_id).await.unwrap();
+    let err = sqlx::query(
+        "INSERT INTO bill_occurrences (user_id, bill_id, due_on, status, entry_id)
+         VALUES ($1, $2, '2026-04-01', 'skipped', NULL)",
+    )
+    .bind(a_id)
+    .bind(a_bill_id)
+    .execute(&mut *wtx)
+    .await
+    .unwrap_err();
+    let code = err
+        .as_database_error()
+        .and_then(|d| d.code().map(|c| c.to_string()))
+        .unwrap_or_default();
+    assert_eq!(code, "42501");
+
+    // Wrong currency account FK fails.
+    let err = sqlx::query(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'Mismatch', 'rent', $2, 10000, 'VND', 'monthly', 1, '2026-04-01')",
+    )
+    .bind(b_id)
+    .bind(b_bank)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(err.as_database_error().unwrap().is_foreign_key_violation());
+
+    // Another user's account FK fails.
+    let err = sqlx::query(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'CrossUser', 'rent', $2, 10000, 'KRW', 'monthly', 1, '2026-04-01')",
+    )
+    .bind(b_id)
+    .bind(a_bank)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(err.as_database_error().unwrap().is_foreign_key_violation());
+
+    // NULL account_id succeeds.
+    sqlx::query(
+        "INSERT INTO recurring_bills
+             (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
+         VALUES ($1, 'NoAcct', 'telecom', NULL, 10000, 'KRW', 'monthly', 1, '2026-04-01')",
+    )
+    .bind(b_id)
+    .execute(&pool)
+    .await
+    .unwrap();
 }
