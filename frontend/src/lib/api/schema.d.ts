@@ -483,6 +483,11 @@ export interface components {
             next?: string | null;
         };
         EntryView: {
+            /**
+             * @description Only in a list filtered by `category` or `cash_row`: the part of this entry in that figure.
+             *     Of a cash-flow row, money in is above 0; of a category alone, consumption is, and a refund below.
+             */
+            counted?: components["schemas"]["Money"];
             description: string;
             event?: components["schemas"]["EventInput"] | null;
             /** Format: uuid */
@@ -1750,6 +1755,16 @@ export interface operations {
                 counterparty_id?: string;
                 /** @description The refunds of this purchase. */
                 refund_of?: string;
+                /** @description This day and later. */
+                from?: string;
+                /** @description This day and earlier. */
+                to?: string;
+                /** @description The entry moves an amount in this currency. */
+                currency?: string;
+                /** @description The key of a category; its children count too. Needs `currency`. */
+                category?: string;
+                /** @description A row of the cash-flow report, with `category` only that part of it. Needs `currency`. */
+                cash_row?: components["schemas"]["CashRow"];
                 /** @description `next` of the page before. */
                 cursor?: string;
             };

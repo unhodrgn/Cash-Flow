@@ -18,6 +18,7 @@ use crate::{
     db::{
         self,
         entries::{EntryPage, EntryView, Filter, NewEntry, ToConfirmSummary},
+        reports::CashRow,
     },
     domain::{
         Account, Entry, Kind, Money, RuleError, Share,
@@ -123,6 +124,16 @@ pub struct ListQuery {
     counterparty_id: Option<Uuid>,
     /// The refunds of this purchase.
     refund_of: Option<Uuid>,
+    /// This day and later.
+    from: Option<Date>,
+    /// This day and earlier.
+    to: Option<Date>,
+    /// The entry moves an amount in this currency.
+    currency: Option<String>,
+    /// The key of a category; its children count too. Needs `currency`.
+    category: Option<String>,
+    /// A row of the cash-flow report, with `category` only that part of it. Needs `currency`.
+    cash_row: Option<CashRow>,
     /// `next` of the page before.
     cursor: Option<Uuid>,
 }
@@ -144,12 +155,26 @@ pub async fn list(
     user: CurrentUser,
     ApiQuery(query): ApiQuery<ListQuery>,
 ) -> Result<Json<EntryPage>, ApiError> {
+    let nul = |text: &Option<String>| text.as_ref().is_some_and(|t| t.contains('\0'));
+    let counts = query.category.is_some() || query.cash_row.is_some();
+    if (counts && query.currency.is_none())
+        || matches!((query.from, query.to), (Some(from), Some(to)) if from > to)
+        || nul(&query.currency)
+        || nul(&query.category)
+    {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
     let filter = Filter {
         id: None,
         to_confirm: matches!(query.status, Some(StatusFilter::ToConfirm)),
         account_id: query.account_id,
         counterparty_id: query.counterparty_id,
         refund_of: query.refund_of,
+        from: query.from,
+        to: query.to,
+        currency: query.currency,
+        category: query.category,
+        cash_row: query.cash_row,
         cursor: query.cursor,
     };
     let mut tx = db::user_tx(&state.pool, user.id).await?;

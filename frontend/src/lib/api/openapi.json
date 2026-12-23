@@ -1216,6 +1216,53 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "description": "This day and later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "This day and earlier.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "description": "The entry moves an amount in this currency.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "The key of a category; its children count too. Needs `currency`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cash_row",
+            "in": "query",
+            "description": "A row of the cash-flow report, with `category` only that part of it. Needs `currency`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CashRow"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next` of the page before.",
@@ -2534,6 +2581,10 @@
           "postings"
         ],
         "properties": {
+          "counted": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Only in a list filtered by `category` or `cash_row`: the part of this entry in that figure.\nOf a cash-flow row, money in is above 0; of a category alone, consumption is, and a refund below."
+          },
           "description": {
             "type": "string"
           },

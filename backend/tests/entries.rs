@@ -2,7 +2,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{
-    User, count, dated, event, krw, lunch, money, owes, post_entry, send, share, state, uuid,
+    User, audit, count, dated, event, krw, lunch, money, owes, post_entry, send, share, state, uuid,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -1112,4 +1112,272 @@ async fn refund_before_purchase_is_rejected(pool: PgPool) {
     )
     .await;
     ann.saved(back).await;
+}
+
+const MARCH: &str = "from=2026-03-01&to=2026-03-31";
+
+async fn list(user: &User, query: &str) -> Vec<Value> {
+    let page = user.get(&format!("/api/v1/entries?{query}")).await;
+    page["items"].as_array().unwrap().clone()
+}
+
+fn minor(money: &Value) -> i64 {
+    money["amount_minor"].as_i64().unwrap()
+}
+
+#[sqlx::test]
+async fn counted_amounts_add_up_to_the_report(pool: PgPool) {
+    let ann = User::new(&state(&pool).await, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let cny = ann.account("cny", "bank", "CNY", "2026-01-01").await;
+    let card = ann
+        .account("card", "credit_card", "KRW", "2026-01-01")
+        .await;
+    let outside = json!({
+        "name": "savings", "kind": "bank", "currency": "KRW", "is_cash": false,
+        "opened_on": "2026-01-01", "opening_balance": krw(500_000),
+    });
+    let savings = ann.create("/api/v1/accounts", outside).await;
+    let minh = ann.person("Minh").await;
+    let spend = |from: &Value, category: &str, amount: i64| {
+        let body = json!({"from": from, "category": category, "amount": krw(amount)});
+        event("expense", body)
+    };
+    let shared = event(
+        "shared_expense",
+        json!({"from": bank, "amount": krw(60_000), "others": [share(&minh, 30_000)],
+               "category": "food"}),
+    );
+    let shared = ann.saved(shared).await;
+    let bought = ann.saved(spend(&card, "food", 20_000)).await;
+    for (kind, fields) in [
+        (
+            "refund",
+            json!({"to": bank, "amount": krw(5_000), "category": "food"}),
+        ),
+        (
+            "income",
+            json!({"to": bank, "source": "salary", "amount": krw(900_000)}),
+        ),
+        (
+            "card_payment",
+            json!({"card": card, "from": bank, "amount": krw(12_000)}),
+        ),
+        // The fee never touches cash (decision 0003, Q23).
+        (
+            "transfer",
+            json!({"from": savings, "to": bank, "amount": krw(100_000), "fee": krw(500)}),
+        ),
+        (
+            "transfer",
+            json!({"from": bank, "to": savings, "amount": krw(7_000), "fee": krw(300)}),
+        ),
+        (
+            "exchange",
+            json!({"from": cny, "from_amount": money(100_000, "CNY"), "to": bank,
+                   "to_amount": krw(190_000), "fee": money(1_000, "CNY")}),
+        ),
+    ] {
+        ann.saved(event(kind, fields)).await;
+    }
+    for (category, amount) in [("living", 1_000), ("coffee", 4_000), ("rent", 350_000)] {
+        ann.saved(spend(&bank, category, amount)).await;
+    }
+    // Neither is in March's figures.
+    ann.saved(dated("2026-02-28", spend(&bank, "food", 11)))
+        .await;
+    let gone = ann.saved(spend(&bank, "food", 13)).await["id"].clone();
+    ann.void(&gone).await;
+
+    let mut figures = Vec::new();
+    let cash_flow = ann.get(&format!("/api/v1/reports/cash-flow?{MARCH}")).await;
+    for report in cash_flow.as_array().unwrap() {
+        for row in report["rows"].as_array().unwrap() {
+            let mut query = format!("cash_row={}", row["row"].as_str().unwrap());
+            if let Some(key) = row["category_key"].as_str() {
+                query += &format!("&category={key}");
+            }
+            figures.push((query, row["amount"].clone()));
+        }
+    }
+    let consumption = ann
+        .get(&format!("/api/v1/reports/consumption?{MARCH}"))
+        .await;
+    for report in consumption.as_array().unwrap() {
+        for category in report["categories"].as_array().unwrap() {
+            let children = category["children"].as_array().unwrap();
+            for c in std::iter::once(category).chain(children) {
+                let key = c["key"].as_str().unwrap();
+                figures.push((format!("category={key}"), c["total"].clone()));
+            }
+        }
+    }
+    // KRW: income, refund, exchange_in, transfer_in, 3 expenses, card_payment, lent, transfer_out;
+    // CNY: exchange_out and its fee. Consumption: living, food, coffee, rent and the fees of both.
+    assert_eq!(figures.len(), 12 + 6, "{figures:?}");
+    for (query, figure) in figures {
+        let currency = figure["currency"].as_str().unwrap();
+        let items = list(&ann, &format!("{MARCH}&currency={currency}&{query}")).await;
+        assert!(items.iter().all(|e| e["counted"]["currency"] == currency));
+        let sum: i64 = items.iter().map(|e| minor(&e["counted"])).sum();
+        assert_eq!(sum.abs(), minor(&figure), "{query} {currency}");
+    }
+
+    // The user's part of the bill: money out is below 0 in a cash-flow row, consumption above 0.
+    let counted = |items: Vec<Value>, id: &Value| {
+        let found = items.into_iter().find(|e| e["id"] == *id);
+        found.map(|e| minor(&e["counted"]))
+    };
+    let cash = format!("{MARCH}&currency=KRW&cash_row=expense&category=living");
+    let used = format!("{MARCH}&currency=KRW&category=food");
+    let id = &shared["id"];
+    assert_eq!(counted(list(&ann, &cash).await, id), Some(-30_000));
+    assert_eq!(counted(list(&ann, &used).await, id), Some(30_000));
+    // Bought with the card: consumed, but no cash went out.
+    let id = &bought["id"];
+    assert_eq!(counted(list(&ann, &cash).await, id), None);
+    assert_eq!(counted(list(&ann, &used).await, id), Some(20_000));
+}
+
+#[sqlx::test]
+async fn filters_combine(pool: PgPool) {
+    let state = state(&pool).await;
+    let ann = User::new(&state, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let card = ann
+        .account("card", "credit_card", "KRW", "2026-01-01")
+        .await;
+    let usd = ann.account("usd", "bank", "USD", "2026-01-01").await;
+    let on = |day: &str, from: &Value, category: Option<&str>, amount: Value| {
+        let mut body = json!({"from": from, "amount": amount});
+        if let Some(category) = category {
+            body["category"] = json!(category);
+        }
+        dated(day, event("expense", body))
+    };
+    let mut ids = Vec::new();
+    for body in [
+        on("2026-03-01", &bank, Some("food"), krw(1)),
+        on("2026-03-02", &card, Some("living"), krw(2)),
+        on("2026-03-03", &bank, None, krw(3)),
+        on("2026-03-04", &card, None, krw(4)),
+        on("2026-03-05", &usd, Some("food"), money(5, "USD")),
+    ] {
+        ids.push(ann.saved(body).await["id"].clone());
+    }
+    let (bank, card) = (bank.as_str().unwrap(), card.as_str().unwrap());
+    let third = ids[2].as_str().unwrap();
+    for (query, expected) in [
+        ("from=2026-03-02&to=2026-03-04".into(), vec![3, 2, 1]),
+        ("from=2026-03-04".into(), vec![4, 3]),
+        ("to=2026-03-02".into(), vec![1, 0]),
+        ("from=2026-03-02&to=2026-03-02".into(), vec![1]),
+        ("from=2026-03-02&status=to_confirm".into(), vec![3, 2]),
+        ("to=2026-03-03&status=to_confirm".into(), vec![2]),
+        (format!("from=2026-03-02&account_id={bank}"), vec![2]),
+        (format!("to=2026-03-04&cursor={third}"), vec![1, 0]),
+        ("currency=USD".into(), vec![4]),
+        ("currency=KRW&category=living".into(), vec![1, 0]),
+        ("currency=KRW&category=food".into(), vec![0]),
+        ("currency=USD&category=living".into(), vec![4]),
+        ("currency=KRW&category=living&to=2026-03-01".into(), vec![0]),
+        (
+            format!("currency=KRW&category=living&account_id={card}"),
+            vec![1],
+        ),
+        (
+            "currency=KRW&category=uncategorised&status=to_confirm".into(),
+            vec![3, 2],
+        ),
+        ("currency=KRW&cash_row=expense".into(), vec![2, 0]),
+        (
+            "currency=KRW&cash_row=expense&category=living".into(),
+            vec![0],
+        ),
+        (
+            "currency=KRW&cash_row=expense&category=food".into(),
+            vec![0],
+        ),
+        ("currency=KRW&cash_row=income&category=food".into(), vec![]),
+        ("currency=KRW&cash_row=lent".into(), vec![]),
+        ("currency=KRW&category=nothing".into(), vec![]),
+        ("currency=krw".into(), vec![]),
+        ("currency=".into(), vec![]),
+    ] {
+        let query: String = query;
+        let expected: Vec<Value> = expected
+            .into_iter()
+            .map(|n: usize| ids[n].clone())
+            .collect();
+        assert_eq!(ann.listed(&query).await.0, expected, "{query}");
+    }
+    let bob = User::new(&state, &pool, "bob@x.com").await;
+    for query in ["category=food", "cash_row=expense"] {
+        let query = format!("currency=KRW&{query}");
+        assert_eq!(bob.listed(&query).await.0, Vec::<Value>::new(), "{query}");
+    }
+}
+
+#[sqlx::test]
+async fn pages_keep_the_filter(pool: PgPool) {
+    let ann = User::new(&state(&pool).await, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    for _ in 0..51 {
+        ann.saved(lunch(&bank, krw(1))).await;
+        let rent = json!({"from": bank, "category": "rent", "amount": krw(1)});
+        ann.saved(event("expense", rent)).await;
+    }
+    for filter in ["category=food", "cash_row=expense&category=food"] {
+        let (_, pages) = ann.listed(&format!("{MARCH}&currency=KRW&{filter}")).await;
+        assert_eq!(pages, [50, 1], "{filter}");
+    }
+}
+
+async fn invalid_query(user: &User, query: &str) {
+    let uri = format!("/api/v1/entries?{query}");
+    let (status, res) = user.call("GET", &uri, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{query} {res}");
+    assert_eq!(res["error"]["code"], "invalid_query", "{query}");
+}
+
+#[sqlx::test]
+async fn report_filter_needs_a_currency(pool: PgPool) {
+    let ann = User::new(&state(&pool).await, &pool, "ann@x.com").await;
+    for query in [
+        "category=food",
+        "cash_row=expense",
+        "cash_row=expense&category=food",
+        "currency=KRW&cash_row=lunch",
+        "from=2026-03-02&to=2026-03-01",
+        "from=2026-02-30",
+    ] {
+        invalid_query(&ann, query).await;
+    }
+}
+
+#[sqlx::test]
+async fn nul_is_invalid_query(pool: PgPool) {
+    let ann = User::new(&state(&pool).await, &pool, "ann@x.com").await;
+    for query in ["currency=%00", "currency=KRW&category=food%00"] {
+        invalid_query(&ann, query).await;
+    }
+}
+
+#[sqlx::test]
+async fn counted_is_absent_elsewhere(pool: PgPool) {
+    let ann = User::new(&state(&pool).await, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let saved = ann.saved(lunch(&bank, krw(10))).await;
+    let edited = ann.edited(&saved["id"], lunch(&bank, krw(20))).await;
+    let [(_, _, before, after)] = &audit(&pool).await[..] else {
+        panic!("one edit");
+    };
+    let read = ann.entry(&saved["id"]).await;
+    let all = list(&ann, "").await.remove(0);
+    let by_currency = list(&ann, &format!("{MARCH}&currency=KRW")).await.remove(0);
+    for view in [&saved, &edited, before, after, &read, &all, &by_currency] {
+        assert_eq!(view.get("counted"), None, "{view}");
+    }
+    let counted = list(&ann, "currency=KRW&category=food").await.remove(0);
+    assert_eq!(counted["counted"], krw(20));
 }

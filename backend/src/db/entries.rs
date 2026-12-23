@@ -4,6 +4,7 @@ use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::reports::CashRow;
 use crate::domain::{
     Entry, Kind, Money,
     input::{EventInput, Line, RefundOf, event_of},
@@ -23,6 +24,11 @@ pub struct EntryView {
     pub postings: Vec<PostingView>,
     /// The request that saves this entry again; null for an own account's opening balance.
     pub event: Option<EventInput>,
+    /// Only in a list filtered by `category` or `cash_row`: the part of this entry in that figure.
+    /// Of a cash-flow row, money in is above 0; of a category alone, consumption is, and a refund below.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub counted: Option<Money>,
 }
 
 /// Debit positive, credit negative.
@@ -57,6 +63,14 @@ pub struct Filter {
     pub account_id: Option<Uuid>,
     pub counterparty_id: Option<Uuid>,
     pub refund_of: Option<Uuid>,
+    /// Both dates count.
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+    pub currency: Option<String>,
+    /// This category or a child of it; needs `currency`.
+    pub category: Option<String>,
+    /// Needs `currency`.
+    pub cash_row: Option<CashRow>,
     /// Only what comes after this entry.
     pub cursor: Option<Uuid>,
 }
@@ -225,8 +239,22 @@ async fn find(
     let rows = sqlx::query!(
         r#"WITH page AS (
                SELECT e.id, e.event_type, e.occurred_on, e.description, e.status, e.created_at,
-                      l.to_entry_id AS refund_of
+                      l.to_entry_id AS refund_of, counted.amount_minor AS counted
                FROM entries e LEFT JOIN entry_links l ON l.from_entry_id = e.id
+               CROSS JOIN LATERAL (
+                   SELECT sum(part.amount_minor)::bigint AS amount_minor FROM (
+                       SELECT c.amount_minor FROM cash_flow_lines c
+                       WHERE $12::text IS NOT NULL AND c.entry_id = e.id AND c.currency = $10
+                         AND c.cash_row = $12
+                         AND ($11::text IS NULL OR $11 IN (c.category_key, c.parent_key))
+                       UNION ALL
+                       SELECT p.amount_minor FROM postings p
+                       JOIN accounts a ON a.id = p.account_id
+                       LEFT JOIN accounts parent ON parent.id = a.parent_id
+                       WHERE $12 IS NULL AND p.entry_id = e.id AND p.currency = $10
+                         AND $11 IN (a.category_key, parent.category_key)
+                   ) part
+               ) counted
                WHERE ($1::uuid IS NULL OR e.id = $1)
                  AND ($1::uuid IS NOT NULL OR e.status <> 'void')
                  AND (NOT $2::bool OR e.status = 'to_confirm')
@@ -238,11 +266,16 @@ async fn find(
                  AND ($5::uuid IS NULL OR l.to_entry_id = $5)
                  AND ($6::uuid IS NULL OR (e.occurred_on, e.created_at, e.id) <
                      (SELECT c.occurred_on, c.created_at, c.id FROM entries c WHERE c.id = $6))
+                 AND ($8::date IS NULL OR e.occurred_on >= $8)
+                 AND ($9::date IS NULL OR e.occurred_on <= $9)
+                 AND ($10::text IS NULL OR EXISTS (
+                     SELECT 1 FROM postings p WHERE p.entry_id = e.id AND p.currency = $10))
+                 AND (($11 IS NULL AND $12 IS NULL) OR counted.amount_minor IS NOT NULL)
                ORDER BY e.occurred_on DESC, e.created_at DESC, e.id DESC
                LIMIT $7
            )
            SELECT e.id, e.event_type, e.occurred_on, e.description, e.status,
-                  e.refund_of AS "refund_of?",
+                  e.refund_of AS "refund_of?", e.counted AS "counted?",
                   EXISTS (SELECT 1 FROM postings p JOIN accounts a ON a.id = p.account_id
                           WHERE p.entry_id = e.refund_of AND a.kind = 'expense')
                       AS "purchase_has_category!",
@@ -259,6 +292,11 @@ async fn find(
         filter.refund_of,
         filter.cursor,
         limit,
+        filter.from,
+        filter.to,
+        filter.currency,
+        filter.category,
+        filter.cash_row as Option<CashRow>,
     )
     .fetch_all(tx)
     .await?;
@@ -289,6 +327,10 @@ async fn find(
             status: entry.status.clone(),
             refund_of: entry.refund_of,
             event: event_of(&entry.event_type, &lines, refund_of),
+            counted: entry.counted.map(|amount_minor| Money {
+                amount_minor,
+                currency: filter.currency.clone().expect("needed to count"),
+            }),
             postings: lines
                 .into_iter()
                 .map(|l| PostingView {

@@ -10,24 +10,6 @@ use sqlx::PgPool;
 use time::Date;
 use uuid::Uuid;
 
-impl User {
-    /// The ids of a list, following `next` to the end, and the size of each page.
-    async fn listed(&self, query: &str) -> (Vec<Value>, Vec<usize>) {
-        let (mut ids, mut pages) = (Vec::new(), Vec::new());
-        let mut uri = format!("/api/v1/entries?{query}");
-        loop {
-            let page = self.get(&uri).await;
-            let items = page["items"].as_array().unwrap();
-            pages.push(items.len());
-            ids.extend(items.iter().map(|e| e["id"].clone()));
-            let Some(next) = page["next"].as_str() else {
-                return (ids, pages);
-            };
-            uri = format!("/api/v1/entries?{query}&cursor={next}");
-        }
-    }
-}
-
 /// The request that saves an entry as it was returned.
 fn request(view: &Value) -> Value {
     let mut body = view["event"].clone();

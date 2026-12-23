@@ -1,6 +1,6 @@
 //! The reports (design §9): sums of postings, without void entries, each currency on its own.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use time::Date;
 use utoipa::ToSchema;
@@ -10,7 +10,9 @@ use crate::domain::Money;
 
 /// The rows of the cash-flow table in its order, as the view `cash_flow_lines` names them: up to
 /// `AdjustmentIn` money in, then money out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema, sqlx::Type)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema, sqlx::Type,
+)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum CashRow {
