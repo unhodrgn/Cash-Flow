@@ -49,11 +49,13 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
 
   // Only what was typed or chosen. Until then the date follows today, the category the description, and the
   // friends of a refund its purchase.
-  // The account is fixed from the start, so that it never changes under the user's hands.
-  const [typed, setTyped] = useState<Partial<Draft> & Pick<Draft, 'type' | 'account'>>(() => {
-    if (entry) return toDraft(entry)
+  // The account is fixed from the start, so that it never changes under the user's hands. `chosen` is the one to go
+  // back to after a type that cannot use it.
+  const [typed, setTyped] = useState<Partial<Draft> & Pick<Draft, 'type' | 'account'> & { chosen: string }>(() => {
+    if (entry) return { ...toDraft(entry), chosen: toDraft(entry).account }
     const type = prefill.type && Object.hasOwn(eventForms, prefill.type) ? (prefill.type as EventType) : 'expense'
-    return { type, account: accountFor(type, prefill.account_id ?? ''), person: prefill.counterparty_id ?? '', refund_of: prefill.refund_of ?? '' }
+    const account = accountFor(type, prefill.account_id ?? '')
+    return { type, account, chosen: account, person: prefill.counterparty_id ?? '', refund_of: prefill.refund_of ?? '' }
   })
   const [saved, setSaved] = useState<Entry>()
   const { create } = useCreateEntry()
@@ -61,7 +63,7 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
   const original = entry && toDraft(entry)
   // The chosen purchase may be an old one, or be pushed off the recent entries by newer ones.
   const linked = useEntry(typed.refund_of)
-  const purchases = [...recent, ...(linked.data && !recent.some((e) => e.id === typed.refund_of) ? [linked.data] : [])].filter(isPurchase)
+  const purchases = [...recent, ...(linked.data && !recent.some((e) => e.id === typed.refund_of) ? [linked.data] : [])].filter((e) => isPurchase(e) && e.id !== entry?.id)
   const othersOf = ({ others, type, refund_of }: Partial<Draft>) => others ?? (type === 'refund' ? partsOf(purchases.find((p) => p.id === refund_of)) : [])
 
   const isIncome = typed.type === 'income'
@@ -71,21 +73,27 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
     { ...base, ...typed, occurred_on: typed.occurred_on ?? base.occurred_on, currency: typed.currency ?? base.currency, category: typed.category ?? suggestion ?? '', others: othersOf(typed) },
     { ...lists, purchases, ownCategory: original?.category },
   )
+  const purchaseMissing = draft.type === 'refund' && !!typed.refund_of && !purchase
   const currency = currencyOf(draft, accounts)
   const inputs = ['occurred_on', 'description', ...[...eventForms[draft.type], ...specs].flatMap((f) => (f.input === 'person' && f.loans ? [f.name, 'loan'] : [f.name]))]
   const { save, reject, clear, busy, fields: errors, message } = useLedgerForm(inputs)
 
-  const set = (change: Partial<Draft>) => setTyped((now) => ({ ...now, ...change }))
+  const set = (change: Partial<typeof typed>) => setTyped((now) => ({ ...now, ...change }))
   /** A choice that may bring other inputs, so the errors about the old ones go. */
-  function choose(change: Partial<Draft>) {
+  function choose(change: Partial<typeof typed>) {
     clear()
     set(change)
   }
-  const setType = (type: EventType) => choose({ type, account: accountFor(type, draft.account) })
+  const setType = (type: EventType) => choose({ type, account: accountFor(type, typed.chosen) })
 
   async function submit(e: React.SyntheticEvent) {
     e.preventDefault()
     setSaved(undefined)
+    if (purchaseMissing) {
+      // Without it the refund would lose its link and the friends' parts.
+      clear()
+      return void linked.refetch()
+    }
     const { body, errors } = toRequest(draft, accounts)
     if (errors) return reject(errors)
     const answer = await save(() => (entry ? update(body) : create(body)))
@@ -95,7 +103,8 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
     // Empty again but for the date and the account, and for what was typed meanwhile.
     setTyped((now) => {
       const meanwhile = Object.entries(now).filter(([key, value]) => value !== typed[key as keyof Draft])
-      return { type: 'expense', account: accountFor('expense', draft.account), occurred_on: typed.occurred_on, currency: typed.currency, ...Object.fromEntries(meanwhile) }
+      const account = accountFor('expense', draft.account)
+      return { type: 'expense', account, chosen: account, occurred_on: typed.occurred_on, currency: typed.currency, ...Object.fromEntries(meanwhile) }
     })
   }
 
@@ -116,14 +125,14 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
       }
       case 'account': {
         const options = [...accountsFor(field, draft, accounts).map(accountLabel), ...(field.friend ? [{ value: FRIEND, label: t('entry.friendPaid') }] : [])]
-        return <SelectField {...props} key={name} value={draft[field.key]} onChange={(e) => choose({ [field.key]: e.target.value })} options={[{ value: '', label: t(options.length > 0 ? 'entry.choose' : 'entry.noAccount') }, ...options]} />
+        return <SelectField {...props} key={name} value={draft[field.key]} onChange={(e) => choose({ [field.key]: e.target.value, ...(field.key === 'account' && { chosen: e.target.value }) })} options={[{ value: '', label: t(options.length > 0 ? 'entry.choose' : 'entry.noAccount') }, ...options]} />
       }
       case 'person':
         return <PersonField {...props} key={name} error={errors[name] ?? (field.loans ? errors.loan : undefined)} value={draft.person} onChange={(id) => set({ person: id })} people={people} loans={field.loans ? loansFor(draft, accounts).map(accountLabel) : undefined} />
       case 'category':
         return <SelectField {...props} key={name} value={draft.category} onChange={(e) => set({ category: e.target.value })} options={[{ value: '', label: t(field.required ? 'entry.choose' : 'entry.toConfirm') }, ...categoriesFor(field, categories, original?.category).map((c) => ({ value: c.key, label: categoryName(t, categories, c) }))]} />
       case 'refund_of':
-        return <SelectField {...props} key={name} value={draft.refund_of} onChange={(e) => choose({ refund_of: e.target.value, others: undefined })} options={[{ value: '', label: t('categoriesPage.noParent') }, ...purchases.map(purchaseLabel)]} />
+        return <SelectField {...props} key={name} value={typed.refund_of ?? ''} onChange={(e) => choose({ refund_of: e.target.value, others: undefined })} options={[...(purchaseMissing ? [{ value: typed.refund_of!, label: t('entry.purchaseMissing') }] : []), { value: '', label: t('categoriesPage.noParent') }, ...purchases.map(purchaseLabel)]} />
       case 'currency':
         return <SelectField {...props} key={name} label={t('accounts.currency')} value={draft.currency} onChange={(e) => set({ currency: e.target.value })} options={currencies.map((c) => ({ value: c, label: c }))} />
       case 'direction':
@@ -166,7 +175,7 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
       {specs.slice(top).map(input)}
       <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => set({ occurred_on: e.target.value })} error={errors.occurred_on} />
       {purchase && <RefundWarning purchase={purchase} except={entry?.id} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
-      <Notes message={message ?? (draft.type === 'refund' && typed.refund_of && !purchase ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
+      <Notes message={message ?? (purchaseMissing ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
       <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
     </form>
   )

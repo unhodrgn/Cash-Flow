@@ -63,7 +63,8 @@ export function PersonField({ label, value, onChange, people, loans = [], error 
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              // 229: Safari ends the composition before it sends the Enter that did so.
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
               e.preventDefault() // would save the entry
               void add()
             }}

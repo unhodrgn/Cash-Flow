@@ -117,6 +117,68 @@ it('an edit can change the type', async () => {
   expect(bodies(PUT)).toMatchObject([{ type: 'transfer', from: 'a1', to: 'a2', amount: krw(9500) }])
 })
 
+it('an entry that becomes a purchase says that it was saved', async () => {
+  const h = handlers([entry({ type: 'lend', from: 'a1', counterparty_id: 'p1', amount: krw(5) }, { id: 'lunch' })])
+  const { [LIST]: list } = h
+  await openLunch({ ...h, [LIST]: async (body, req) => (await new Promise((resolve) => setTimeout(resolve, 20)), list(body, req)) })
+  click('Expense')
+  click('Save')
+  expect(await screen.findByText('Saved')).toBeTruthy()
+  expect(await screen.findByRole('link', { name: 'Record a refund' })).toBeTruthy()
+})
+
+it('an entry gets its account back after a look at another type', async () => {
+  const h = handlers([lunch({ event: { type: 'expense', from: 'card', paid_by: null, forgiven: null, category: 'food', amount: krw(9500) } }), { ...lunch(), id: 'other' }])
+  h.db.accounts.push(account({ id: 'card', name: 'Visa', kind: 'credit_card' }))
+  await openLunch(h)
+  click('Transfer')
+  expect(field('From').value).toBe('a1')
+  click('Expense')
+  expect(field('Paid from').value).toBe('card')
+})
+
+it('an entry is no purchase of its own refund', async () => {
+  await openLunch(handlers([lunch(), { ...lunch(), id: 'other', description: 'Dinner' }]))
+  type('Other kinds', 'refund')
+  expect(options('Purchase').join()).toContain('Dinner')
+  expect(options('Purchase').join()).not.toContain('Lunch')
+})
+
+it('a refund whose purchase does not load is not saved without it', async () => {
+  let down = true
+  const bill = lunch({ type: 'shared_expense', event: { type: 'shared_expense', from: 'a1', category: 'food', amount: krw(9500), others: [{ counterparty_id: 'p1', amount: krw(5000) }] } })
+  const back = { ...refund, event: { ...refund.event!, others: [{ counterparty_id: 'p1', amount: krw(200) }] } as Entry['event'] }
+  const h = handlers([bill, back])
+  const PUT_BACK = 'PUT /api/v1/entries/back'
+  start({ ...h, [LIST]: () => json(200, { items: [] }), 'GET /api/v1/entries/lunch': () => (down ? offline() : json(200, bill)), [PUT_BACK]: () => json(200, back) } as never)
+  renderAt('/entries/back')
+  await screen.findByRole('button', { name: 'Save' })
+  const missing = "Couldn't load the purchase of this refund"
+  expect(options('Purchase')).toEqual([missing, 'None'])
+  expect(field('Purchase').value).toBe('lunch')
+  click('Save')
+  expect(screen.getByRole('alert').textContent).toBe(missing)
+  expect(calls()).not.toContain(PUT_BACK)
+  // Save tries to load it again.
+  down = false
+  click('Save')
+  await waitFor(() => expect(field('Part of friend 1').value).toBe('200'))
+  click('Save')
+  await screen.findByText('Saved')
+  expect(bodies(PUT_BACK)).toMatchObject([{ refund_of: 'lunch', others: [{ counterparty_id: 'p1', amount: krw(200) }] }])
+})
+
+it('a refund can be parted from a purchase that does not load', async () => {
+  const PUT_BACK = 'PUT /api/v1/entries/back'
+  start({ ...handlers([refund]), 'GET /api/v1/entries/lunch': offline, [PUT_BACK]: () => json(200, refund) } as never)
+  renderAt('/entries/back')
+  await screen.findByRole('button', { name: 'Save' })
+  type('Purchase', '')
+  click('Save')
+  await screen.findByText('Saved')
+  expect(bodies(PUT_BACK)).toMatchObject([{ refund_of: null, category: 'uncategorised' }])
+})
+
 it('an entry keeps its own archived category, and gets no suggestion instead of an empty one', async () => {
   const gym = lunch({ event: { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'gym', amount: krw(1) } })
   await openLunch(handlers([gym]))
@@ -188,7 +250,14 @@ it('pick a category from the list', async () => {
   renderAt('/entries?status=to_confirm')
   const picker = within(await row(/Lunch/)).getByLabelText('Category') as HTMLSelectElement
   expect([...picker.options].map((o) => o.text)).toEqual(['Choose…', 'Food', 'Rent'])
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  // An arrow key goes through the choices one by one; only Save takes one.
+  fireEvent.change(picker, { target: { value: 'food' } })
   fireEvent.change(picker, { target: { value: 'rent' } })
+  expect(calls()).not.toContain(PUT)
+  const save = screen.getByRole('button', { name: 'Save' })
+  save.focus()
+  fireEvent.click(save)
   expect(await screen.findByText('No entries')).toBeTruthy()
   expect(bodies(PUT)).toEqual([{ ...unsorted.event, category: 'rent', description: 'Lunch', occurred_on: '2026-12-20' }])
   // The row went away with the focus.
@@ -203,8 +272,9 @@ it('a refused category says why in its row', async () => {
   renderAt('/entries?status=to_confirm')
   const li = await row(/Lunch/)
   fireEvent.change(within(li).getByLabelText('Category'), { target: { value: 'rent' } })
+  click('Save')
   expect((await within(li).findByRole('alert')).textContent).toMatch(/archived account or person/)
-  expect((within(li).getByLabelText('Category') as HTMLSelectElement).value).toBe('')
+  expect((within(li).getByLabelText('Category') as HTMLSelectElement).value).toBe('rent')
 })
 
 it('linked refund has no picker', async () => {

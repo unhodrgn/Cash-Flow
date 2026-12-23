@@ -32,14 +32,14 @@ export const useCategories = () => useLedgerQuery('categories', () => api.GET('/
 export type EntryFilter = { status?: 'to_confirm'; account_id?: string; counterparty_id?: string; refund_of?: string }
 
 /** Entries, newest first, in pages of 50. */
-export function useEntries(filter: EntryFilter = {}, enabled = true) {
+export function useEntries(filter: EntryFilter = {}) {
   const { data: me } = useMe()
   return useInfiniteQuery({
     queryKey: ['ledger', me?.id, 'entries', filter],
     queryFn: ({ pageParam: cursor }) => loaded('entries', api.GET('/api/v1/entries', { params: { query: { ...filter, cursor } } })),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next ?? undefined,
-    enabled: !!me && enabled,
+    enabled: !!me,
     ...loading,
   })
 }

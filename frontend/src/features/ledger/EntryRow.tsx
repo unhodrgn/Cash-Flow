@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { Button } from '@/components/ui/button'
 import { SelectField } from '@/features/auth/SelectField'
 import type { components } from '@/lib/api/schema'
 import { amountOf, detailOf, titleOf } from './entryView'
@@ -32,42 +33,44 @@ export function EntrySummary({ entry, filter = {} }: { entry: Entry; filter?: En
   )
 }
 
-/** Gives an entry its category at once. */
-function CategoryPicker({ entry, onPicked }: { entry: Entry; onPicked?: () => void }) {
+/** Gives an entry its category. Not at once: on a closed select each arrow key is a change. */
+function CategoryPicker({ entry, onFocusLost }: { entry: Entry; onFocusLost?: () => void }) {
   const { t } = useTranslation()
   const { data: categories = [] } = useCategories()
   const update = useUpdateEntry(entry.id)
   const { save, busy, fields, message } = useLedgerForm(['category'])
+  const box = useRef<HTMLDivElement>(null)
   const [picked, setPicked] = useState('')
 
-  async function pick(category: string) {
-    if (!category) return
-    setPicked(category)
+  async function pick() {
     const { event, occurred_on, description } = entry
-    const body = { ...event, category, occurred_on, description } as components['schemas']['NewEntryRequest']
-    if (await save(() => update(body))) onPicked?.()
-    else setPicked('')
+    const body = { ...event, category: picked, occurred_on, description } as components['schemas']['NewEntryRequest']
+    if (!(await save(() => update(body)))) return
+    // Not when the user went on to something else meanwhile. The row may still be there.
+    const focused = document.activeElement
+    if (focused === document.body || box.current?.contains(focused)) onFocusLost?.()
   }
 
   return (
-    <div className="flex flex-col gap-2 pb-3">
+    <div ref={box} className="flex flex-col gap-2 pb-3">
       <SelectField
         label={t('entry.fields.category')}
         value={picked}
         disabled={busy}
-        onChange={(e) => void pick(e.target.value)}
+        onChange={(e) => setPicked(e.target.value)}
         options={[{ value: '', label: t('entry.choose') }, ...categoriesFor({ kind: 'expense' }, categories).map((c) => ({ value: c.key, label: categoryName(t, categories, c) }))]}
         error={fields.category}
       />
       <Notes message={message} />
+      {picked && <Button disabled={busy} onClick={() => void pick()}>{t('settings.save')}</Button>}
     </div>
   )
 }
 
-type Props = { entry: Entry; filter: EntryFilter; onPicked?: () => void }
+type Props = { entry: Entry; filter: EntryFilter; onFocusLost?: () => void }
 
 /** One entry in a list. In the list "to confirm" its category can be picked in place. */
-export function EntryRow({ entry, filter, onPicked }: Props) {
+export function EntryRow({ entry, filter, onFocusLost }: Props) {
   const { t } = useTranslation()
   // A refund takes the category of its purchase, and then sends none of its own.
   const followed = entry.event?.type === 'refund' && entry.event.category == null ? entry.refund_of : undefined
@@ -80,7 +83,7 @@ export function EntryRow({ entry, filter, onPicked }: Props) {
         (followed ? (
           <Link to={`/entries/${followed}`} className="block pb-3 text-sm underline">{t('entry.followsPurchase')}</Link>
         ) : (
-          <CategoryPicker entry={entry} onPicked={onPicked} />
+          <CategoryPicker entry={entry} onFocusLost={onFocusLost} />
         ))}
     </li>
   )

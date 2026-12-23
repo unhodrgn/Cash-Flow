@@ -204,6 +204,21 @@ it('does not suggest an archived category', async () => {
   expect(field('Category').value).toBe('')
 })
 
+it('an account chosen by hand comes back with a type that can use it', async () => {
+  serve(handlers())
+  await open()
+  type('Paid from', 'card')
+  click('Transfer')
+  expect(field('From').value).toBe('a1')
+  click('Expense')
+  expect(field('Paid from').value).toBe('card')
+  // One chosen meanwhile counts.
+  click('Transfer')
+  type('From', 'a2')
+  click('Expense')
+  expect(field('Paid from').value).toBe('a2')
+})
+
 it('a friend paid', async () => {
   serve(handlers())
   await open()
@@ -254,6 +269,8 @@ it('adds a missing friend in place', async () => {
   type('Amount', '1000')
   type('Person', 'new')
   type('Name', 'Mai')
+  // This Enter only ends the input of Chinese text: Safari sends it when the composition is over.
+  expect(fireEvent.keyDown(field('Name'), { key: 'Enter', keyCode: 229 })).toBe(true)
   // Enter adds the person; it does not save the entry.
   expect(fireEvent.keyDown(field('Name'), { key: 'Enter' })).toBe(false)
   await waitFor(() => expect(field('Person').value).toBe('p9'))
@@ -589,8 +606,8 @@ it('a purchase that loads late still asks for the friends’ part', async () => 
   expect(screen.getByRole('alert').textContent).toBe("Couldn't load the purchase of this refund")
   down = false
   refocus()
-  await waitFor(() => expect(field('Purchase').value).toBe('dinner'))
-  expect(screen.queryByRole('alert')).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(field('Purchase').value).toBe('dinner')
   expect(field('Friend 1').value).toBe('p1')
   type('Amount', '6000')
   click('Save')

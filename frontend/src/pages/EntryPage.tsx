@@ -54,11 +54,12 @@ export default function EntryPage() {
   const { data: accounts, isError: noAccounts } = useAccounts()
   const { data: people, isError: noPeople } = usePeople()
   const purchase = !!entry && isPurchase(entry)
-  const refunds = useEntries({ refund_of: id }, purchase)
+  // Also for an entry that is no purchase: it may become one, and must not close its form to load them.
+  const refunds = useEntries({ refund_of: id })
   // Not found loads again too, and is no reason to blink.
   if (entry === null) return <NotFoundPage />
   if ((isError && !entry) || (noAccounts && !accounts) || (noPeople && !people)) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
-  if (isPending || !accounts || !people || (purchase && !refunds.isFetched)) return null
+  if (isPending || !accounts || !people || !refunds.isFetched) return null
 
   const hasRefunds = !!refunds.data?.pages[0].items.length
   const own = accountsOf(entry, accounts)

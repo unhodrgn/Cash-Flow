@@ -10,12 +10,12 @@ type Props = {
   limit?: number
   /** The page itself tells that a load failed. */
   quiet?: boolean
-  /** After a category was picked in a row, which then leaves the list "to confirm". */
-  onPicked?: () => void
+  /** A row that got its category leaves the list "to confirm", and takes the focus with it. */
+  onFocusLost?: () => void
 }
 
 /** Entries by date, newest first. */
-export function EntryList({ filter = {}, limit, quiet, onPicked }: Props) {
+export function EntryList({ filter = {}, limit, quiet, onFocusLost }: Props) {
   const { t, i18n } = useTranslation()
   const { data, isError, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useEntries(filter)
   // A row needs them for its names and for the sign of its amount.
@@ -32,7 +32,7 @@ export function EntryList({ filter = {}, limit, quiet, onPicked }: Props) {
         <section key={date}>
           <h3 className="text-sm text-muted-foreground">{formatDate(date, i18n.language)}</h3>
           <ul className="divide-y">
-            {entries.filter((e) => e.occurred_on === date).map((e) => <EntryRow key={e.id} entry={e} filter={filter} onPicked={onPicked} />)}
+            {entries.filter((e) => e.occurred_on === date).map((e) => <EntryRow key={e.id} entry={e} filter={filter} onFocusLost={onFocusLost} />)}
           </ul>
         </section>
       ))}
