@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod audit;
+pub mod budgets;
 pub mod categories;
 pub mod counterparties;
 pub mod entries;

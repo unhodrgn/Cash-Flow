@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM budgets\n             WHERE category_key = $1 AND currency = $2 AND effective_month = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bpchar",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b07eabed4096a646385698e73be1d40e8d1e89fb2ccaba9c3a2997b0a00358b2"
+}

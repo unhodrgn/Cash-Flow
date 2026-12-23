@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_budgets"];
+        put: operations["upsert_budget"];
+        post?: never;
+        delete: operations["delete_budget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -499,6 +515,30 @@ export interface components {
             converted?: components["schemas"]["ConvertedBalance"] | null;
             currencies: components["schemas"]["BalanceSheet"][];
         };
+        BudgetItem: {
+            budget?: components["schemas"]["Money"] | null;
+            category_key: string;
+            children: components["schemas"]["ChildTotal"][];
+            /** @description The `YYYY-MM` row where the active budget took effect. */
+            effective_month?: string | null;
+            own: components["schemas"]["Money"];
+            remaining?: components["schemas"]["Money"] | null;
+            spent: components["schemas"]["Money"];
+            status: components["schemas"]["BudgetStatus"];
+            /** Format: int64 */
+            used_percent?: number | null;
+        };
+        /**
+         * @description Evaluation status for a single category budget or unbudgeted spending row.
+         * @enum {string}
+         */
+        BudgetStatus: "ok" | "warning" | "over" | "unbudgeted";
+        BudgetsReport: {
+            /** @description Base currency first, then alphabetically. */
+            currencies: components["schemas"]["CurrencyBudget"][];
+            /** @description `YYYY-MM`. */
+            month: string;
+        };
         /** @description The managed cash of one currency in a period: `closing` = `opening` + `accounts_added` + `net`. */
         CashFlow: {
             /** @description The opening balances dated later in the period. */
@@ -617,6 +657,18 @@ export interface components {
         };
         CreateCounterparty: {
             name: string;
+        };
+        CurrencyBudget: {
+            currency: string;
+            items: components["schemas"]["BudgetItem"][];
+            total_budget: components["schemas"]["Money"];
+            total_remaining?: components["schemas"]["Money"] | null;
+            total_spent: components["schemas"]["Money"];
+            /**
+             * Format: int64
+             * @description `None` when no category in this currency has an active budget.
+             */
+            total_used_percent?: number | null;
         };
         /** @enum {string} */
         Database: "ok" | "unavailable";
@@ -1050,6 +1102,14 @@ export interface components {
             display_name?: string | null;
             locale?: string | null;
             timezone?: string | null;
+        };
+        UpsertBudget: {
+            /** Format: int64 */
+            amount_minor: number;
+            category_key: string;
+            currency: string;
+            /** @description `YYYY-MM`. */
+            month: string;
         };
     };
     responses: never;
@@ -1576,6 +1636,193 @@ export interface operations {
             };
             /** @description rate_limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_budgets: {
+        parameters: {
+            query: {
+                /** @description `YYYY-MM`. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Monthly budget-vs-actual grouped by currency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetsReport"];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upsert_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertBudget"];
+            };
+        };
+        responses: {
+            /** @description The evaluated budget item for the target month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetItem"];
+                };
+            };
+            /** @description invalid_body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_budget: {
+        parameters: {
+            query: {
+                category_key: string;
+                currency: string;
+                /** @description `YYYY-MM`. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Budget cleared from this month forward */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (category_key, currency)\n                  category_key,\n                  currency::text AS \"currency!\",\n                  effective_month,\n                  amount_minor\n           FROM budgets\n           WHERE effective_month <= $1\n           ORDER BY category_key, currency, effective_month DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budgets",
+            "name": "category_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "effective_month",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "budgets",
+            "name": "effective_month"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "budgets",
+            "name": "amount_minor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "f655ca5eb3a0d887093b8fd15bca1286929570e24d7320d7b646240b10ce75a5"
+}

@@ -362,14 +362,14 @@ pub struct ChildTotal {
     pub total: Money,
 }
 
-/// One item for each currency spent in, the base currency first, plus a converted total.
-pub async fn consumption(
+/// Consumption grouped by currency (base currency first) and top-level category.
+/// Shared by the consumption report and monthly budgets so figures always match identically.
+pub(crate) async fn consumption_by_currency(
     tx: &mut PgConnection,
     user_id: Uuid,
     from: Date,
     to: Date,
-) -> sqlx::Result<ConsumptionReport> {
-    let base = db::users::me(tx, user_id).await?.base_currency;
+) -> sqlx::Result<Vec<Consumption>> {
     let rows = sqlx::query!(
         r#"SELECT a.currency::text AS "currency!", a.category_key AS "key!",
                   parent.category_key AS "parent_key?", sum(p.amount_minor)::bigint AS "amount!"
@@ -387,7 +387,7 @@ pub async fn consumption(
     )
     .fetch_all(&mut *tx)
     .await?;
-    let currencies: Vec<Consumption> = rows
+    Ok(rows
         .chunk_by(|a, b| a.currency == b.currency)
         .map(|rows| {
             let money = |amount_minor: i64| Money {
@@ -428,7 +428,18 @@ pub async fn consumption(
                 categories,
             }
         })
-        .collect();
+        .collect())
+}
+
+/// One item for each currency spent in, the base currency first, plus a converted total.
+pub async fn consumption(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    from: Date,
+    to: Date,
+) -> sqlx::Result<ConsumptionReport> {
+    let base = db::users::me(tx, user_id).await?.base_currency;
+    let currencies = consumption_by_currency(tx, user_id, from, to).await?;
 
     let codes: Vec<&str> = currencies.iter().map(|c| c.currency.as_str()).collect();
     let today = db::users::today(tx, user_id).await?;

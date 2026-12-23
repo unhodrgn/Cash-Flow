@@ -1,5 +1,6 @@
 pub(crate) mod accounts;
 pub(crate) mod auth;
+pub(crate) mod budgets;
 pub(crate) mod categories;
 pub(crate) mod counterparties;
 pub(crate) mod entries;
@@ -37,6 +38,12 @@ pub fn router() -> Router<AppState> {
         .route(
             "/me",
             get(me::get_me).patch(me::patch_me).delete(me::delete_me),
+        )
+        .route(
+            "/budgets",
+            get(budgets::get)
+                .put(budgets::upsert)
+                .delete(budgets::delete),
         )
         .route("/accounts", get(accounts::list).post(accounts::create))
         .route("/accounts/{id}", patch(accounts::update))
