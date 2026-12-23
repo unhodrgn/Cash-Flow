@@ -335,5 +335,19 @@
     "date": "Ngày",
     "pairRate": "1 {{from}} = … {{to}}",
     "confirmDelete": "Xóa tỷ giá này?"
+  },
+  "privacy": {
+    "title": "Thông báo quyền riêng tư",
+    "intro": "Cash Flow là sổ thu chi cá nhân riêng tư dành cho bạn bè được mời. Dưới đây là cách dữ liệu của bạn được lưu trữ, bảo vệ và kiểm soát.",
+    "storedTitle": "Dữ liệu được lưu trữ",
+    "storedBody": "Chúng tôi lưu hồ sơ của bạn (tên hiển thị, email nếu có, ngôn ngữ, tiền tệ gốc và múi giờ), tài khoản, giao dịch, danh mục, người liên hệ và các tỷ giá bạn tự nhập. Mật khẩu chỉ được lưu dưới dạng băm Argon2id, và cookie phiên chỉ được lưu dưới dạng băm SHA-256.",
+    "accessTitle": "Ai có thể truy cập dữ liệu của bạn",
+    "accessBody": "Ứng dụng không có mã hóa đầu cuối (end-to-end encryption). Vì cơ sở dữ liệu chạy trên máy chủ, quản trị viên về mặt kỹ thuật có thể đọc được dữ liệu. Theo chính sách, quản trị viên không đọc sổ thu chi của người dùng và chỉ kiểm tra sự cố kỹ thuật khi bạn yêu cầu. Giữa các người dùng, PostgreSQL Row Level Security tách biệt từng sổ để người khác không thể đọc hay sửa dữ liệu của bạn.",
+    "thirdPartiesTitle": "Bên thứ ba và bản sao lưu",
+    "thirdPartiesBody": "Google và Kakao chỉ được kết nối khi bạn chọn đăng nhập hoặc liên kết tài khoản. Tỷ giá hằng ngày được lấy từ ExchangeRate-API mà không gửi kèm bất kỳ dữ liệu người dùng nào. Bản sao lưu cơ sở dữ liệu đã mã hóa được lưu ngoài máy chủ chỉ nhằm mục đích khôi phục khi có sự cố.",
+    "controlTitle": "Quyền kiểm soát của bạn",
+    "controlBody": "Dữ liệu thuộc về bạn. Bạn có thể xuất sổ thu chi và xóa vĩnh viễn tài khoản cùng toàn bộ dữ liệu trong phần Cài đặt.",
+    "backToLogin": "Quay lại đăng nhập",
+    "backToSettings": "Quay lại cài đặt"
   }
 }

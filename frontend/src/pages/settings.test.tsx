@@ -191,3 +191,9 @@ it('a session that ended sends save to the login page with a message', async () 
   expect(await screen.findByText('Your session has ended. Please log in again.')).toBeTruthy()
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
 })
+
+it('settings links to privacy', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings')
+  expect((await screen.findByRole('link', { name: 'Privacy notice' })).getAttribute('href')).toBe('/privacy')
+})

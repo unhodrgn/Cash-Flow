@@ -50,6 +50,9 @@ export default function LoginPage() {
         <p className="text-sm text-muted-foreground">
           {t('auth.noAccount')} <Link to="/signup" className="underline">{t('auth.signup')}</Link>
         </p>
+        <p className="text-sm text-muted-foreground">
+          <Link to="/privacy" className="underline">{t('privacy.title')}</Link>
+        </p>
       </CardContent>
     </Card>
   )

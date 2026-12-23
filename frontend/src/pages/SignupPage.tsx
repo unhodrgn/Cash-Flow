@@ -63,9 +63,10 @@ export default function SignupPage() {
           </Button>
         </form>
         <OAuthButtons invite={invite.trim()} />
-        <p className="text-sm text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
           <Link to="/login" className="underline">{t('auth.login')}</Link>
-        </p>
+          <Link to="/privacy" className="underline">{t('privacy.title')}</Link>
+        </div>
       </CardContent>
     </Card>
   )

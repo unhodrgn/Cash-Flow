@@ -335,5 +335,19 @@
     "date": "Date",
     "pairRate": "1 {{from}} = … {{to}}",
     "confirmDelete": "Delete this rate?"
+  },
+  "privacy": {
+    "title": "Privacy notice",
+    "intro": "Cash Flow is a private, invite-only personal finance ledger for friends. Here is how your data is stored, protected, and controlled.",
+    "storedTitle": "What is stored",
+    "storedBody": "We store your profile (display name, email if provided, language, base currency, and time zone), accounts, entries, categories, people, and any exchange rates you enter yourself. Passwords are stored only as Argon2id hashes, and session cookies only as SHA-256 hashes.",
+    "accessTitle": "Who can access your data",
+    "accessBody": "There is no end-to-end encryption. Because the database runs on our server, the administrator can technically read stored data. By policy, the administrator does not read users' ledgers and only inspects technical issues if you ask. Between users, PostgreSQL Row Level Security isolates each ledger so another user cannot read or change your data.",
+    "thirdPartiesTitle": "Third parties and backups",
+    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. Daily exchange rates are fetched from ExchangeRate-API without sending any user data. Encrypted database backups are stored off-server solely to restore service if something fails.",
+    "controlTitle": "Your control",
+    "controlBody": "Your data belongs to you. You can export your ledger and permanently delete your account along with all of its data from Settings.",
+    "backToLogin": "Back to log in",
+    "backToSettings": "Back to settings"
   }
 }

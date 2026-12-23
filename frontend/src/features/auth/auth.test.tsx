@@ -225,3 +225,12 @@ it('a language picked while /me is in flight is not undone by its reply', async 
   expect(await screen.findByText('Xin chào, Minh')).toBeTruthy()
   expect(i18n.language).toBe('vi')
 })
+
+it('login and signup link to privacy', async () => {
+  serve({ 'GET /api/v1/me': unauth })
+  renderAt('/login')
+  expect((await screen.findByRole('link', { name: 'Privacy notice' })).getAttribute('href')).toBe('/privacy')
+  cleanup()
+  renderAt('/signup')
+  expect((await screen.findByRole('link', { name: 'Privacy notice' })).getAttribute('href')).toBe('/privacy')
+})

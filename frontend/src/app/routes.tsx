@@ -13,6 +13,7 @@ import NewEntryPage from '@/pages/NewEntryPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PeoplePage from '@/pages/PeoplePage'
 import PersonPage from '@/pages/PersonPage'
+import PrivacyPage from '@/pages/PrivacyPage'
 import RatesPage from '@/pages/RatesPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SignupPage from '@/pages/SignupPage'
@@ -33,6 +34,7 @@ export const routes = [
       },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
+      { path: 'privacy', element: <PrivacyPage /> },
       {
         path: 'settings',
         element: (
