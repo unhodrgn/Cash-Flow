@@ -17,6 +17,7 @@ expect:
     balances: {deposit: 5000000}
     cash_outflow: 5000000
     closing_cash: 5000000
+    cash_rows: {deposit_paid: 5000000}
     income_total: 0
     consumption_total: 0
     net_worth: 10000000            # 5,000,000 cash + 5,000,000 deposit
@@ -25,6 +26,7 @@ expect:
     balances: {deposit: 0}
     cash_inflow: 5000000
     closing_cash: 10000000
+    cash_rows: {deposit_returned: 5000000}
     income_total: 0
     consumption_total: 0
     net_worth: 10000000

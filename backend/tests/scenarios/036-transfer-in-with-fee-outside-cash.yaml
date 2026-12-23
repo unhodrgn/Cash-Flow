@@ -1,0 +1,29 @@
+name: "Transfer into managed cash, fee paid outside it"
+description: >
+  Savings outside managed cash send money to the bank and pay the fee themselves. The fee is
+  consumption, but it never touches cash (decision 0003, Q23).
+
+start_date: 2026-01-01
+
+accounts:
+  - {alias: bank, kind: bank, currency: KRW, cash_scope: true, opening_balance: 1000000}
+  - {alias: savings, kind: bank, currency: KRW, cash_scope: false, opening_balance: 500000}
+
+events:
+  - {type: transfer, date: 2026-01-10, amount: 100000, from: savings, to: bank, fee: 500}
+
+expect:
+  - period: {from: 2026-01-01, to: 2026-01-31}
+    balances: {bank: 1100000, savings: 399500} # savings: 500,000 - 100,000 - 500 fee
+    opening_cash: 1000000
+    cash_inflow: 100000
+    cash_outflow: 0                # decision 0003, Q23: the savings account paid the fee
+    net_cash_flow: 100000
+    closing_cash: 1100000
+    cash_rows: {transfer_in: 100000}
+    income_total: 0
+    consumption_total: 500
+    consumption_by_category: {fees_interest: 500}
+    net_worth: 1499500             # 1,100,000 bank + 399,500 savings
+    must_not:
+      - "The 500 fee is not a cash outflow"

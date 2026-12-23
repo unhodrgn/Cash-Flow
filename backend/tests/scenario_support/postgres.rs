@@ -1,6 +1,6 @@
 //! Replays a scenario through the HTTP API and reads the rows back from Postgres.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::http::StatusCode;
@@ -10,9 +10,9 @@ use sqlx::PgPool;
 use time::Date;
 use uuid::Uuid;
 
-use super::figures::Row;
+use super::figures::{self, Row};
 use super::format::{Amount, Event, Scenario, kind};
-use crate::common::{post_entry, send, signed_up};
+use crate::common::{money as minor, post_entry, send, signed_up};
 
 fn money(amount: &Amount, currency: &str) -> Value {
     json!({ "amount_minor": amount.minor(currency), "currency": currency })
@@ -357,7 +357,56 @@ pub async fn rows(state: &AppState, owner: &PgPool, scenario: &Scenario) -> Vec<
 
     let rows = stored(&api, scenario).await;
     check_balances(&api, scenario, &rows).await;
+    check_reports(&api, scenario, &rows).await;
     rows
+}
+
+/// Every figure of the reports against `figures.rs`, for the period of each block, also figures that
+/// the block does not list.
+async fn check_reports(api: &Session, scenario: &Scenario, rows: &[Row]) {
+    for block in &scenario.expect {
+        let (from, to) = (block.period.from, block.period.to);
+        let at = format!("{}: {from}..{to}", scenario.file);
+        let uri = format!("/api/v1/reports/cash-flow?from={from}&to={to}");
+        let reports = api.get(&uri).await;
+        let reports = reports.as_array().unwrap();
+        let shown: BTreeSet<&str> = reports
+            .iter()
+            .map(|r| r["currency"].as_str().unwrap())
+            .collect();
+        let cash_accounts = scenario.accounts.iter().filter(|a| a.cash_scope);
+        let currencies: BTreeSet<&str> = cash_accounts.map(|a| a.currency.as_str()).collect();
+        assert_eq!(shown, currencies, "{at}");
+        assert_eq!(shown.len(), reports.len(), "{at}: a currency twice");
+        for report in reports {
+            let currency = report["currency"].as_str().unwrap();
+            let c = figures::cash(rows, from, to, currency);
+            for (field, expected) in [
+                ("opening", c.opening),
+                ("accounts_added", c.added),
+                ("inflow", c.inflow),
+                ("outflow", c.outflow),
+                ("net", c.inflow - c.outflow),
+                ("closing", c.closing),
+            ] {
+                assert_eq!(report[field], minor(expected, currency), "{at} {field}");
+            }
+            let mut table = BTreeMap::new();
+            for row in report["rows"].as_array().unwrap() {
+                let name = [&row["row"], &row["category_key"]]
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(".");
+                assert_eq!(row["amount"]["currency"], currency, "{at} {name}");
+                let amount = row["amount"]["amount_minor"].as_i64().unwrap();
+                let twice = table.insert(name, amount);
+                assert_eq!(twice, None, "{at}: a row twice in {table:?}");
+            }
+            let expected = figures::cash_rows(rows, from, to, currency);
+            assert_eq!(table, expected, "{at} {currency}");
+        }
+    }
 }
 
 /// Every posting of the user that is not void, as written: API responses are not trusted here.

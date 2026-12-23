@@ -18,6 +18,7 @@ expect:
     cash_inflow: 0
     cash_outflow: "1010.00"        # decision 0003, Q7 and Q8: 1000.00 exchanged + 10.00 fee
     closing_cash: "990.00"
+    cash_rows: {exchange_out: "1000.00", expense.fees_interest: "10.00"}
     income_total: 0
     consumption_total: "10.00"     # the fee only
     consumption_by_category: {fees_interest: "10.00"}
@@ -29,6 +30,7 @@ expect:
     cash_inflow: 190000            # decision 0003, Q7
     cash_outflow: 0                # decision 0003, Q8: the fee is paid in CNY
     closing_cash: 690000
+    cash_rows: {exchange_in: 190000}
     income_total: 0
     consumption_total: 0
     net_worth: 690000

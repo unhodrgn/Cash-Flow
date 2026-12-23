@@ -1,6 +1,8 @@
 use utoipa::OpenApi;
 
-use crate::routes::{accounts, auth, categories, counterparties, entries, health, me, oauth};
+use crate::routes::{
+    accounts, auth, categories, counterparties, entries, health, me, oauth, reports,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -28,6 +30,7 @@ use crate::routes::{accounts, auth, categories, counterparties, entries, health,
         categories::list,
         categories::create,
         categories::update,
+        reports::cash_flow,
         auth::signup,
         auth::login,
         auth::logout,

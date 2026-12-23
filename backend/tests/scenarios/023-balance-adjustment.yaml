@@ -17,6 +17,7 @@ expect:
     cash_outflow: 5000             # decision 0003, Q6: counted by its sign
     net_cash_flow: -5000           # decision 0003, Q6: its own row in net cash flow
     closing_cash: 995000
+    cash_rows: {adjustment_out: 5000}
     income_total: 0
     consumption_total: 0
     net_worth: 995000

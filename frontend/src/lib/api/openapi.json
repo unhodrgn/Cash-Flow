@@ -1857,6 +1857,79 @@
           }
         }
       }
+    },
+    "/api/v1/reports/cash-flow": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "cash_flow",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per currency with managed cash, the base currency first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CashFlow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1907,6 +1980,96 @@
             "description": "Its part that was there on `opened_on`."
           }
         }
+      },
+      "CashFlow": {
+        "type": "object",
+        "description": "The managed cash of one currency in a period: `closing` = `opening` + `accounts_added` + `net`.",
+        "required": [
+          "currency",
+          "opening",
+          "accounts_added",
+          "inflow",
+          "outflow",
+          "net",
+          "closing",
+          "rows"
+        ],
+        "properties": {
+          "accounts_added": {
+            "$ref": "#/components/schemas/Money",
+            "description": "The opening balances dated later in the period."
+          },
+          "closing": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "inflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/Money",
+            "description": "With the opening balances dated on the first day."
+          },
+          "outflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashFlowRow"
+            }
+          }
+        }
+      },
+      "CashFlowRow": {
+        "type": "object",
+        "required": [
+          "row",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Always above 0; the row says if the money came in or went out."
+          },
+          "category_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Of `income` its source, of `expense` its top-level category."
+          },
+          "row": {
+            "$ref": "#/components/schemas/CashRow"
+          }
+        }
+      },
+      "CashRow": {
+        "type": "string",
+        "description": "The rows of the cash-flow table in its order, as the view `cash_flow_lines` names them: up to\n`AdjustmentIn` money in, then money out.",
+        "enum": [
+          "income",
+          "collected",
+          "borrowed",
+          "refund",
+          "deposit_returned",
+          "exchange_in",
+          "transfer_in",
+          "adjustment_in",
+          "expense",
+          "card_payment",
+          "lent",
+          "repaid",
+          "deposit_paid",
+          "exchange_out",
+          "transfer_out",
+          "adjustment_out"
+        ]
       },
       "Category": {
         "type": "object",

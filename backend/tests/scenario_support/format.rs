@@ -230,6 +230,8 @@ pub struct Expect {
     pub cash_outflow: Option<Amount>,
     pub net_cash_flow: Option<Amount>,
     pub closing_cash: Option<Amount>,
+    /// Complete: a row that is not listed must not exist.
+    pub cash_rows: Option<BTreeMap<String, Amount>>,
     pub income_total: Option<Amount>,
     pub consumption_total: Option<Amount>,
     #[serde(default)]
@@ -245,6 +247,10 @@ pub struct Expect {
 pub struct Amount(String);
 
 impl Amount {
+    pub fn zero() -> Self {
+        Self("0".into())
+    }
+
     /// The value in the currency's minor unit.
     pub fn minor(&self, currency: &str) -> i64 {
         let decimals = match currency {

@@ -94,6 +94,10 @@ expect:
     cash_outflow: 0
     net_cash_flow: 0
     closing_cash: 0
+    cash_rows:               # every row of the cash-flow table that is not 0; a row left out is a failure
+      income.salary: 0       # income.<source> and expense.<top-level category>; also collected | borrowed |
+                             # refund | deposit_returned | exchange_in | transfer_in | adjustment_in | card_payment |
+                             # lent | repaid | deposit_paid | exchange_out | transfer_out | adjustment_out
     income_total: 0
     consumption_total: 0
     consumption_by_category: # rent | telecom | transport | education | living | food | coffee | household |

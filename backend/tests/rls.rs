@@ -16,6 +16,25 @@ async fn user(pool: &PgPool, name: &str) -> Uuid {
     .unwrap()
 }
 
+/// A view reads as its owner, past RLS, unless it is `security_invoker`.
+#[sqlx::test]
+async fn cash_flow_lines_are_isolated(pool: PgPool) {
+    let state = common::state(&pool).await;
+    let a = common::User::new(&state, &pool, "a@x.com").await;
+    let b = common::User::new(&state, &pool, "b@x.com").await;
+    let bank = a.bank().await;
+    a.saved(common::lunch(&bank, common::krw(9500))).await;
+    for (user, lines) in [(&a, 1), (&b, 0)] {
+        let id = common::uuid(&user.get("/api/v1/me").await["id"]);
+        let mut tx = user_tx(&state.pool, id).await.unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM cash_flow_lines")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(n, lines);
+    }
+}
+
 fn sqlstate(e: sqlx::Error) -> String {
     e.as_database_error()
         .and_then(|d| d.code().map(|c| c.to_string()))

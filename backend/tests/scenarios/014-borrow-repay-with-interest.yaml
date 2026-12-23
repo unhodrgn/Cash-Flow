@@ -21,6 +21,7 @@ expect:
     cash_outflow: 155000           # 150,000 principal + 5,000 interest
     net_cash_flow: 45000
     closing_cash: 1045000
+    cash_rows: {borrowed: 200000, repaid: 150000, expense.fees_interest: 5000}
     income_total: 0
     consumption_total: 5000
     consumption_by_category: {fees_interest: 5000}

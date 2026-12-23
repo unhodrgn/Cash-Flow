@@ -40,6 +40,7 @@ expect:
     cash_outflow: 440000
     net_cash_flow: 1080000
     closing_cash: 2080000
+    cash_rows: {income.salary: 1500000, collected: 20000, expense.rent: 350000, lent: 30000, card_payment: 60000}
     income_total: 1500000
     consumption_total: 450000
     consumption_by_category:

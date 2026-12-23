@@ -18,6 +18,7 @@ expect:
     cash_inflow: 4800000
     cash_outflow: 0                # decision 0003, Q5: the kept part never touches cash
     closing_cash: 5800000          # 1,000,000 + 4,800,000
+    cash_rows: {deposit_returned: 4800000}
     income_total: 0
     consumption_total: 200000      # decision 0003, Q5
     consumption_by_category: {rent: 200000}

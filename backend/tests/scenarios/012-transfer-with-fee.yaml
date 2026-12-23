@@ -17,6 +17,7 @@ expect:
     cash_inflow: 0                 # spec §2.4: internal transfers cancel
     cash_outflow: 500
     closing_cash: 499500           # 500,000 - 500 fee
+    cash_rows: {expense.fees_interest: 500}
     income_total: 0
     consumption_total: 500
     consumption_by_category: {fees_interest: 500}

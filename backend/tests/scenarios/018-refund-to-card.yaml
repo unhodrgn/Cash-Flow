@@ -18,6 +18,7 @@ expect:
     cash_inflow: 0
     cash_outflow: 0
     closing_cash: 1000000
+    cash_rows: {}
     income_total: 0
     consumption_total: 30000       # 50,000 - 20,000 refund
     consumption_by_category: {clothing: 30000}

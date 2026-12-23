@@ -19,6 +19,7 @@ expect:
     receivables: {friend_a: 30000}
     cash_outflow: 60000
     closing_cash: 940000
+    cash_rows: {expense.living: 30000, lent: 30000} # food is part of living
     income_total: 0
     consumption_total: 30000       # spec §6.2: my share only
     consumption_by_category: {food: 30000}
@@ -28,6 +29,7 @@ expect:
     receivables: {friend_a: 0}
     cash_inflow: 30000
     closing_cash: 970000
+    cash_rows: {collected: 30000}
     income_total: 0
     consumption_total: 0
     net_worth: 970000

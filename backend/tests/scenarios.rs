@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use cashflow_api::domain::{Kind, categories};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
-use scenario_support::figures::{cash, check, net_worth};
+use scenario_support::figures::{cash, cash_rows, check, net_worth};
 use scenario_support::format::{Amount, Event, Scenario, load_all, scenario_files};
 use scenario_support::{in_memory, postgres};
 use sqlx::PgPool;
@@ -254,6 +254,7 @@ expect:
     cash_outflow: =30
     net_cash_flow: =470
     closing_cash: =1970
+    cash_rows: {income.salary: =500, expense.living: =30}
     income_total: =500
     consumption_total: =50
     consumption_by_category: {food: =30, coffee: =20}
@@ -269,6 +270,7 @@ expect:
     cash_outflow: =8
     net_cash_flow: =-2
     closing_cash: =98
+    cash_rows: {borrowed: =6, lent: =8}
     income_total: =0
     consumption_total: =0
     net_worth: =100
@@ -309,13 +311,21 @@ fn check_detects_every_wrong_figure() {
                 "balances.card",
                 "receivables.friend_a",
                 "payables.friend_b",
+                "cash_rows.income.salary",
+                "cash_rows.expense.living",
                 "consumption_by_category.food",
                 "consumption_by_category.coffee",
             ][..],
         ),
         (
             "CNY",
-            &["balances.cny", "receivables.friend_a", "payables.friend_b"],
+            &[
+                "balances.cny",
+                "receivables.friend_a",
+                "payables.friend_b",
+                "cash_rows.borrowed",
+                "cash_rows.lent",
+            ],
         ),
     ];
     let mut every: Vec<String> = listed
@@ -342,6 +352,16 @@ fn check_detects_every_wrong_figure() {
         reported.sort();
         assert_eq!(reported, every, "by {by}");
     }
+}
+
+/// A row that the block does not list is reported too.
+#[test]
+fn cash_rows_are_complete() {
+    let yaml = bumped(EVERY_FIGURE, 0).replace("borrowed: 6, ", "");
+    let scenario = parse(&yaml);
+    let failures = check(&scenario, &in_memory::rows(&scenario));
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].ends_with("cash_rows.borrowed: expected 0, actual 600"));
 }
 
 #[test]
@@ -418,7 +438,7 @@ fn random_months(rng: &mut StdRng) -> String {
         } else {
             date(1, 1)
         };
-        let scope = !matches!(kind, "deposit" | "credit_card" | "loan") && rng.random_bool(0.8);
+        let scope = matches!(kind, "bank" | "cash" | "wallet") && rng.random_bool(0.8);
         let opening = rng.random_range(-1_000..=100_000);
         yaml += &format!(
             "  - {{alias: {alias}, kind: {kind}, currency: {currency}, cash_scope: {scope}, \
@@ -592,6 +612,9 @@ fn cash_identity_holds_for_random_months() {
                 let c = cash(&rows, from, to, currency);
                 let net = c.inflow - c.outflow;
                 assert_eq!(c.closing, c.opening + c.added + net, "{at}");
+                let table = cash_rows(&rows, from, to, currency);
+                assert!(table.values().all(|&amount| amount > 0), "{at}: {table:?}");
+                assert_eq!(table.values().sum::<i64>(), c.inflow + c.outflow, "{at}");
                 // Entries balance, so what is owned mirrors the other accounts.
                 let others: i64 = rows
                     .iter()
@@ -617,4 +640,23 @@ fn cash_identity_holds_for_random_months() {
     }
     // 16 event types and opening_balance.
     assert_eq!(event_types.len(), 17, "{event_types:?}");
+}
+
+/// The reports against `figures.rs`, on ledgers that nobody wrote by hand.
+#[sqlx::test]
+async fn random_ledgers_match_the_reports(pool: PgPool) {
+    let state = common::state(&pool).await;
+    let mut rng = StdRng::seed_from_u64(5);
+    for run in 0..3 {
+        let blocks = "expect:
+  - {period: {from: 2026-01-01, to: 2026-01-31}}
+  - {period: {from: 2026-02-01, to: 2026-02-28}}
+  - {period: {from: 2026-03-01, to: 2026-03-31}}";
+        let scenario = Scenario {
+            file: format!("random-{run}"),
+            ..parse(&random_months(&mut rng).replace("expect: []", blocks))
+        };
+        // Compares every report for every block.
+        postgres::rows(&state, &pool, &scenario).await;
+    }
 }

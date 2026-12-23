@@ -7,6 +7,7 @@ mod extract;
 pub(crate) mod health;
 pub(crate) mod me;
 pub(crate) mod oauth;
+pub(crate) mod reports;
 
 pub use extract::{ApiJson, ApiPath, ApiQuery};
 
@@ -47,6 +48,7 @@ pub fn router() -> Router<AppState> {
             get(counterparties::list).post(counterparties::create),
         )
         .route("/counterparties/{id}", patch(counterparties::update))
+        .route("/reports/cash-flow", get(reports::cash_flow))
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))

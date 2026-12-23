@@ -16,6 +16,7 @@ expect:
     cash_inflow: 20000             # spec §2.2: cash rises
     cash_outflow: 50000
     closing_cash: 970000           # 1,000,000 - 50,000 + 20,000
+    cash_rows: {refund: 20000, expense.living: 50000} # decision 0003, Q22
     income_total: 0
     consumption_total: 30000       # 50,000 - 20,000 refund
     consumption_by_category: {clothing: 30000}

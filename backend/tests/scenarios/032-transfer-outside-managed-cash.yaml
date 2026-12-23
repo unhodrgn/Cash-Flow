@@ -19,6 +19,7 @@ expect:
     cash_outflow: 100500           # spec §2.4: the money left managed cash, plus the fee
     net_cash_flow: -100500
     closing_cash: 899500           # 1,000,000 - 100,500
+    cash_rows: {transfer_out: 100000, expense.fees_interest: 500}
     income_total: 0
     consumption_total: 500
     consumption_by_category: {fees_interest: 500}

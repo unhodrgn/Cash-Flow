@@ -5,6 +5,7 @@ pub mod counterparties;
 pub mod entries;
 pub mod identities;
 pub mod invites;
+pub mod reports;
 pub mod sessions;
 pub mod users;
 

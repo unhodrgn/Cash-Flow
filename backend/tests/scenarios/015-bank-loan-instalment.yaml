@@ -16,6 +16,7 @@ expect:
     balances: {bank: 396000, loan: 900000} # loan: 1,000,000 - 100,000 principal
     cash_outflow: 104000           # 100,000 principal + 4,000 interest
     closing_cash: 396000
+    cash_rows: {repaid: 100000, expense.fees_interest: 4000}
     income_total: 0
     consumption_total: 4000
     consumption_by_category: {fees_interest: 4000}

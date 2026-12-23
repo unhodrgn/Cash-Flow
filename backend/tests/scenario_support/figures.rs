@@ -54,6 +54,68 @@ pub fn cash(rows: &[Row], from: Date, to: Date, currency: &str) -> Cash {
     }
 }
 
+/// The rows of the cash-flow table, all above 0: `income.<source>`, `expense.<top-level category>` or the
+/// row's name. By event type, on purpose unlike the view `cash_flow_lines`, which goes by account.
+pub fn cash_rows(rows: &[Row], from: Date, to: Date, currency: &str) -> BTreeMap<String, i64> {
+    let mut entries = BTreeMap::<usize, Vec<&Row>>::new();
+    for r in rows.iter().filter(|r| {
+        r.currency == currency
+            && r.date >= from
+            && r.date <= to
+            && r.event_type != "opening_balance"
+    }) {
+        entries.entry(r.entry).or_default().push(r);
+    }
+    let mut table = BTreeMap::<String, i64>::new();
+    let mut add = |row: &str, amount: i64| {
+        if amount != 0 {
+            *table.entry(row.into()).or_default() += amount;
+        }
+    };
+    for lines in entries.values() {
+        let net = total(lines.iter().copied().filter(|r| r.is_cash));
+        if net == 0 {
+            continue;
+        }
+        let of = |kind: Kind| lines.iter().find(|r| r.kind == kind);
+        let event = lines[0].event_type.as_str();
+        // What the user or a fee spent; the rest of the money went to the event's own row.
+        let mut spent = 0;
+        if let Some(expense) = of(Kind::Expense).filter(|_| net < 0) {
+            let key = expense.category_key.as_deref().unwrap();
+            let top = if LIVING.contains(&key) { "living" } else { key };
+            spent = expense.amount_minor;
+            add(&format!("expense.{top}"), spent);
+        }
+        let rest = net.abs() - spent;
+        match event {
+            "income" => {
+                let source = of(Kind::Income).unwrap().category_key.as_deref();
+                add(&format!("income.{}", source.unwrap()), rest);
+            }
+            "refund" => {
+                let theirs = -total(lines.iter().copied().filter(|r| r.kind == Kind::Receivable));
+                add("collected", theirs);
+                add("refund", rest - theirs);
+            }
+            "expense" => assert_eq!(rest, 0),
+            "shared_expense" | "pay_for" | "lend" => add("lent", rest),
+            "collect" => add("collected", rest),
+            "borrow" => add("borrowed", rest),
+            "repay" => add("repaid", rest),
+            "card_payment" | "deposit_paid" | "deposit_returned" => add(event, rest),
+            "transfer" | "exchange" | "adjustment" => {
+                add(
+                    &format!("{event}_{}", if net > 0 { "in" } else { "out" }),
+                    rest,
+                );
+            }
+            _ => panic!("{event} moves cash"),
+        }
+    }
+    table
+}
+
 /// Assets, receivables and debts at the end of `to`.
 pub fn net_worth(rows: &[Row], to: Date, currency: &str) -> i64 {
     total(rows.iter().filter(|r| {
@@ -91,6 +153,7 @@ pub fn check(scenario: &Scenario, rows: &[Row]) -> Vec<String> {
             cash_outflow,
             net_cash_flow,
             closing_cash,
+            cash_rows,
             income_total,
             consumption_total,
             consumption_by_category,
@@ -171,6 +234,21 @@ pub fn check(scenario: &Scenario, rows: &[Row]) -> Vec<String> {
         ] {
             if let Some(expected) = expected {
                 compare(field, expected, currency, actual);
+            }
+        }
+        if let Some(expected) = cash_rows {
+            let actual = self::cash_rows(rows, from, to, currency);
+            let none = Amount::zero();
+            for row in expected
+                .keys()
+                .chain(actual.keys().filter(|k| !expected.contains_key(*k)))
+            {
+                compare(
+                    &format!("cash_rows.{row}"),
+                    expected.get(row).unwrap_or(&none),
+                    currency,
+                    actual.get(row).copied().unwrap_or(0),
+                );
             }
         }
         for (category, expected) in consumption_by_category {

@@ -292,6 +292,22 @@ export interface paths {
         patch: operations["patch_me"];
         trace?: never;
     };
+    "/api/v1/reports/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cash_flow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -311,6 +327,32 @@ export interface components {
             /** @description Its part that was there on `opened_on`. */
             opening_balance: components["schemas"]["Money"];
         };
+        /** @description The managed cash of one currency in a period: `closing` = `opening` + `accounts_added` + `net`. */
+        CashFlow: {
+            /** @description The opening balances dated later in the period. */
+            accounts_added: components["schemas"]["Money"];
+            closing: components["schemas"]["Money"];
+            currency: string;
+            inflow: components["schemas"]["Money"];
+            net: components["schemas"]["Money"];
+            /** @description With the opening balances dated on the first day. */
+            opening: components["schemas"]["Money"];
+            outflow: components["schemas"]["Money"];
+            rows: components["schemas"]["CashFlowRow"][];
+        };
+        CashFlowRow: {
+            /** @description Always above 0; the row says if the money came in or went out. */
+            amount: components["schemas"]["Money"];
+            /** @description Of `income` its source, of `expense` its top-level category. */
+            category_key?: string | null;
+            row: components["schemas"]["CashRow"];
+        };
+        /**
+         * @description The rows of the cash-flow table in its order, as the view `cash_flow_lines` names them: up to
+         *     `AdjustmentIn` money in, then money out.
+         * @enum {string}
+         */
+        CashRow: "income" | "collected" | "borrowed" | "refund" | "deposit_returned" | "exchange_in" | "transfer_in" | "adjustment_in" | "expense" | "card_payment" | "lent" | "repaid" | "deposit_paid" | "exchange_out" | "transfer_out" | "adjustment_out";
         Category: {
             /** @description Only hides it from the pickers; entries may still use it. */
             archived: boolean;
@@ -2162,6 +2204,56 @@ export interface operations {
             };
             /** @description validation */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cash_flow: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per currency with managed cash, the base currency first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlow"][];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
