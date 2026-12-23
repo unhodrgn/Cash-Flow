@@ -709,3 +709,58 @@ async fn converted_names_its_rates(pool: PgPool) {
         }])
     );
 }
+
+#[sqlx::test]
+async fn running_month_uses_todays_rate(pool: PgPool) {
+    let s = state(&pool).await;
+    let u = User::new(&s, &pool, "a@x.com").await;
+    base_currency(&u, "KRW").await;
+    let id: uuid::Uuid = u.get("/api/v1/me").await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut tx = cashflow_api::db::user_tx(&s.pool, id).await.unwrap();
+    let today = cashflow_api::db::users::today(&mut tx, id).await.unwrap();
+    drop(tx);
+    let tomorrow = today.next_day().unwrap();
+    let today_s = today.to_string();
+    let tomorrow_s = tomorrow.to_string();
+
+    cash(&u, "krw", krw(0), &today_s).await;
+    let cny = cash(&u, "cny", money(10_000, "CNY"), &today_s).await;
+    let meal = event(
+        "expense",
+        json!({"from": cny, "category": "food", "amount": money(1_000, "CNY")}),
+    );
+    u.saved(dated(&today_s, meal)).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    let today_rates = [
+        ("KRW", "1330".parse().unwrap()),
+        ("VND", "26000".parse().unwrap()),
+        ("CNY", "7".parse().unwrap()),
+    ];
+    let tomorrow_rates = [
+        ("KRW", "1400".parse().unwrap()),
+        ("VND", "26000".parse().unwrap()),
+        ("CNY", "7".parse().unwrap()),
+    ];
+    cashflow_api::db::fx::store(&mut conn, today, &today_rates)
+        .await
+        .unwrap();
+    cashflow_api::db::fx::store(&mut conn, tomorrow, &tomorrow_rates)
+        .await
+        .unwrap();
+
+    let period = format!("from={today_s}&to={tomorrow_s}");
+    let cf = cash_flow(&u, &period).await;
+    assert_eq!(cf["converted"]["rates"][0]["date"], today_s);
+    assert_eq!(cf["converted"]["rates"][0]["rate"], "190");
+    assert_eq!(cf["converted"]["closing"], krw(17_100));
+
+    let spent = consumption(&u, &period).await;
+    assert_eq!(spent["converted"]["rates"][0]["date"], today_s);
+    assert_eq!(spent["converted"]["rates"][0]["rate"], "190");
+    assert_eq!(spent["converted"]["total"], krw(1_900));
+}

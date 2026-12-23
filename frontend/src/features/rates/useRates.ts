@@ -4,8 +4,15 @@ import { loaded, loading, useLedgerQuery } from '@/features/ledger/useLedger'
 import { api } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema'
 
-export const useRates = (on: string) =>
-  useLedgerQuery(`rates ${on}`, () => api.GET('/api/v1/rates', { params: { query: { on } } }))
+export function useRates(on: string) {
+  const { data: me } = useMe()
+  return useQuery({
+    queryKey: ['ledger', me?.id, 'rates', me?.base_currency, on],
+    queryFn: () => loaded('rates', api.GET('/api/v1/rates', { params: { query: { on } } })),
+    enabled: !!me,
+    ...loading,
+  })
+}
 
 export const useOwnRates = () => useLedgerQuery('own-rates', () => api.GET('/api/v1/rates/own'))
 

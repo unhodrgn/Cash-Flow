@@ -723,3 +723,58 @@ it('a month without a rate shows a dash', async () => {
   expect(row('Effect of exchange rates')).toEqual(['–', '–', '–', '–', '–', '+₩10,000'])
   expect(row('CNY rate')).toEqual(['–', '–', '–', '–', '–', '1 CNY = 200 KRW · Jan 31, 2026 · your rate'])
 })
+
+it('changing base currency reloads converted totals', async () => {
+  let profile = { ...me }
+  serve({
+    'GET /api/v1/me': () => json(200, profile),
+    'PATCH /api/v1/me': (body) => {
+      profile = { ...profile, ...(body as object) }
+      return json(200, profile)
+    },
+    [BALANCE_SHEET]: () =>
+      json(200, {
+        currencies: [endOfJanuary, cnySheet],
+        converted:
+          profile.base_currency === 'CNY'
+            ? {
+                assets: { amount_minor: 694000, currency: 'CNY' },
+                liabilities: { amount_minor: 5000, currency: 'CNY' },
+                net_worth: { amount_minor: 689000, currency: 'CNY' },
+                rates: [rate('CNY', 'KRW', '200', '2026-01-31')],
+              }
+            : {
+                assets: krw(1388000),
+                liabilities: krw(10000),
+                net_worth: krw(1378000),
+                rates: [rate('CNY', 'KRW', '200', '2026-01-31')],
+              },
+      }),
+  })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  expect(await screen.findByRole('heading', { name: 'Total in KRW' })).toBeTruthy()
+  expect(screen.getByText('₩1,388,000')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+  await screen.findByRole('button', { name: 'Save' })
+  type('Base currency', 'CNY')
+  click('Save')
+  await screen.findByText('Saved')
+
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Reports' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Net worth' }))
+  expect(await screen.findByRole('heading', { name: 'Total in CNY' })).toBeTruthy()
+  expect(await screen.findByText('CN¥6,940.00')).toBeTruthy()
+  expect(screen.queryByText('₩1,388,000')).toBeNull()
+})
+
+it('base currency this month and missing rate in compared month', async () => {
+  startSpending({
+    [DECEMBER]: { currencies: [spent([['rent', 100]])], converted: null },
+    '2026-11-01..2026-11-23': { currencies: [cnySpent(1000)], converted: null },
+  })
+  renderAt('/reports/spending')
+  expect(await screen.findByRole('heading', { name: 'Total in KRW' })).toBeTruthy()
+  expect(screen.getByText('There is no exchange rate yet')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+})

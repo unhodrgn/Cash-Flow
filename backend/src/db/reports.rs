@@ -262,8 +262,10 @@ pub async fn cash_flow(
     }
 
     let codes: Vec<&str> = currencies.iter().map(|c| c.currency.as_str()).collect();
-    let converted = if let Some(to_rates) = lookup_rates(tx, &codes, &base, to).await? {
-        let open_date = from.previous_day().unwrap_or(from);
+    let today = db::users::today(tx, user_id).await?;
+    let end_date = to.min(today);
+    let converted = if let Some(to_rates) = lookup_rates(tx, &codes, &base, end_date).await? {
+        let open_date = from.previous_day().unwrap_or(from).min(today);
         if let Some(open_rates) = lookup_rates(tx, &codes, &base, open_date).await? {
             convert_cash_flow(&currencies, &internals, &open_rates, &to_rates, &base)
         } else {
@@ -429,7 +431,8 @@ pub async fn consumption(
         .collect();
 
     let codes: Vec<&str> = currencies.iter().map(|c| c.currency.as_str()).collect();
-    let converted = lookup_rates(tx, &codes, &base, to)
+    let today = db::users::today(tx, user_id).await?;
+    let converted = lookup_rates(tx, &codes, &base, to.min(today))
         .await?
         .and_then(|rates| {
             let totals: Vec<Money> = currencies.iter().map(|c| c.total.clone()).collect();

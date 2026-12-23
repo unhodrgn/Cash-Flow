@@ -102,11 +102,11 @@ it('deletes after asking', async () => {
   await screenFind('1 CNY = 195.5 KRW')
 
   confirm.mockReturnValueOnce(false)
-  click('Delete')
+  click('Delete: 1 CNY = 195.5 KRW · Dec 20, 2026')
   expect(calls()).not.toContain('DELETE /api/v1/rates/own/o1')
 
   confirm.mockReturnValueOnce(true)
-  click('Delete')
+  click('Delete: 1 CNY = 195.5 KRW · Dec 20, 2026')
   await vi.waitFor(() => expect(calls()).toContain('DELETE /api/v1/rates/own/o1'))
 })
 

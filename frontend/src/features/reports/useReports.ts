@@ -1,7 +1,7 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { useMe } from '@/features/auth/useMe'
-import { loaded, loading, useLedgerQuery } from '@/features/ledger/useLedger'
+import { loaded, loading } from '@/features/ledger/useLedger'
 import { api } from '@/lib/api/client'
 import { addMonths, rangeOf } from './months'
 
@@ -19,7 +19,7 @@ export function useCashFlow(months: string[]) {
   const { data: me } = useMe()
   const queries = useQueries({
     queries: months.map((month) => ({
-      queryKey: ['ledger', me?.id, 'cash-flow', month],
+      queryKey: ['ledger', me?.id, 'cash-flow', me?.base_currency, month],
       queryFn: () => loaded('cash flow', api.GET('/api/v1/reports/cash-flow', { params: { query: rangeOf(month) } })),
       enabled: !!me,
       ...loading,
@@ -32,7 +32,22 @@ export function useCashFlow(months: string[]) {
   }
 }
 
-export const useConsumption = (range: { from: string; to: string }) =>
-  useLedgerQuery(`consumption ${range.from}..${range.to}`, () => api.GET('/api/v1/reports/consumption', { params: { query: range } }))
-export const useBalanceSheet = (on: string) =>
-  useLedgerQuery(`balance sheet ${on}`, () => api.GET('/api/v1/reports/balance-sheet', { params: { query: { on } } }))
+export function useConsumption(range: { from: string; to: string }) {
+  const { data: me } = useMe()
+  return useQuery({
+    queryKey: ['ledger', me?.id, 'consumption', me?.base_currency, range.from, range.to],
+    queryFn: () => loaded('consumption', api.GET('/api/v1/reports/consumption', { params: { query: range } })),
+    enabled: !!me,
+    ...loading,
+  })
+}
+
+export function useBalanceSheet(on: string) {
+  const { data: me } = useMe()
+  return useQuery({
+    queryKey: ['ledger', me?.id, 'balance-sheet', me?.base_currency, on],
+    queryFn: () => loaded('balance sheet', api.GET('/api/v1/reports/balance-sheet', { params: { query: { on } } })),
+    enabled: !!me,
+    ...loading,
+  })
+}

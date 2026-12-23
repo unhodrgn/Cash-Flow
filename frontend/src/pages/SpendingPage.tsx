@@ -56,7 +56,7 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
       <Notes message={message()} />
       {data?.length === 0 && <p className="text-muted-foreground">{t('reports.noSpending')}</p>}
       {data && data.length > 0 && (spentHasForeign || comparedHasForeign) && (
-        currentTotal ? (
+        currentTotal && (spent.data?.converted || comparedData?.converted) ? (
           <Converted title={t('reports.totalInCurrency', { currency: base })} rates={rateNotes}>
             <div className="tabular-nums">
               <p className="font-medium">{total({ from: range.from, to: shownTo }, currentTotal.amount_minor, currentTotal.currency)}</p>

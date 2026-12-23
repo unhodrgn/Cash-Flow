@@ -57,16 +57,17 @@ function Rates({ me }: { me: components['schemas']['Me'] }) {
           <h2 id="own-rates" className="font-medium">{t('rates.ownTitle')}</h2>
           <Notes message={deleteError} />
           <ul className="divide-y">
-            {ownRates.map((rate) => (
-              <li key={rate.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="min-w-0 text-sm wrap-anywhere">
-                  1 {rate.from} = {formatRate(rate.rate, i18n.language)} {rate.to} · {formatDate(rate.date, i18n.language)}
-                </span>
-                <Button variant="outline" disabled={busy} onClick={() => remove(rate.id)}>
-                  {t('entry.delete')}
-                </Button>
-              </li>
-            ))}
+            {ownRates.map((rate) => {
+              const label = `1 ${rate.from} = ${formatRate(rate.rate, i18n.language)} ${rate.to} · ${formatDate(rate.date, i18n.language)}`
+              return (
+                <li key={rate.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="min-w-0 text-sm wrap-anywhere">{label}</span>
+                  <Button variant="outline" aria-label={`${t('entry.delete')}: ${label}`} disabled={busy} onClick={() => remove(rate.id)}>
+                    {t('entry.delete')}
+                  </Button>
+                </li>
+              )
+            })}
           </ul>
         </section>
       )}
