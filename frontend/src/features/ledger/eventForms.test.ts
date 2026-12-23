@@ -79,21 +79,21 @@ it('a fee of 0 is no fee', () => {
 
 it("reads the friends' parts: a blank row is nobody, half a row is an error", () => {
   const bill = { ...lunch, type: 'shared_expense' as const }
-  const none = { person: '', amount: '' }
+  const none = { id: 'x', person: '', amount: '' }
   expect(toRequest({ ...bill, others: [none] }, accounts).errors).toEqual({ others: 'required' })
-  expect(toRequest({ ...bill, others: [{ person: 'p1', amount: '' }] }, accounts).errors).toEqual({ others: 'required' })
-  expect(toRequest({ ...bill, others: [{ person: '', amount: '100' }] }, accounts).errors).toEqual({ others: 'required' })
-  expect(toRequest({ ...bill, others: [{ person: 'p1', amount: '1.5' }] }, accounts).errors).toEqual({ others: 'invalid' })
-  expect(toRequest({ ...bill, others: [{ person: 'p1', amount: '4,000' }, none] }, accounts).body).toMatchObject({ others: [{ counterparty_id: 'p1', amount: krw(4000) }] })
+  expect(toRequest({ ...bill, others: [{ id: '1', person: 'p1', amount: '' }] }, accounts).errors).toEqual({ others: 'required' })
+  expect(toRequest({ ...bill, others: [{ id: '1', person: '', amount: '100' }] }, accounts).errors).toEqual({ others: 'required' })
+  expect(toRequest({ ...bill, others: [{ id: '1', person: 'p1', amount: '1.5' }] }, accounts).errors).toEqual({ others: 'invalid' })
+  expect(toRequest({ ...bill, others: [{ id: '1', person: 'p1', amount: '4,000' }, none] }, accounts).body).toMatchObject({ others: [{ counterparty_id: 'p1', amount: krw(4000) }] })
 })
 
 it('a friend with no part in a refund is left out', () => {
-  const refund = { ...lunch, type: 'refund' as const, refund_of: 'e9', category: '', others: [{ person: 'p1', amount: '0' }] }
+  const refund = { ...lunch, type: 'refund' as const, refund_of: 'e9', category: '', others: [{ id: '1', person: 'p1', amount: '0' }] }
   expect(toRequest(refund, accounts).body).toMatchObject({ others: [], category: null })
 })
 
 it('my part is what the friends leave', () => {
-  const row = (amount: string) => ({ person: 'p1', amount })
+  const row = (amount: string) => ({ id: '1', person: 'p1', amount })
   expect(myPart({ ...lunch, others: [row('4,000'), row('')] }, 'KRW')).toBe(5500)
   expect(myPart({ ...lunch, amount: 'x' }, 'KRW')).toBeNull()
   expect(myPart({ ...lunch, others: [row('x')] }, 'KRW')).toBeNull()

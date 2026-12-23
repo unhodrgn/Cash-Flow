@@ -198,6 +198,7 @@
     "removeFriend": "Bỏ người {{n}}",
     "myPart": "Phần của bạn: {{amount}}",
     "refundsAbove": "Tổng tiền hoàn đã nhiều hơn giá của khoản chi này ({{price}}). Bạn vẫn có thể lưu.",
+    "purchaseMissing": "Không tải được khoản chi được hoàn",
     "description": "Nội dung",
     "saved": "Đã lưu: {{what}} · {{amount}}",
     "types": {

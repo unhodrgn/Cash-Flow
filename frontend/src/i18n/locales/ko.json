@@ -198,6 +198,7 @@
     "removeFriend": "친구 {{n}} 빼기",
     "myPart": "내 몫: {{amount}}",
     "refundsAbove": "환불 합계가 이 지출의 금액 {{price}}보다 많습니다. 그래도 저장할 수 있습니다.",
+    "purchaseMissing": "환불받은 지출을 불러오지 못했습니다",
     "description": "내용",
     "saved": "저장됨: {{what}} · {{amount}}",
     "types": {

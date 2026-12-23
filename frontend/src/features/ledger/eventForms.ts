@@ -34,7 +34,8 @@ export type Draft = {
   currency: string
   category: string
   refund_of: string
-  others: { person: string; amount: string }[]
+  /** `id` tells the rows apart on the screen. */
+  others: { id: string; person: string; amount: string }[]
   direction: Schemas['Direction']
 }
 
@@ -108,9 +109,8 @@ export function offered(typed: Draft, { accounts, people, categories, purchases 
   const purchase = typed.type === 'refund' ? purchases.find((p) => p.id === typed.refund_of) : undefined
   const draft = { ...typed, refund_of: purchase?.id ?? '', account: accepts(typed.type, typed.account, accounts) ? typed.account : '' }
   const isOpen = (id: string) => people.some((p) => p.id === id && !p.archived)
-  if (!eventForms[draft.type].some((f) => f.input === 'others') || (draft.type === 'refund' && !purchase)) draft.others = []
-  draft.others = draft.others.map((o) => (isOpen(o.person) ? o : { ...o, person: '' }))
   const fields = fieldsFor(draft, accounts, purchase)
+  draft.others = fields.some((f) => f.input === 'others') ? draft.others.map((o) => (isOpen(o.person) ? o : { ...o, person: '' })) : []
 
   const second = fields.find((f) => f.input === 'account' && f.key === 'second') as AccountField | undefined
   if (!second || !accountsFor(second, draft, accounts).some((a) => a.id === draft.second)) draft.second = ''
@@ -184,12 +184,11 @@ export function toRequest(draft: Draft, accounts: Account[]): { body: Schemas['N
     } else if (field.input === 'direction') {
       event.direction = draft.direction
     } else if (field.input === 'others') {
-      // A refund keeps a blank row, as an error: it stands for a friend of the bill whose part is not known.
-      const rows = draft.others.filter((o) => draft.type === 'refund' || o.person || o.amount.trim())
-      const parts = rows.map((o) => ({ counterparty_id: chosen(name, o.person), amount: amountOf(name, o.amount, currency) }))
+      // In a refund, a friend without a part is typed as 0. A blank row stays, as an error: it stands for a friend
+      // of the bill whose part is not known.
+      const rows = draft.others.filter((o) => (draft.type === 'refund' ? parseAmount(o.amount, currency) !== 0 : o.person || o.amount.trim()))
+      event.others = rows.map((o) => ({ counterparty_id: chosen(name, o.person), amount: amountOf(name, o.amount, currency) }))
       if (draft.type === 'shared_expense' && rows.length === 0) errors[name] = 'required'
-      // A friend without a part in the refund is typed as 0.
-      event.others = draft.type === 'refund' ? parts.filter((o) => o.amount?.amount_minor !== 0) : parts
     }
   }
 
@@ -232,7 +231,7 @@ export function toDraft(entry: Entry): Draft {
   if (event.type === 'refund') draft.refund_of = event.refund_of ?? ''
   if (event.type === 'opening_balance') draft.direction = event.direction
   if ('others' in event) {
-    draft.others = (event.others ?? []).map((o) => ({ person: o.counterparty_id, amount: amountText(o.amount.amount_minor, o.amount.currency) }))
+    draft.others = (event.others ?? []).map((o, i) => ({ id: `${i}`, person: o.counterparty_id, amount: amountText(o.amount.amount_minor, o.amount.currency) }))
   }
   return draft
 }

@@ -20,7 +20,8 @@ type Props = {
   error?: string
 }
 
-const blank = { person: '', amount: '' }
+const blank = { id: 'blank', person: '', amount: '' }
+let added = 0
 const orBlank = (others: Others) => (others.length > 0 ? others : [blank])
 
 /** Each friend's part of a bill or its refund. The user's own part is the rest. */
@@ -28,24 +29,29 @@ export function OthersField({ value, onChange, people, currency, myPart, error }
   const { t, i18n } = useTranslation()
   const errorId = useId()
   const rows = orBlank(value)
-  const change = (i: number, part: Partial<Others[number]>) => onChange((now) => orBlank(now).map((row, j) => (i === j ? { ...row, ...part } : row)))
+  const change = (id: string, part: Partial<Others[number]>) => onChange((now) => orBlank(now).map((row) => (row.id === id ? { ...row, ...part } : row)))
+
+  function addRow() {
+    const row = { ...blank, id: `added-${++added}` }
+    onChange((now) => [...orBlank(now), row])
+  }
 
   return (
     <fieldset aria-describedby={error ? errorId : undefined} className="flex flex-col gap-4 rounded-lg border p-3">
       <legend className="px-1 text-sm font-medium">{t('entry.friends')}</legend>
       {rows.map((row, i) => (
-        <div key={i} className="flex flex-col gap-4 border-b pb-4">
-          <PersonField label={t('entry.friend', { n: i + 1 })} value={row.person} onChange={(person) => change(i, { person })} people={people} />
-          <MoneyField label={t('entry.friendPart', { n: i + 1 })} currency={currency} value={row.amount} onChange={(amount) => change(i, { amount })} />
+        <div key={row.id} className="flex flex-col gap-4 border-b pb-4">
+          <PersonField label={t('entry.friend', { n: i + 1 })} value={row.person} onChange={(person) => change(row.id, { person })} people={people} />
+          <MoneyField label={t('entry.friendPart', { n: i + 1 })} currency={currency} value={row.amount} onChange={(amount) => change(row.id, { amount })} />
           {rows.length > 1 && (
-            <Button variant="ghost" size="sm" className="self-start" onClick={() => onChange((now) => now.filter((_, j) => i !== j))}>
+            <Button variant="ghost" size="sm" className="self-start" onClick={() => onChange((now) => now.filter(({ id }) => id !== row.id))}>
               <X aria-hidden />
               {t('entry.removeFriend', { n: i + 1 })}
             </Button>
           )}
         </div>
       ))}
-      <Button variant="outline" onClick={() => onChange((now) => [...orBlank(now), blank])}>{t('entry.addFriend')}</Button>
+      <Button variant="outline" onClick={addRow}>{t('entry.addFriend')}</Button>
       {myPart !== null && <p className="text-sm tabular-nums">{t('entry.myPart', { amount: formatMoney({ amount_minor: myPart, currency }, i18n.language) })}</p>}
       {error && <p id={errorId} className="text-sm text-destructive">{t(`fieldErrors.${error}`, { defaultValue: t('fieldErrors.invalid') })}</p>}
     </fieldset>

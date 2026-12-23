@@ -198,6 +198,7 @@
     "removeFriend": "Remove friend {{n}}",
     "myPart": "Your part: {{amount}}",
     "refundsAbove": "The refunds are now more than the price of the purchase, {{price}}. You can still save.",
+    "purchaseMissing": "Couldn't load the purchase of this refund",
     "description": "Description",
     "saved": "Saved: {{what}} · {{amount}}",
     "types": {

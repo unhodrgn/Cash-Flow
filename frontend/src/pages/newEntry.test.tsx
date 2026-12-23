@@ -1,5 +1,6 @@
 import { account, bodies, calls, click, describedBy, entry, failure, idempotencyKeys, json, me, person, renderAt, serve, type } from '@/test/app'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { components } from '@/lib/api/schema'
 
@@ -556,4 +557,92 @@ it('a refund never takes the whole for mine when the friend of the bill cannot b
   click('Save')
   expect(friendsError()).toBe('Required')
   expect(calls()).not.toContain(ENTRY)
+})
+
+it('parts typed for a bill are not sent with a refund that does not show them', async () => {
+  serve(withRefunds([lunch]))
+  await open('/entries/new?type=refund&refund_of=lunch')
+  type('Other kinds', 'shared_expense')
+  type('Friend 1', 'p1')
+  type('Part of friend 1', '5000')
+  type('Other kinds', 'refund')
+  expect(field('Purchase').value).toBe('lunch')
+  expect(screen.queryByLabelText('Friend 1')).toBeNull()
+  type('Amount', '9500')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'lunch', others: [] }])
+})
+
+/** What coming back to the window does: stale queries load again. */
+function refocus() {
+  focusManager.setFocused(false)
+  focusManager.setFocused(true)
+}
+
+it('a purchase that loads late still asks for the friends’ part', async () => {
+  let down = true
+  serve({ ...withRefunds([]), 'GET /api/v1/entries/dinner': () => (down ? offline() : json(200, dinner)) })
+  await open('/entries/new?type=refund&refund_of=dinner')
+  expect(screen.getByRole('alert').textContent).toBe("Couldn't load the purchase of this refund")
+  down = false
+  refocus()
+  await waitFor(() => expect(field('Purchase').value).toBe('dinner'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(field('Friend 1').value).toBe('p1')
+  type('Amount', '6000')
+  click('Save')
+  expect(friendsError()).toBe('Required')
+  expect(calls()).not.toContain(ENTRY)
+})
+
+it('a removed row takes its unfinished new friend with it', async () => {
+  let release: (() => void) | undefined
+  serve({ ...handlers(), [PERSON]: () => new Promise((r) => (release = () => r(json(201, person({ id: 'p1' }))))) })
+  await open('/entries/new?type=shared_expense')
+  type('Friend 1', 'new')
+  type('Name', 'Lan')
+  click('Add another friend')
+  type('Friend 2', 'p2')
+  type('Part of friend 2', '10000')
+  click('Add person')
+  await waitFor(() => expect(release).toBeDefined())
+  click('Remove friend 1')
+  expect(field('Friend 1').value).toBe('p2')
+  expect(screen.queryByLabelText('Name')).toBeNull()
+  release!()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(field('Friend 1').value).toBe('p2')
+  expect(field('Part of friend 1').value).toBe('10000')
+})
+
+it('a friend who is archived can have no part in a refund', async () => {
+  const bill = entry({ type: 'shared_expense', from: 'a1', category: 'food', amount: krw(100), others: [{ counterparty_id: 'p3', amount: krw(50) }] }, { id: 'bill' })
+  serve(withRefunds([bill]))
+  await open('/entries/new?type=refund&refund_of=bill')
+  type('Amount', '50')
+  type('Part of friend 1', '0')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'bill', others: [] }])
+})
+
+it('the chosen purchase stays when newer entries push it off the list', async () => {
+  let recent = [pay, lunch]
+  serve({
+    ...handlers(),
+    [RECENT]: (_: unknown, req: Request) => json(200, { items: new URL(req.url).searchParams.has('refund_of') ? [] : recent }),
+    'GET /api/v1/entries/lunch': () => json(200, lunch),
+  })
+  await open('/entries/new?type=refund')
+  type('Purchase', 'lunch')
+  await waitFor(() => expect(calls()).toContain('GET /api/v1/entries/lunch'))
+  recent = [dinner, pay]
+  refocus()
+  await waitFor(() => expect(options('Purchase').join()).toContain('Dinner'))
+  expect(field('Purchase').value).toBe('lunch')
+  type('Amount', '100')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'lunch', category: null }])
 })

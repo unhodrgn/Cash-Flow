@@ -198,6 +198,7 @@
     "removeFriend": "移除朋友 {{n}}",
     "myPart": "你的部分：{{amount}}",
     "refundsAbove": "退款总额已超过这笔支出的金额 {{price}}，仍可保存。",
+    "purchaseMissing": "无法加载对应的支出",
     "description": "说明",
     "saved": "已保存：{{what}} · {{amount}}",
     "types": {
