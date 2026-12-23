@@ -3,7 +3,11 @@ import { NavLink } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-const tabs = [{ to: '/reports', label: 'reports.cashFlow' }]
+const tabs = [
+  { to: '/reports', label: 'reports.cashFlow' },
+  { to: '/reports/spending', label: 'reports.spending' },
+  { to: '/reports/net-worth', label: 'reports.netWorth' },
+]
 
 /** Links between the reports. */
 export function ReportTabs() {

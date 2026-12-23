@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
-import { formatDate } from '@/features/ledger/date'
+import { formatRange } from '@/features/ledger/date'
 import { EntryList } from '@/features/ledger/EntryList'
 import { categoryName } from '@/features/ledger/names'
 import { useCategories, type EntryFilter } from '@/features/ledger/useLedger'
@@ -31,7 +31,7 @@ export default function EntriesPage() {
     figure.cash_row && t(`reports.rows.${figure.cash_row}`),
     category && categoryName(t, categories, category),
     figure.currency,
-    `${formatDate(figure.from, i18n.language)} – ${formatDate(figure.to, i18n.language)}`,
+    formatRange(figure.from, figure.to, i18n.language),
   ].filter((part) => part).join(' · ')
   const tab = (to: string, label: string, current: boolean) => (
     <Link to={to} aria-current={current ? 'page' : undefined} className={cn(buttonVariants({ variant: current ? 'default' : 'outline' }))}>{label}</Link>

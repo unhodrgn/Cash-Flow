@@ -14,5 +14,12 @@ export function rangeOf(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: last.toISOString().slice(0, 10) }
 }
 
+/** What a month is compared with: the whole month before, or its same days while the month is running. */
+export function previousRange(month: string, today: string): { from: string; to: string } {
+  const { from, to } = rangeOf(addMonths(month, -1))
+  const sameDay = from.slice(0, 8) + today.slice(8)
+  return { from, to: month === today.slice(0, 7) && sameDay < to ? sameDay : to }
+}
+
 export const monthName = (month: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', timeZone: 'UTC' }).format(firstDay(month))

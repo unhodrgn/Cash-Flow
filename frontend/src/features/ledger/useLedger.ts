@@ -20,7 +20,7 @@ export async function loaded<T>(name: string, answer: Promise<{ data?: T }>): Pr
 }
 
 // Keyed by user, so the next one on a shared phone never sees the last one's data.
-function useLedgerQuery<T>(name: string, get: () => Promise<{ data?: T }>) {
+export function useLedgerQuery<T>(name: string, get: () => Promise<{ data?: T }>) {
   const { data: me } = useMe()
   return useQuery({ queryKey: ['ledger', me?.id, name], queryFn: () => loaded(name, get()), enabled: !!me, ...loading })
 }

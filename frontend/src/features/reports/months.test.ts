@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { addMonths, monthName, rangeOf } from './months'
+import { addMonths, monthName, previousRange, rangeOf } from './months'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -17,6 +17,17 @@ it.each([
   ['2026-12', '2026-12-31'],
 ])('%s ends on %s', (month, to) => {
   expect(rangeOf(month)).toEqual({ from: `${month}-01`, to })
+})
+
+it.each([
+  // The running month: the same days, and never the 3rd of March.
+  ['2026-03', '2026-03-31', '2026-02-01', '2026-02-28'],
+  ['2026-12', '2026-12-23', '2026-11-01', '2026-11-23'],
+  ['2026-01', '2026-01-05', '2025-12-01', '2025-12-05'],
+  // A month that ended: the whole one before it.
+  ['2026-02', '2026-03-05', '2026-01-01', '2026-01-31'],
+])('%s on %s is compared with %s to %s', (month, today, from, to) => {
+  expect(previousRange(month, today)).toEqual({ from, to })
 })
 
 it.each(['America/New_York', 'Pacific/Auckland'])('a month is not shifted on a phone in %s', (zone) => {

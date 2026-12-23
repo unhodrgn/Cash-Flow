@@ -10,3 +10,6 @@ export function formatDate(iso: string, locale: string): string {
   // The date is read as midnight UTC, so it is written in UTC too.
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso))
 }
+
+/** From one date to another, both written out. */
+export const formatRange = (from: string, to: string, locale: string) => `${formatDate(from, locale)} – ${formatDate(to, locale)}`

@@ -8,12 +8,14 @@ import EntriesPage from '@/pages/EntriesPage'
 import EntryPage from '@/pages/EntryPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
+import NetWorthPage from '@/pages/NetWorthPage'
 import NewEntryPage from '@/pages/NewEntryPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PeoplePage from '@/pages/PeoplePage'
 import PersonPage from '@/pages/PersonPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SignupPage from '@/pages/SignupPage'
+import SpendingPage from '@/pages/SpendingPage'
 import App from './App'
 
 export const routes = [
@@ -107,6 +109,22 @@ export const routes = [
         element: (
           <RequireAuth>
             <CashFlowPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'reports/spending',
+        element: (
+          <RequireAuth>
+            <SpendingPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'reports/net-worth',
+        element: (
+          <RequireAuth>
+            <NetWorthPage />
           </RequireAuth>
         ),
       },

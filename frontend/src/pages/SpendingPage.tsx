@@ -1,0 +1,59 @@
+import { useTranslation } from 'react-i18next'
+import { useMe } from '@/features/auth/useMe'
+import { formatRange, todayIn } from '@/features/ledger/date'
+import { formatMoney } from '@/features/ledger/money'
+import { Notes } from '@/features/ledger/Notes'
+import { useCategories } from '@/features/ledger/useLedger'
+import { CategoryBars } from '@/features/reports/CategoryBars'
+import { MonthPicker } from '@/features/reports/MonthPicker'
+import { previousRange, rangeOf } from '@/features/reports/months'
+import { ReportTabs } from '@/features/reports/ReportTabs'
+import { useConsumption, useMonth } from '@/features/reports/useReports'
+import type { components } from '@/lib/api/schema'
+
+/** The spending of a month by category, beside that of the month before. */
+function Spending({ me }: { me: components['schemas']['Me'] }) {
+  const { t, i18n } = useTranslation()
+  const today = todayIn(me.timezone)
+  const picker = useMonth(today)
+  const range = rangeOf(picker.month)
+  const before = previousRange(picker.month, today)
+  const spent = useConsumption(range)
+  const compared = useConsumption(before)
+  const { data: categories, isError } = useCategories()
+  const data = categories && spent.data
+
+  function message() {
+    if (!data) return spent.isError || isError ? t('errors.unknown') : undefined
+    if (spent.isError || isError || (compared.isError && compared.data)) return t('errors.stale')
+    return compared.isError ? t('reports.noComparison') : undefined
+  }
+  const total = ({ from, to }: typeof range, amount_minor: number, currency: string) =>
+    `${formatRange(from, to, i18n.language)}: ${formatMoney({ amount_minor, currency }, i18n.language)}`
+
+  return (
+    <div className="mx-auto flex max-w-xl flex-col gap-4">
+      <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
+      <ReportTabs />
+      <MonthPicker {...picker} />
+      <Notes message={message()} />
+      {data?.length === 0 && <p className="text-muted-foreground">{t('reports.noSpending')}</p>}
+      {data?.map((c) => (
+        <section key={c.currency} className="flex flex-col gap-3">
+          <h2 className="font-medium">{c.currency}</h2>
+          <div className="tabular-nums">
+            <p className="font-medium">{total({ from: range.from, to: range.to < today ? range.to : today }, c.total.amount_minor, c.currency)}</p>
+            {compared.data && <p className="text-muted-foreground">{total(before, compared.data.find((b) => b.currency === c.currency)?.total.amount_minor ?? 0, c.currency)}</p>}
+          </div>
+          <CategoryBars consumption={c} range={range} categories={categories!} />
+        </section>
+      ))}
+      {!!data?.length && <p className="text-sm text-muted-foreground">{t('reports.spendingNote')}</p>}
+    </div>
+  )
+}
+
+export default function SpendingPage() {
+  const { data: me } = useMe()
+  return me ? <Spending me={me} /> : null
+}

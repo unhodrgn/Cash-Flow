@@ -518,6 +518,7 @@ it('home shows the cash of today, per currency, after the form', async () => {
   expect(within(cash).getByText('₩105,000')).toBeTruthy()
   expect(within(cash).getByText('$12.50')).toBeTruthy()
   expect(cash.querySelectorAll('p')).toHaveLength(2)
+  expect(within(cash).getByRole('link').getAttribute('href')).toBe('/reports/net-worth')
   expect(screen.getByRole('button', { name: 'Save' }).compareDocumentPosition(cash)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 })
 

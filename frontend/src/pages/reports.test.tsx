@@ -1,6 +1,6 @@
-import { account, calls, click, failure, json, me, renderAt, serve } from '@/test/app'
+import { account, calls, click, entry, failure, json, me, renderAt, serve, type } from '@/test/app'
 import { focusManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { components } from '@/lib/api/schema'
 
@@ -8,6 +8,9 @@ type Schemas = components['schemas']
 type Row = [Schemas['CashRow'], number, string?]
 
 const CASH_FLOW = 'GET /api/v1/reports/cash-flow'
+const CONSUMPTION = 'GET /api/v1/reports/consumption'
+const BALANCE_SHEET = 'GET /api/v1/reports/balance-sheet'
+const STALE = "Couldn't load the latest numbers. These may be out of date."
 
 const category = (key: string, over: object = {}) => ({ key, kind: 'expense', name: null, parent_key: null, archived: false, ...over })
 const categories = [category('rent'), category('food'), category('own1', { name: 'Cats' }), category('salary', { kind: 'income' }), category('part_time', { kind: 'income' })]
@@ -44,6 +47,11 @@ function start(months: Months, over: Parameters<typeof serve>[0] = {}) {
 const months = () => screen.getAllByRole('columnheader').map((th) => th.textContent).filter((text) => /\d/.test(text))
 const cells = async (name: string, table = 0) =>
   within(within((await screen.findAllByRole('table'))[table]).getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((td) => td.textContent)
+/** What coming back to the window does: the reports load again. */
+function refocus() {
+  focusManager.setFocused(false)
+  focusManager.setFocused(true)
+}
 const isOff = (name: string) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled
 
 // Already the 23rd of December in Seoul.
@@ -176,9 +184,8 @@ it('saved data stays when a reload fails', async () => {
   await screen.findByRole('table')
   expect(screen.queryByRole('alert')).toBeNull()
   data['2026-12'] = failure(500, 'internal')
-  focusManager.setFocused(false)
-  focusManager.setFocused(true)
-  expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load the latest numbers. These may be out of date.")
+  refocus()
+  expect((await screen.findByRole('alert')).textContent).toBe(STALE)
   expect((await cells('Closing cash')).at(-1)).toBe('₩2,080,000')
 })
 
@@ -209,4 +216,233 @@ it('the menu leads to the reports and says how they count', async () => {
   await screen.findByRole('table')
   expect(within(menu).getByRole('link', { name: 'Reports' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByText(/A card purchase counts here when you pay the card/)).toBeTruthy()
+})
+
+const krw = (amount_minor: number) => ({ amount_minor, currency: 'KRW' })
+
+/** Each category as [key, own, its children]. */
+function spent(list: [string, number, Record<string, number>?][]): Schemas['Consumption'] {
+  const categories = list.map(([key, own, children = {}]) => ({
+    key, own: krw(own), total: krw(own + Object.values(children).reduce((a, b) => a + b, 0)), children: Object.entries(children).map(([key, n]) => ({ key, total: krw(n) })),
+  }))
+  return { currency: 'KRW', total: krw(categories.reduce((sum, c) => sum + c.total.amount_minor, 0)), categories }
+}
+
+type Answer = Schemas['Consumption'][] | Response
+
+/** Answers the ranges `from..to` in `ranges`, any other with no spending. */
+function startSpending(ranges: Record<string, Answer>, over: Parameters<typeof serve>[0] = {}) {
+  start({}, {
+    'GET /api/v1/categories': () => json(200, [category('living'), category('food', { parent_key: 'living' }), category('coffee', { parent_key: 'living' }), category('uncategorised'), category('rent')]),
+    [CONSUMPTION]: (_, req) => {
+      const q = new URL(req.url).searchParams
+      const answer = ranges[`${q.get('from')}..${q.get('to')}`] ?? []
+      return answer instanceof Response ? answer.clone() : json(200, answer)
+    },
+    ...over,
+  })
+}
+const DECEMBER = '2026-12-01..2026-12-31'
+const item = async (name: string) => (await screen.findByText(name)).closest('li')!
+const width = (li: HTMLElement) => li.querySelector<HTMLElement>('[data-bar]')?.style.width
+const linkIn = (li: HTMLElement, name: string) => within(li).getByRole('link', { name }).getAttribute('href')
+
+it('spending by category', async () => {
+  startSpending({ [DECEMBER]: [spent([['rent', 8000], ['living', 1000, { food: 2500, coffee: 500 }]])] })
+  renderAt('/reports/spending')
+  expect(await screen.findByText('Dec 1, 2026 – Dec 23, 2026: ₩12,000')).toBeTruthy()
+  const rent = await item('Rent')
+  expect(width(rent)).toBe('100%')
+  expect(linkIn(rent, '₩8,000')).toBe('/entries?category=rent&currency=KRW&from=2026-12-01&to=2026-12-31')
+  expect(rent.querySelector('details')).toBeNull()
+  const living = await item('Living costs')
+  expect(width(living)).toBe('50%')
+  expect(linkIn(living, '₩4,000')).toBe('/entries?category=living&currency=KRW&from=2026-12-01&to=2026-12-31')
+  // It opens to what is in it, on the same scale.
+  expect(within(living).getByText('Inside Living costs').tagName).toBe('SUMMARY')
+  const food = await item('Food')
+  expect(living.contains(food)).toBe(true)
+  expect(width(food)).toBe('31.25%')
+  expect(linkIn(food, '₩2,500')).toBe('/entries?category=food&currency=KRW&from=2026-12-01&to=2026-12-31')
+  // The list of the parent already holds these.
+  const rest = await item('Without subcategory')
+  expect(rest.textContent).toBe('Without subcategory₩1,000')
+  expect(within(rest).queryByRole('link')).toBeNull()
+})
+
+it('a parent with nothing put directly on it has no such line', async () => {
+  startSpending({ [DECEMBER]: [spent([['living', 0, { food: 10 }]])] })
+  renderAt('/reports/spending')
+  await item('Food')
+  expect(screen.queryByText('Without subcategory')).toBeNull()
+})
+
+it('negative category has no bar', async () => {
+  startSpending({ [DECEMBER]: [spent([['rent', 100], ['living', 0, { food: -300 }]])] })
+  renderAt('/reports/spending')
+  const living = await item('Living costs')
+  expect(within(living).getAllByText('-₩300')).toHaveLength(2)
+  expect(width(living)).toBeUndefined()
+  expect(width(await item('Rent'))).toBe('100%')
+  expect(screen.getByText('Dec 1, 2026 – Dec 23, 2026: -₩200')).toBeTruthy()
+})
+
+it('uncategorised spending leads to what is to confirm', async () => {
+  startSpending({ [DECEMBER]: [spent([['uncategorised', 100], ['rent', 50]])] })
+  renderAt('/reports/spending')
+  expect(linkIn(await item('Uncategorised'), 'To confirm')).toBe('/entries?status=to_confirm')
+  expect(within(await item('Rent')).queryByRole('link', { name: 'To confirm' })).toBeNull()
+})
+
+it('comparison names its dates', async () => {
+  startSpending({ [DECEMBER]: [spent([['rent', 100]])], '2026-11-01..2026-11-23': [spent([['rent', 70]])] })
+  renderAt('/reports/spending')
+  expect((await screen.findByText(/Nov 1, 2026/)).closest('p')!.textContent).toBe('Nov 1, 2026 – Nov 23, 2026: ₩70')
+  expect(screen.getByText(/Dec 1, 2026/).closest('p')!.textContent).toBe('Dec 1, 2026 – Dec 23, 2026: ₩100')
+})
+
+it('a month that ended is compared with the whole one before it, also without spending there', async () => {
+  startSpending({ '2026-11-01..2026-11-30': [spent([['rent', 100]])] })
+  renderAt('/reports/spending?month=2026-11')
+  expect((await screen.findByText(/Oct 1, 2026/)).closest('p')!.textContent).toBe('Oct 1, 2026 – Oct 31, 2026: ₩0')
+  expect(screen.getByText(/Nov 1, 2026/).closest('p')!.textContent).toBe('Nov 1, 2026 – Nov 30, 2026: ₩100')
+  click('Later month')
+  expect(await screen.findByText('No spending in this month')).toBeTruthy()
+})
+
+it('comparison fails alone', async () => {
+  startSpending({ [DECEMBER]: [spent([['rent', 100]])], '2026-11-01..2026-11-23': failure(500, 'internal') })
+  renderAt('/reports/spending')
+  expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load the month before to compare")
+  expect(linkIn(await item('Rent'), '₩100')).toBeTruthy()
+  // A missing comparison is not 0.
+  expect(screen.queryByText(/Nov 1, 2026/)).toBeNull()
+})
+
+it('spending that does not load is an error', async () => {
+  startSpending({ [DECEMBER]: failure(500, 'internal') })
+  renderAt('/reports/spending')
+  expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Please try again.')
+  expect(screen.queryByText('No spending in this month')).toBeNull()
+})
+
+const line = (id: string, name: string, n: number) => ({ id, name, amount: krw(n) })
+/** Spec §9. */
+const endOfJanuary: Schemas['BalanceSheet'] = {
+  currency: 'KRW', assets: krw(2090000), liabilities: krw(40000), net_worth: krw(2050000),
+  groups: [
+    { group: 'cash', total: krw(2080000), lines: [line('a1', 'Shinhan', 2080000)] },
+    { group: 'receivables', total: krw(10000), lines: [line('p1', 'Lan', 10000)] },
+    { group: 'cards', total: krw(40000), lines: [line('c1', 'Visa', 40000)] },
+  ],
+}
+
+/** Answers each date from `sheets`, any other with nothing. */
+const startNetWorth = (sheets: Record<string, Schemas['BalanceSheet'][] | Response>) =>
+  start({}, { [BALANCE_SHEET]: (_, req) => {
+    const answer = sheets[new URL(req.url).searchParams.get('on')!] ?? []
+    return answer instanceof Response ? answer.clone() : json(200, answer)
+  } })
+const lines = async () => (await screen.findByRole('table'), screen.getAllByRole('row').map((tr) => tr.textContent))
+
+it('net worth of the spec example', async () => {
+  startNetWorth({ '2026-01-31': [endOfJanuary] })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  expect(await lines()).toEqual([
+    'My cash₩2,080,000', 'Shinhan₩2,080,000', 'Owed to me₩10,000', 'Lan₩10,000', 'Total assets₩2,090,000',
+    'Credit cards₩40,000', 'Visa₩40,000', 'Total debts₩40,000', 'Net worth₩2,050,000',
+  ])
+  expect(screen.getByRole('table', { name: 'KRW · Jan 31, 2026' })).toBeTruthy()
+  const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+  expect([href('Shinhan'), href('Lan'), href('Visa')]).toEqual(['/accounts/a1', '/people/p1', '/accounts/c1'])
+})
+
+it('overpaid card shows a minus', async () => {
+  startNetWorth({ '2026-12-23': [{ ...endOfJanuary, liabilities: krw(-5000), groups: [{ group: 'cards', total: krw(-5000), lines: [line('c1', 'Visa', -5000)] }] }] })
+  renderAt('/reports/net-worth')
+  expect(await lines()).toContain('Visa-₩5,000')
+  expect(await lines()).toContain('Total debts-₩5,000')
+})
+
+const date = () => screen.getByLabelText('Date') as HTMLInputElement
+
+it('another date asks again', async () => {
+  startNetWorth({ '2026-12-23': [], '2026-01-31': [endOfJanuary] })
+  renderAt('/reports/net-worth')
+  expect(await screen.findByText('No balances on this date')).toBeTruthy()
+  expect([date().value, date().max]).toEqual(['2026-12-23', '2026-12-23'])
+  type('Date', '2026-01-31')
+  expect(await screen.findByRole('table', { name: 'KRW · Jan 31, 2026' })).toBeTruthy()
+  // The tab leads back to today, and the field follows.
+  fireEvent.click(screen.getByRole('link', { name: 'Net worth' }))
+  await waitFor(() => expect(date().value).toBe('2026-12-23'))
+})
+
+it('a date still being typed or in the future is not asked for', async () => {
+  startNetWorth({ '2026-12-23': [endOfJanuary] })
+  renderAt('/reports/net-worth')
+  await screen.findByRole('table')
+  for (const value of ['0002-01-31', '', '2026-12-24']) type('Date', value)
+  // What was typed stays, with the reason; the table still tells its own date.
+  expect(date().value).toBe('2026-12-24')
+  expect(screen.getByText("The date can't be in the future")).toBeTruthy()
+  expect(screen.getByRole('table', { name: 'KRW · Dec 23, 2026' })).toBeTruthy()
+  expect(calls().filter((c) => c === BALANCE_SHEET)).toHaveLength(1)
+})
+
+it.each(['soon', '2027-01-01', '0002-01-01'])('net worth on "%s" is that of today', async (on) => {
+  startNetWorth({ '2026-12-23': [endOfJanuary] })
+  renderAt(`/reports/net-worth?on=${on}`)
+  expect(await screen.findByRole('table', { name: 'KRW · Dec 23, 2026' })).toBeTruthy()
+})
+
+it('net worth that does not load is an error; saved figures stay', async () => {
+  const sheets: Parameters<typeof startNetWorth>[0] = { '2026-12-23': [endOfJanuary], '2026-12-22': failure(500, 'internal') }
+  startNetWorth(sheets)
+  renderAt('/reports/net-worth?on=2026-12-22')
+  expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Please try again.')
+  type('Date', '2026-12-23')
+  await screen.findByRole('table')
+  expect(screen.queryByRole('alert')).toBeNull()
+  sheets['2026-12-23'] = failure(500, 'internal')
+  refocus()
+  expect((await screen.findByRole('alert')).textContent).toBe(STALE)
+  expect(screen.getByRole('table')).toBeTruthy()
+})
+
+it('the tabs lead to each report', async () => {
+  startSpending({ [DECEMBER]: [spent([['rent', 100]])] }, { [BALANCE_SHEET]: () => json(200, [endOfJanuary]) })
+  renderAt('/reports')
+  const tabs = within(await screen.findByRole('navigation', { name: 'Reports' }))
+  fireEvent.click(tabs.getByRole('link', { name: 'Spending' }))
+  await item('Rent')
+  expect(screen.getByRole('link', { name: 'Spending' }).getAttribute('aria-current')).toBe('page')
+  expect(screen.getByRole('link', { name: 'Cash flow' }).getAttribute('aria-current')).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: 'Net worth' }))
+  await screen.findByRole('table', { name: 'KRW · Dec 23, 2026' })
+})
+
+it('a save refreshes the reports', async () => {
+  let amount = 9500
+  const lunch = () => entry({ type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'rent', amount: krw(amount) }, { id: 'lunch', description: 'Lunch', postings: [{ account_id: 'a1', amount: krw(-amount) }, { account_id: 'x', category_key: 'rent', amount: krw(amount) }] })
+  startSpending({}, {
+    'GET /api/v1/accounts': () => json(200, [account()]),
+    [CONSUMPTION]: () => json(200, [spent([['rent', amount]])]),
+    'GET /api/v1/entries': () => json(200, { items: [{ ...lunch(), counted: krw(amount) }] }),
+    'GET /api/v1/entries/lunch': () => json(200, lunch()),
+    'PUT /api/v1/entries/lunch': (body) => {
+      amount = (body as { amount: { amount_minor: number } }).amount.amount_minor
+      return json(200, lunch())
+    },
+  })
+  renderAt('/reports/spending')
+  fireEvent.click(await within(await item('Rent')).findByRole('link', { name: '₩9,500' }))
+  fireEvent.click(await screen.findByRole('link', { name: /Lunch/ }))
+  await screen.findByRole('button', { name: 'Save' })
+  type('Amount', '9000')
+  click('Save')
+  await screen.findByText('Saved')
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Reports' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Spending' }))
+  expect(await within(await item('Rent')).findByRole('link', { name: '₩9,000' })).toBeTruthy()
 })

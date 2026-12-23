@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { formatMoney } from '@/features/ledger/money'
-import { ownCategoryName } from '@/features/ledger/names'
+import { nameOfCategory } from '@/features/ledger/names'
 import type { components } from '@/lib/api/schema'
 import { cn } from '@/lib/utils'
 import { cashRows, isCashRow } from './cashRows'
@@ -44,16 +44,12 @@ export function CashFlowTable({ currency, months, flows, current, categories }: 
 
   /** The amount of a row, or of one category of it, with a link to its entries. */
   const amountLine = (row: CashRow, key?: string) =>
-    line(`${row} ${key}`, key ? nameOf(key) : t(`reports.rows.${row}`), (flow, month) => {
+    line(`${row} ${key}`, key ? nameOfCategory(t, categories, key) : t(`reports.rows.${row}`), (flow, month) => {
       const found = flow.rows.find((r) => r.row === row && (!key || r.category_key === key))
       if (!found) return undefined
       const query = new URLSearchParams({ cash_row: row, ...(key && { category: key }), currency, ...rangeOf(month) })
       return <Link to={`/entries?${query}`} className="underline">{money(found.amount)}</Link>
     }, { indent: !!key })
-  const nameOf = (key: string) => {
-    const category = categories.find((c) => c.key === key)
-    return category ? ownCategoryName(t, category) : key
-  }
 
   // Those of the newest month first, where they are sorted by amount.
   const rows = flows.toReversed().flatMap((flow) => flow?.rows ?? [])

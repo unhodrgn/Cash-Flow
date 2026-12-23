@@ -41,9 +41,11 @@ function Cash({ me, accounts }: { me: Schemas['Me']; accounts: Schemas['AccountV
       <h2 id="cash" className="font-medium">
         {t('accounts.groupCash')} · {formatDate(todayIn(me.timezone), i18n.language)}
       </h2>
-      {[...totals].map(([currency, amount_minor]) => (
-        <p key={currency} className="text-lg tabular-nums">{formatMoney({ amount_minor, currency }, i18n.language)}</p>
-      ))}
+      <Link to="/reports/net-worth" className="block underline">
+        {[...totals].map(([currency, amount_minor]) => (
+          <p key={currency} className="text-lg tabular-nums">{formatMoney({ amount_minor, currency }, i18n.language)}</p>
+        ))}
+      </Link>
     </section>
   )
 }
