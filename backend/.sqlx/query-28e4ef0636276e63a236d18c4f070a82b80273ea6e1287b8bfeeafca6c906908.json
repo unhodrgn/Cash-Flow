@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rate_date AS \"date!\", source AS \"source!: RateSource\",\n                  to_rate AS \"to_rate!\", from_rate AS \"from_rate!\"\n           FROM (\n               SELECT rate_date, 'user' AS source,\n                      CASE WHEN base = $1 THEN rate ELSE 1 END AS to_rate,\n                      CASE WHEN base = $1 THEN 1 ELSE rate END AS from_rate\n               FROM fx_overrides\n               WHERE (base = $1 AND quote = $2) OR (base = $2 AND quote = $1)\n               UNION ALL\n               -- USD has no row and is 1; any other currency needs its row on the same date.\n               SELECT rate_date, min(source),\n                      coalesce(min(per_usd) FILTER (WHERE currency = $2), 1),\n                      coalesce(min(per_usd) FILTER (WHERE currency = $1), 1)\n               FROM fx_rates\n               WHERE currency IN ($1, $2)\n               GROUP BY rate_date\n               HAVING count(*) = CASE WHEN 'USD' IN ($1, $2) THEN 1 ELSE 2 END\n           ) r\n           ORDER BY rate_date <= $3 DESC, abs(rate_date - $3), source = 'user' DESC\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "date!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "source!: RateSource",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "to_rate!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "from_rate!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bpchar",
+        "Bpchar",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "28e4ef0636276e63a236d18c4f070a82b80273ea6e1287b8bfeeafca6c906908"
+}

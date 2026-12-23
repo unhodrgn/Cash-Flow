@@ -1905,6 +1905,71 @@
         }
       }
     },
+    "/api/v1/rates": {
+      "get": {
+        "tags": [
+          "rates"
+        ],
+        "operationId": "rates",
+        "parameters": [
+          {
+            "name": "on",
+            "in": "query",
+            "description": "The rates are those that hold on this day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Between the base currency and each other currency that has a rate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RateView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reports/balance-sheet": {
       "get": {
         "tags": [
@@ -3407,6 +3472,45 @@
               "null"
             ],
             "description": "Of an income, expense or equity account; a linked refund's category is only here."
+          }
+        }
+      },
+      "RateSource": {
+        "type": "string",
+        "enum": [
+          "exchange_rate_api",
+          "user"
+        ]
+      },
+      "RateView": {
+        "type": "object",
+        "description": "1 `from` = `rate` `to`, in the direction in which `rate` is 1 or more.",
+        "required": [
+          "from",
+          "to",
+          "rate",
+          "date",
+          "source"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the rate is from, which may not be the day asked for."
+          },
+          "from": {
+            "type": "string"
+          },
+          "rate": {
+            "type": "string",
+            "description": "At most 6 decimals. For reading only: the server converts with the exact rate.",
+            "example": "1337.544435"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RateSource"
+          },
+          "to": {
+            "type": "string"
           }
         }
       },

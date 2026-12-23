@@ -292,6 +292,22 @@ export interface paths {
         patch: operations["patch_me"];
         trace?: never;
     };
+    "/api/v1/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -717,6 +733,24 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @description Of an income, expense or equity account; a linked refund's category is only here. */
             category_key?: string | null;
+        };
+        /** @enum {string} */
+        RateSource: "exchange_rate_api" | "user";
+        /** @description 1 `from` = `rate` `to`, in the direction in which `rate` is 1 or more. */
+        RateView: {
+            /**
+             * Format: date
+             * @description The day the rate is from, which may not be the day asked for.
+             */
+            date: string;
+            from: string;
+            /**
+             * @description At most 6 decimals. For reading only: the server converts with the exact rate.
+             * @example 1337.544435
+             */
+            rate: string;
+            source: components["schemas"]["RateSource"];
+            to: string;
         };
         SignupRequest: {
             base_currency: string;
@@ -2299,6 +2333,56 @@ export interface operations {
             };
             /** @description validation */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rates: {
+        parameters: {
+            query: {
+                /** @description The rates are those that hold on this day. */
+                on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Between the base currency and each other currency that has a rate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateView"][];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,6 +2,7 @@
 
 pub mod categories;
 pub mod events;
+pub mod fx;
 pub mod input;
 
 use std::collections::HashMap;

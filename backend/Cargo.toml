@@ -12,13 +12,14 @@ dotenvy = "0.15.7"
 oauth2 = { version = "5.0.0", default-features = false, features = ["reqwest", "rustls-tls"] }
 rand = "0.10.5"
 reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+rust_decimal = "1.43.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "time"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "time", "rust_decimal"] }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["serde-human-readable"] }
-tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 tower-http = { version = "0.7.1", features = ["cors"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

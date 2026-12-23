@@ -229,6 +229,7 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
             "counterparties",
             "entries",
             "entry_links",
+            "fx_overrides",
             "postings",
             "user_categories"
         ]

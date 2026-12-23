@@ -1,6 +1,8 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use cashflow_api::{AppState, Config, app, auth::rate_limit::RateLimiter, state::argon2_permits};
+use cashflow_api::{
+    AppState, Config, app, auth::rate_limit::RateLimiter, fx, state::argon2_permits,
+};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -36,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .build()?,
         argon2: argon2_permits(),
     };
+    tokio::spawn(fx::run(state.pool.clone(), state.http.clone()));
     axum::serve(
         listener,
         app(state).into_make_service_with_connect_info::<SocketAddr>(),
