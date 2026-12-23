@@ -5,6 +5,12 @@ export function todayIn(timeZone: string, now = new Date()): string {
   return `${parts.year}-${parts.month}-${parts.day}`
 }
 
+/** Whether the text is a `YYYY-MM-DD` date that exists; browsers read the 30th of February as a day in March. */
+export function isDate(text: string): boolean {
+  const date = new Date(text)
+  return !isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+}
+
 /** A `YYYY-MM-DD` date for reading. */
 export function formatDate(iso: string, locale: string): string {
   // The date is read as midnight UTC, so it is written in UTC too.

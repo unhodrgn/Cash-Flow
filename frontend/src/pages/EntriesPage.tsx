@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
-import { formatRange } from '@/features/ledger/date'
+import { formatRange, isDate } from '@/features/ledger/date'
 import { EntryList } from '@/features/ledger/EntryList'
 import { categoryName } from '@/features/ledger/names'
 import { useCategories, type EntryFilter } from '@/features/ledger/useLedger'
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 function figureOf(params: URLSearchParams) {
   const { cash_row, category, currency, from = '', to = '' }: Record<string, string | undefined> = Object.fromEntries(params)
   const row = isCashRow(cash_row) ? cash_row : undefined
-  if ((!row && !category) || !currency || isNaN(Date.parse(from)) || isNaN(Date.parse(to))) return undefined
+  if ((!row && !category) || !currency || !isDate(from) || !isDate(to)) return undefined
   return { cash_row: row, category, currency, from, to }
 }
 

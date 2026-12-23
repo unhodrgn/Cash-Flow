@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { Field } from '@/features/auth/Field'
 import { useMe } from '@/features/auth/useMe'
-import { todayIn } from '@/features/ledger/date'
+import { isDate, todayIn } from '@/features/ledger/date'
 import { Notes } from '@/features/ledger/Notes'
 import { BalanceTable } from '@/features/reports/BalanceTable'
 import { ReportTabs } from '@/features/reports/ReportTabs'
@@ -16,7 +16,7 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
   const [params, setParams] = useSearchParams()
   const today = todayIn(me.timezone)
   // While a year is typed, the field holds years like 0020.
-  const isDay = (text: string) => /^(19|2\d)\d\d-\d\d-\d\d$/.test(text) && !isNaN(Date.parse(text)) && text <= today
+  const isDay = (text: string) => isDate(text) && text >= '1900' && text <= today
   const asked = params.get('on') ?? ''
   const on = isDay(asked) ? asked : today
   const [typed, setTyped] = useState(on)

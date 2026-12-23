@@ -16,7 +16,8 @@ type Props = {
 export function CategoryBars({ consumption, range, categories }: Props) {
   const { t, i18n } = useTranslation()
   const { currency } = consumption
-  const largest = Math.max(...consumption.categories.map((c) => c.total.amount_minor))
+  // Of every bar: a child is larger than its parent when a refund put a sibling below 0.
+  const largest = Math.max(...consumption.categories.flatMap((c) => [c.total, c.own, ...c.children.map((child) => child.total)]).map((m) => m.amount_minor))
 
   /** `key` is the category whose entries the amount opens. */
   const bar = (name: string, amount: Schemas['Money'], key?: string) => {

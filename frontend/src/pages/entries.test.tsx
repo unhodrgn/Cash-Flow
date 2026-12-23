@@ -457,7 +457,7 @@ it('a list of a category alone counts spending above 0', async () => {
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Food · KRW · Dec 1, 2026 – Dec 31, 2026')
 })
 
-it.each(['cash_row=bogus&currency=KRW&from=2026-12-01&to=2026-12-31', 'cash_row=lent&currency=KRW&from=soon&to=2026-12-31', 'category=food&from=2026-12-01&to=2026-12-31'])('an address that is no report figure shows all entries: %s', async (query) => {
+it.each(['cash_row=bogus&currency=KRW&from=2026-12-01&to=2026-12-31', 'cash_row=lent&currency=KRW&from=soon&to=2026-12-31', 'cash_row=lent&currency=KRW&from=2026-02-01&to=2026-02-30', 'category=food&from=2026-12-01&to=2026-12-31'])('an address that is no report figure shows all entries: %s', async (query) => {
   start(handlers([lunch()]))
   renderAt(`/entries?${query}`)
   await row(/Lunch/)

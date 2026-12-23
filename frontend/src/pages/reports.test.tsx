@@ -287,6 +287,26 @@ it('negative category has no bar', async () => {
   expect(screen.getByText('Dec 1, 2026 – Dec 23, 2026: -₩200')).toBeTruthy()
 })
 
+it.each([
+  // More than every top-level category, as its sibling got a refund.
+  [-200, '100%', '25%'],
+  // The parent is at 0 or below, and nothing else sets a scale above 0.
+  [-300, '100%', '25%'],
+  [-400, '100%', '25%'],
+])('a child larger than its parent stays inside the page: sibling at %i', async (coffee, food, rent) => {
+  startSpending({ [DECEMBER]: [spent([['living', 0, { food: 300, coffee }], ['rent', 75]])] })
+  renderAt('/reports/spending')
+  expect(width(await item('Food'))).toBe(food)
+  expect(width(await item('Rent'))).toBe(rent)
+  expect(width(await item('Coffee & drinks'))).toBeUndefined()
+})
+
+it('what is put directly on a parent stays inside the page too', async () => {
+  startSpending({ [DECEMBER]: [spent([['living', 300, { food: -300 }]])] })
+  renderAt('/reports/spending')
+  expect(width(await item('Without subcategory'))).toBe('100%')
+})
+
 it('uncategorised spending leads to what is to confirm', async () => {
   startSpending({ [DECEMBER]: [spent([['uncategorised', 100], ['rent', 50]])] })
   renderAt('/reports/spending')
@@ -390,7 +410,7 @@ it('a date still being typed or in the future is not asked for', async () => {
   expect(calls().filter((c) => c === BALANCE_SHEET)).toHaveLength(1)
 })
 
-it.each(['soon', '2027-01-01', '0002-01-01'])('net worth on "%s" is that of today', async (on) => {
+it.each(['soon', '2027-01-01', '0002-01-01', '2026-02-30'])('net worth on "%s" is that of today', async (on) => {
   startNetWorth({ '2026-12-23': [endOfJanuary] })
   renderAt(`/reports/net-worth?on=${on}`)
   expect(await screen.findByRole('table', { name: 'KRW · Dec 23, 2026' })).toBeTruthy()
