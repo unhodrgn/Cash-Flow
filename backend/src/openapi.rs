@@ -34,6 +34,7 @@ use crate::routes::{
         rates::list_own,
         rates::save_own,
         rates::delete_own,
+        rates::convert,
         reports::cash_flow,
         reports::consumption,
         reports::balance_sheet,

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use axum::{Json, extract::State, http::StatusCode};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use time::Date;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -13,7 +13,10 @@ use crate::{
         self,
         fx::{OwnRate, RateView},
     },
-    domain::fx::{CURRENCIES, parse_rate},
+    domain::{
+        Money,
+        fx::{CURRENCIES, convert as convert_money, parse_rate},
+    },
     error::{ErrorBody, InternalError, JsonBodyErrors},
     routes::{ApiJson, ApiPath, ApiQuery, accounts::date_problem},
 };
@@ -156,4 +159,66 @@ pub async fn delete_own(
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ConvertQuery {
+    amount_minor: i64,
+    from: String,
+    to: String,
+    on: Date,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ConvertResponse {
+    pub amount: Option<Money>,
+    pub rate: Option<RateView>,
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "convert",
+    path = "/api/v1/rates/convert",
+    params(ConvertQuery),
+    responses(
+        (status = 200, description = "Converted amount and the rate used, both null without a rate", body = ConvertResponse),
+        (status = 400, description = "invalid_query", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn convert(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiQuery(q): ApiQuery<ConvertQuery>,
+) -> Result<Json<ConvertResponse>, ApiError> {
+    if q.amount_minor <= 0 || q.from == q.to || q.from.contains('\0') || q.to.contains('\0') {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    if !db::users::currency_exists(&mut tx, &q.from).await?
+        || !db::users::currency_exists(&mut tx, &q.to).await?
+    {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
+    let empty = ConvertResponse {
+        amount: None,
+        rate: None,
+    };
+    let Some(rate) = db::fx::rate_on(&mut tx, &q.from, &q.to, q.on).await? else {
+        return Ok(Json(empty));
+    };
+    let money = Money {
+        amount_minor: q.amount_minor,
+        currency: q.from,
+    };
+    let Some(amount) = convert_money(&money, &q.to, rate.rate) else {
+        return Ok(Json(empty));
+    };
+    Ok(Json(ConvertResponse {
+        amount: Some(amount),
+        rate: Some(rate.shown()),
+    }))
 }

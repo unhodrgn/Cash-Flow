@@ -666,3 +666,98 @@ it('the chosen purchase stays when newer entries push it off the list', async ()
   await screen.findByText(/^Saved/)
   expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'lunch', category: null }])
 })
+
+const cnyAccount = account({ id: 'cny', name: 'Yuan', currency: 'CNY', balance: { amount_minor: 200000, currency: 'CNY' } })
+const exchangeAccounts = [account(), cnyAccount]
+
+it('exchange suggests the amount', async () => {
+  const queries: string[] = []
+  serve({
+    ...handlers(),
+    'GET /api/v1/accounts': () => json(200, exchangeAccounts),
+    'GET /api/v1/rates/convert': (_, req) => {
+      queries.push(new URL(req.url).search)
+      return json(200, {
+        amount: krw(190000),
+        rate: { from: 'CNY', to: 'KRW', rate: '190', date: '2026-12-23', source: 'exchange_rate_api' },
+      })
+    },
+  })
+  await open()
+  type('Other kinds', 'exchange')
+  type('From', 'cny')
+  type('To', 'a1')
+  type('Amount paid', '1000')
+
+  expect(await screen.findByText('About ₩190,000')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 190 KRW · Dec 23, 2026 · Exchange Rate API')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Rates By Exchange Rate API' }).getAttribute('href')).toBe('https://www.exchangerate-api.com')
+  expect(queries).toContain('?amount_minor=100000&from=CNY&to=KRW&on=2026-12-23')
+  // Never fills by itself.
+  expect(field('Amount received').value).toBe('')
+
+  click('Use this amount')
+  expect(field('Amount received').value).toBe('190000')
+  expect(calls()).not.toContain(ENTRY)
+
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([
+    {
+      type: 'exchange',
+      from: 'cny',
+      from_amount: { amount_minor: 100000, currency: 'CNY' },
+      to: 'a1',
+      to_amount: krw(190000),
+    },
+  ])
+})
+
+it('no suggestion without a rate', async () => {
+  serve({
+    ...handlers(),
+    'GET /api/v1/accounts': () => json(200, exchangeAccounts),
+    'GET /api/v1/rates/convert': () => json(200, { amount: null, rate: null }),
+  })
+  await open()
+  type('Other kinds', 'exchange')
+  type('From', 'cny')
+  type('To', 'a1')
+  type('Amount paid', '1000')
+
+  await waitFor(() => expect(calls()).toContain('GET /api/v1/rates/convert'))
+  expect(screen.queryByRole('button', { name: 'Use this amount' })).toBeNull()
+  expect(screen.queryByText(/^About /)).toBeNull()
+
+  type('Amount received', '185000')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'exchange', to_amount: krw(185000) }])
+})
+
+it('a typed amount stays', async () => {
+  serve({
+    ...handlers(),
+    'GET /api/v1/accounts': () => json(200, exchangeAccounts),
+    'GET /api/v1/rates/convert': () =>
+      json(200, {
+        amount: krw(190000),
+        rate: { from: 'CNY', to: 'KRW', rate: '190', date: '2026-12-23', source: 'user' },
+      }),
+  })
+  await open()
+  type('Other kinds', 'exchange')
+  type('From', 'cny')
+  type('To', 'a1')
+  type('Amount received', '188000')
+  type('Amount paid', '1000')
+
+  expect(await screen.findByText('About ₩190,000')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 190 KRW · Dec 23, 2026 · your rate')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Rates By Exchange Rate API' })).toBeNull()
+  expect(field('Amount received').value).toBe('188000')
+
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'exchange', to_amount: krw(188000) }])
+})

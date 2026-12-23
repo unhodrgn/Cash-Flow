@@ -52,6 +52,7 @@ pub fn router() -> Router<AppState> {
         .route("/rates", get(rates::list))
         .route("/rates/own", get(rates::list_own).put(rates::save_own))
         .route("/rates/own/{id}", delete(rates::delete_own))
+        .route("/rates/convert", get(rates::convert))
         .route("/reports/cash-flow", get(reports::cash_flow))
         .route("/reports/consumption", get(reports::consumption))
         .route("/reports/balance-sheet", get(reports::balance_sheet))

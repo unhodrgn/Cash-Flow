@@ -551,3 +551,90 @@ async fn own_rates_are_isolated(owner: PgPool) {
     assert_eq!(b.get(OWN_RATES).await, json!([]));
     assert_eq!(b.get(RATES).await, json!([]));
 }
+
+#[sqlx::test]
+async fn convert_endpoint(owner: PgPool) {
+    let state = state(&owner).await;
+    let a = User::new(&state, &owner, "a@x.com").await;
+    base_currency(&a, "KRW").await;
+
+    let uri = "/api/v1/rates/convert?amount_minor=100000&from=CNY&to=KRW&on=2026-12-23";
+    assert_eq!(a.get(uri).await, json!({"amount": null, "rate": null}));
+
+    let (status, _) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-23", "from": "CNY", "to": "KRW", "rate": "190"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        a.get(uri).await,
+        json!({
+            "amount": {"amount_minor": 190_000, "currency": "KRW"},
+            "rate": {"from": "CNY", "to": "KRW", "rate": "190", "date": "2026-12-23", "source": "user"},
+        })
+    );
+
+    // Reverse direction still displays the rate in the >= 1 direction.
+    let reverse = "/api/v1/rates/convert?amount_minor=190000&from=KRW&to=CNY&on=2026-12-23";
+    assert_eq!(
+        a.get(reverse).await,
+        json!({
+            "amount": {"amount_minor": 100_000, "currency": "CNY"},
+            "rate": {"from": "CNY", "to": "KRW", "rate": "190", "date": "2026-12-23", "source": "user"},
+        })
+    );
+
+    // Daily rate source.
+    daily(&owner, DAY, ["1337.544435", "26071.876599", "6.712404"]).await;
+    assert_eq!(
+        a.get("/api/v1/rates/convert?amount_minor=100&from=USD&to=VND&on=2026-12-23")
+            .await,
+        json!({
+            "amount": {"amount_minor": 26_072, "currency": "VND"},
+            "rate": {"from": "USD", "to": "VND", "rate": "26071.876599", "date": "2026-12-23", "source": "exchange_rate_api"},
+        })
+    );
+
+    // Overflow (> 10^15) returns both null.
+    assert_eq!(
+        a.get("/api/v1/rates/convert?amount_minor=1000000000000000&from=USD&to=VND&on=2026-12-23")
+            .await,
+        json!({"amount": null, "rate": null})
+    );
+}
+
+#[sqlx::test]
+async fn convert_bad_queries(owner: PgPool) {
+    let state = state(&owner).await;
+    let a = User::new(&state, &owner, "a@x.com").await;
+
+    let (status, _, _) = send(
+        &state,
+        "GET",
+        "/api/v1/rates/convert?amount_minor=100&from=CNY&to=KRW&on=2026-12-23",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    for query in [
+        "amount_minor=0&from=CNY&to=KRW&on=2026-12-23",
+        "amount_minor=-100&from=CNY&to=KRW&on=2026-12-23",
+        "amount_minor=100&from=JPY&to=KRW&on=2026-12-23",
+        "amount_minor=100&from=CNY&to=EUR&on=2026-12-23",
+        "amount_minor=100&from=KRW&to=KRW&on=2026-12-23",
+        "amount_minor=100&from=CNY&to=KRW&on=2026-02-30",
+        "from=CNY&to=KRW&on=2026-12-23",
+        "amount_minor=100&from=CNY&to=KRW",
+        "amount_minor=100&from=CNY&to=KRW&on=2026-12-23&extra=1",
+    ] {
+        let uri = format!("/api/v1/rates/convert?{query}");
+        let (status, res) = a.call("GET", &uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query} {res}");
+        assert_eq!(res["error"]["code"], "invalid_query", "{query}");
+    }
+}

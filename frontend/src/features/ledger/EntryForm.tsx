@@ -5,16 +5,18 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
+import { ProviderLink, RateLine } from '@/features/rates/RateLine'
+import { useConvert } from '@/features/rates/useRates'
 import { currencies } from '@/i18n/options'
 import type { components } from '@/lib/api/schema'
-import { formatDate } from './date'
+import { formatDate, isDate } from './date'
 import { titleOf } from './entryView'
 import {
   FRIEND, accepts, accountsFor, categoriesFor, currencyOf, defaults, eventForms, friendsOf, isPurchase, loansFor, mainAmount, myPart, offered, suggestCategory, toDraft, toRequest,
   type Draft, type EventType, type FieldSpec, type Lists,
 } from './eventForms'
 import { MoneyField } from './MoneyField'
-import { formatMoney, parseAmount } from './money'
+import { amountText, formatMoney, parseAmount } from './money'
 import { categoryName } from './names'
 import { Notes } from './Notes'
 import { OthersField } from './OthersField'
@@ -121,7 +123,18 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
     switch (field.input) {
       case 'money': {
         const inCurrency = field.key === 'second_amount' ? currencyOf({ ...draft, account: draft.second }, accounts) : currency
-        return <MoneyField {...props} key={name} signed={field.signed} currency={inCurrency} value={draft[field.key]} onChange={(text) => set({ [field.key]: text })} />
+        const moneyField = <MoneyField {...props} key={name} signed={field.signed} currency={inCurrency} value={draft[field.key]} onChange={(text) => set({ [field.key]: text })} />
+        if (draft.type === 'exchange' && name === 'to_amount') {
+          const fromCurrency = accounts.find((a) => a.id === draft.account)?.currency
+          const toCurrency = accounts.find((a) => a.id === draft.second)?.currency
+          return (
+            <div key={name} className="flex flex-col gap-2">
+              {moneyField}
+              <ExchangeSuggestion from={fromCurrency} to={toCurrency} paid={draft.amount} on={draft.occurred_on} onUse={(text) => set({ second_amount: text })} />
+            </div>
+          )
+        }
+        return moneyField
       }
       case 'account': {
         const options = [...accountsFor(field, draft, accounts).map(accountLabel), ...(field.friend ? [{ value: FRIEND, label: t('entry.friendPaid') }] : [])]
@@ -178,6 +191,27 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
       <Notes message={message ?? (purchaseMissing ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
       <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
     </form>
+  )
+}
+
+/** Suggests the received amount in a currency exchange; never fills it without the button. */
+function ExchangeSuggestion({ from, to, paid, on, onUse }: { from?: string; to?: string; paid: string; on: string; onUse: (text: string) => void }) {
+  const { t, i18n } = useTranslation()
+  const amount_minor = from ? parseAmount(paid, from) : null
+  const params = from && to && from !== to && amount_minor !== null && amount_minor > 0 && isDate(on) ? { amount_minor, from, to, on } : undefined
+  const { data } = useConvert(params)
+  if (!data?.amount || !data.rate) return null
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border p-2.5 text-sm">
+      <p>{t('entry.aboutAmount', { amount: formatMoney(data.amount, i18n.language) })}</p>
+      <p className="text-xs text-muted-foreground"><RateLine rate={data.rate} on={on} /></p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button type="button" variant="outline" size="sm" onClick={() => onUse(amountText(data.amount!.amount_minor, data.amount!.currency))}>
+          {t('entry.useAmount')}
+        </Button>
+        {data.rate.source === 'exchange_rate_api' && <ProviderLink />}
+      </div>
+    </div>
   )
 }
 

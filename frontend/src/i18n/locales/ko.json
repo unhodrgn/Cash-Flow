@@ -215,6 +215,8 @@
     "recordRefund": "환불 기록하기",
     "delete": "삭제",
     "confirmDelete": "이 기록을 삭제할까요? 되돌릴 수 없습니다.",
+    "aboutAmount": "약 {{amount}}",
+    "useAmount": "이 금액 사용",
     "types": {
       "expense": "지출",
       "income": "수입",

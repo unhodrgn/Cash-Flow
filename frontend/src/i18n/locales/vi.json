@@ -215,6 +215,8 @@
     "recordRefund": "Ghi khoản hoàn tiền",
     "delete": "Xóa",
     "confirmDelete": "Xóa giao dịch này? Không thể hoàn tác.",
+    "aboutAmount": "Khoảng {{amount}}",
+    "useAmount": "Dùng số này",
     "types": {
       "expense": "Chi tiêu",
       "income": "Thu nhập",

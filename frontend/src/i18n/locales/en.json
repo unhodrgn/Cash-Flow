@@ -215,6 +215,8 @@
     "recordRefund": "Record a refund",
     "delete": "Delete",
     "confirmDelete": "Delete this entry? This can't be undone.",
+    "aboutAmount": "About {{amount}}",
+    "useAmount": "Use this amount",
     "types": {
       "expense": "Expense",
       "income": "Income",

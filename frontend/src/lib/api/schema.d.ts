@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rates/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["convert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rates/own": {
         parameters: {
             query?: never;
@@ -497,6 +513,10 @@ export interface components {
         ConsumptionReport: {
             converted?: components["schemas"]["ConvertedTotal"] | null;
             currencies: components["schemas"]["Consumption"][];
+        };
+        ConvertResponse: {
+            amount?: components["schemas"]["Money"] | null;
+            rate?: components["schemas"]["RateView"] | null;
         };
         ConvertedBalance: {
             assets: components["schemas"]["Money"];
@@ -2456,6 +2476,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RateView"][];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    convert: {
+        parameters: {
+            query: {
+                amount_minor: number;
+                from: string;
+                to: string;
+                on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Converted amount and the rate used, both null without a rate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvertResponse"];
                 };
             };
             /** @description invalid_query */

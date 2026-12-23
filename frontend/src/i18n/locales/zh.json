@@ -215,6 +215,8 @@
     "recordRefund": "记录退款",
     "delete": "删除",
     "confirmDelete": "删除这条记录？此操作无法撤销。",
+    "aboutAmount": "约 {{amount}}",
+    "useAmount": "使用此金额",
     "types": {
       "expense": "支出",
       "income": "收入",
