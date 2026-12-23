@@ -406,6 +406,98 @@ async fn check_reports(api: &Session, scenario: &Scenario, rows: &[Row]) {
             let expected = figures::cash_rows(rows, from, to, currency);
             assert_eq!(table, expected, "{at} {currency}");
         }
+        check_consumption(api, from, to, rows, &at).await;
+        check_balance_sheet(api, to, rows, &at).await;
+    }
+}
+
+/// The amount, which must be in the report's currency.
+fn amount(money: &Value, currency: &str) -> i64 {
+    assert_eq!(money["currency"], currency);
+    money["amount_minor"].as_i64().unwrap()
+}
+
+/// A report by currency; none may be there twice.
+async fn by_currency(api: &Session, uri: &str) -> BTreeMap<String, Value> {
+    let reports = api.get(uri).await;
+    let reports = reports.as_array().unwrap();
+    let map: BTreeMap<String, Value> = reports
+        .iter()
+        .map(|r| (r["currency"].as_str().unwrap().into(), r.clone()))
+        .collect();
+    assert_eq!(map.len(), reports.len(), "{uri}: a currency twice");
+    map
+}
+
+async fn check_consumption(api: &Session, from: Date, to: Date, rows: &[Row], at: &str) {
+    let uri = format!("/api/v1/reports/consumption?from={from}&to={to}");
+    let reports = by_currency(api, &uri).await;
+    for currency in ["KRW", "VND", "CNY", "USD"] {
+        let expected = figures::consumption(rows, from, to, currency);
+        let Some(report) = reports.get(currency) else {
+            assert!(expected.is_empty(), "{at}: no consumption in {currency}");
+            continue;
+        };
+        let mut direct = BTreeMap::new();
+        let mut sum = 0;
+        for c in report["categories"].as_array().unwrap() {
+            let key = c["key"].as_str().unwrap();
+            assert!(!figures::LIVING.contains(&key), "{at}: {key} at the top");
+            let mut total = amount(&c["own"], currency);
+            direct.insert(key.to_owned(), total);
+            for child in c["children"].as_array().unwrap() {
+                let child_key = child["key"].as_str().unwrap();
+                assert!(key == "living" && figures::LIVING.contains(&child_key));
+                direct.insert(child_key.into(), amount(&child["total"], currency));
+                total += amount(&child["total"], currency);
+            }
+            assert_eq!(amount(&c["total"], currency), total, "{at} {key}");
+            sum += total;
+        }
+        assert_eq!(amount(&report["total"], currency), sum, "{at} {currency}");
+        direct.retain(|_, amount| *amount != 0);
+        assert_eq!(direct, expected, "{at} {currency}");
+    }
+}
+
+async fn check_balance_sheet(api: &Session, on: Date, rows: &[Row], at: &str) {
+    let uri = format!("/api/v1/reports/balance-sheet?on={on}");
+    let reports = by_currency(api, &uri).await;
+    for currency in ["KRW", "VND", "CNY", "USD"] {
+        let expected = figures::balance_lines(rows, on, currency);
+        let Some(report) = reports.get(currency) else {
+            assert!(expected.is_empty(), "{at}: no balance sheet in {currency}");
+            continue;
+        };
+        let mut lines = BTreeMap::new();
+        let (mut assets, mut liabilities) = (0, 0);
+        for g in report["groups"].as_array().unwrap() {
+            let group = g["group"].as_str().unwrap();
+            let mut total = 0;
+            for line in g["lines"].as_array().unwrap() {
+                let name = line["name"].as_str().unwrap();
+                total += amount(&line["amount"], currency);
+                let key = (group.to_owned(), name.to_owned());
+                let twice = lines.insert(key, amount(&line["amount"], currency));
+                assert_eq!(twice, None, "{at}: {group} {name} twice");
+            }
+            assert_eq!(amount(&g["total"], currency), total, "{at} {group}");
+            match group {
+                "cards" | "loans" | "payables" => liabilities += total,
+                _ => assets += total,
+            }
+        }
+        assert_eq!(lines, expected, "{at} {currency}");
+        let net_worth = figures::net_worth(rows, on, currency);
+        for (field, expected) in [
+            ("assets", assets),
+            ("liabilities", liabilities),
+            ("net_worth", net_worth),
+        ] {
+            let actual = amount(&report[field], currency);
+            assert_eq!(actual, expected, "{at} {currency} {field}");
+        }
+        assert_eq!(assets - liabilities, net_worth, "{at} {currency}");
     }
 }
 

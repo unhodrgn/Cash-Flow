@@ -1858,6 +1858,71 @@
         }
       }
     },
+    "/api/v1/reports/balance-sheet": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "balance_sheet",
+        "parameters": [
+          {
+            "name": "on",
+            "in": "query",
+            "description": "The balances are those at the end of this day.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per currency with a balance, the base currency first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BalanceSheet"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reports/cash-flow": {
       "get": {
         "tags": [
@@ -1893,6 +1958,79 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CashFlow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/consumption": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "consumption",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per currency spent in, the base currency first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Consumption"
                   }
                 }
               }
@@ -1978,6 +2116,82 @@
           "opening_balance": {
             "$ref": "#/components/schemas/Money",
             "description": "Its part that was there on `opened_on`."
+          }
+        }
+      },
+      "BalanceGroup": {
+        "type": "object",
+        "required": [
+          "group",
+          "total",
+          "lines"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/Group"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BalanceLine"
+            }
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "BalanceLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money",
+            "description": "The shown amount, never 0: of a debt, what is owed; below 0 for an overpaid card or an overdrawn account."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Of a person in `receivables` and `payables`, else of an account."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "BalanceSheet": {
+        "type": "object",
+        "description": "`net_worth` = `assets` - `liabilities`.",
+        "required": [
+          "currency",
+          "groups",
+          "assets",
+          "liabilities",
+          "net_worth"
+        ],
+        "properties": {
+          "assets": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BalanceGroup"
+            },
+            "description": "Those with a line."
+          },
+          "liabilities": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net_worth": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },
@@ -2102,6 +2316,73 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "CategoryTotal": {
+        "type": "object",
+        "required": [
+          "key",
+          "total",
+          "own",
+          "children"
+        ],
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChildTotal"
+            }
+          },
+          "key": {
+            "type": "string"
+          },
+          "own": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Put directly on this category."
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money",
+            "description": "`own` and the children."
+          }
+        }
+      },
+      "ChildTotal": {
+        "type": "object",
+        "required": [
+          "key",
+          "total"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "Consumption": {
+        "type": "object",
+        "description": "What the user spent on themselves in a period, refunds taken off.",
+        "required": [
+          "currency",
+          "total",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotal"
+            },
+            "description": "Top-level ones only, the largest first; their totals add up to `total`."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },
@@ -2907,6 +3188,19 @@
           }
         ],
         "description": "Amounts are positive, except an adjustment's."
+      },
+      "Group": {
+        "type": "string",
+        "description": "The groups of the balance sheet in its order: up to `OtherAssets` assets, then liabilities.",
+        "enum": [
+          "cash",
+          "receivables",
+          "deposits",
+          "other_assets",
+          "cards",
+          "loans",
+          "payables"
+        ]
       },
       "Health": {
         "type": "object",

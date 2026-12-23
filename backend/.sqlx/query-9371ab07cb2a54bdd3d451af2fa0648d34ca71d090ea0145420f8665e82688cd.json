@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.currency::text AS \"currency!\", COALESCE(c.id, a.id) AS \"id!\",\n                  COALESCE(c.name, a.name) AS \"name!\",\n                  CASE WHEN c.id IS NOT NULL THEN 'receivables'\n                       WHEN a.is_cash THEN 'cash'\n                       WHEN a.kind = 'deposit' THEN 'deposits'\n                       WHEN a.kind = 'credit_card' THEN 'cards'\n                       WHEN a.kind = 'loan' THEN 'loans'\n                       ELSE 'other_assets'\n                  END AS \"group!: Group\",\n                  sum(p.amount_minor)::bigint AS \"amount!\"\n           FROM accounts a\n           JOIN postings p ON p.account_id = a.id\n           JOIN entries e ON e.id = p.entry_id\n           LEFT JOIN counterparties c ON c.id = a.counterparty_id\n           WHERE a.kind NOT IN ('income', 'expense', 'equity')\n             AND e.status <> 'void' AND e.occurred_on <= $2\n           GROUP BY 1, 2, 3, 4, a.currency, c.name\n           HAVING sum(p.amount_minor) <> 0\n           ORDER BY a.currency <> (SELECT base_currency FROM users WHERE id = $1), a.currency,\n                    c.name, min(a.created_at), 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "group!: Group",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "amount!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9371ab07cb2a54bdd3d451af2fa0648d34ca71d090ea0145420f8665e82688cd"
+}

@@ -292,6 +292,22 @@ export interface paths {
         patch: operations["patch_me"];
         trace?: never;
     };
+    "/api/v1/reports/balance-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["balance_sheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/cash-flow": {
         parameters: {
             query?: never;
@@ -300,6 +316,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["cash_flow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/consumption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["consumption"];
         put?: never;
         post?: never;
         delete?: never;
@@ -326,6 +358,30 @@ export interface components {
             opened_on: string;
             /** @description Its part that was there on `opened_on`. */
             opening_balance: components["schemas"]["Money"];
+        };
+        BalanceGroup: {
+            group: components["schemas"]["Group"];
+            lines: components["schemas"]["BalanceLine"][];
+            total: components["schemas"]["Money"];
+        };
+        BalanceLine: {
+            /** @description The shown amount, never 0: of a debt, what is owed; below 0 for an overpaid card or an overdrawn account. */
+            amount: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description Of a person in `receivables` and `payables`, else of an account.
+             */
+            id: string;
+            name: string;
+        };
+        /** @description `net_worth` = `assets` - `liabilities`. */
+        BalanceSheet: {
+            assets: components["schemas"]["Money"];
+            currency: string;
+            /** @description Those with a line. */
+            groups: components["schemas"]["BalanceGroup"][];
+            liabilities: components["schemas"]["Money"];
+            net_worth: components["schemas"]["Money"];
         };
         /** @description The managed cash of one currency in a period: `closing` = `opening` + `accounts_added` + `net`. */
         CashFlow: {
@@ -362,6 +418,25 @@ export interface components {
             /** @description Null for a default category that keeps its translated name. */
             name?: string | null;
             parent_key?: string | null;
+        };
+        CategoryTotal: {
+            children: components["schemas"]["ChildTotal"][];
+            key: string;
+            /** @description Put directly on this category. */
+            own: components["schemas"]["Money"];
+            /** @description `own` and the children. */
+            total: components["schemas"]["Money"];
+        };
+        ChildTotal: {
+            key: string;
+            total: components["schemas"]["Money"];
+        };
+        /** @description What the user spent on themselves in a period, refunds taken off. */
+        Consumption: {
+            /** @description Top-level ones only, the largest first; their totals add up to `total`. */
+            categories: components["schemas"]["CategoryTotal"][];
+            currency: string;
+            total: components["schemas"]["Money"];
         };
         Counterparty: {
             archived: boolean;
@@ -589,6 +664,11 @@ export interface components {
             /** @enum {string} */
             type: "adjustment";
         };
+        /**
+         * @description The groups of the balance sheet in its order: up to `OtherAssets` assets, then liabilities.
+         * @enum {string}
+         */
+        Group: "cash" | "receivables" | "deposits" | "other_assets" | "cards" | "loans" | "payables";
         Health: {
             database: components["schemas"]["Database"];
             status: components["schemas"]["Status"];
@@ -2222,6 +2302,56 @@ export interface operations {
             };
         };
     };
+    balance_sheet: {
+        parameters: {
+            query: {
+                /** @description The balances are those at the end of this day. */
+                on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per currency with a balance, the base currency first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceSheet"][];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     cash_flow: {
         parameters: {
             query: {
@@ -2241,6 +2371,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashFlow"][];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    consumption: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per currency spent in, the base currency first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consumption"][];
                 };
             };
             /** @description invalid_query */

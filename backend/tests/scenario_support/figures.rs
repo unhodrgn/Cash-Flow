@@ -23,7 +23,7 @@ pub struct Row {
 }
 
 /// A parent's total is its own postings plus its children's.
-const LIVING: [&str; 5] = ["food", "coffee", "household", "entertainment", "clothing"];
+pub const LIVING: [&str; 5] = ["food", "coffee", "household", "entertainment", "clothing"];
 
 /// The cash figures of one period and currency.
 pub struct Cash {
@@ -114,6 +114,51 @@ pub fn cash_rows(rows: &[Row], from: Date, to: Date, currency: &str) -> BTreeMap
         }
     }
     table
+}
+
+/// What each category was posted directly, a parent without its children; without zeros.
+pub fn consumption(rows: &[Row], from: Date, to: Date, currency: &str) -> BTreeMap<String, i64> {
+    let mut table = BTreeMap::new();
+    for r in rows.iter().filter(|r| {
+        r.kind == Kind::Expense && r.currency == currency && r.date >= from && r.date <= to
+    }) {
+        *table.entry(r.category_key.clone().unwrap()).or_default() += r.amount_minor;
+    }
+    table.retain(|_, amount| *amount != 0);
+    table
+}
+
+/// The lines of the balance sheet at the end of `to` as (group, name) and the shown amount; without
+/// zeros. A person has one line, their net (decision 0003, Q11); others keep their group (Q24).
+pub fn balance_lines(rows: &[Row], to: Date, currency: &str) -> BTreeMap<(String, String), i64> {
+    let mut sums = BTreeMap::<(&str, &str), i64>::new();
+    for r in rows
+        .iter()
+        .filter(|r| r.date <= to && r.currency == currency)
+    {
+        let group = match r.kind {
+            Kind::Receivable | Kind::Payable => "person",
+            Kind::CreditCard => "cards",
+            Kind::Loan => "loans",
+            Kind::Deposit => "deposits",
+            Kind::Income | Kind::Expense | Kind::Equity => continue,
+            _ if r.is_cash => "cash",
+            _ => "other_assets",
+        };
+        *sums.entry((group, &r.account)).or_default() += r.amount_minor;
+    }
+    let lines = sums.into_iter().filter(|(_, sum)| *sum != 0);
+    lines
+        .map(|((group, name), sum)| {
+            let (group, shown) = match group {
+                "person" if sum > 0 => ("receivables", sum),
+                "person" => ("payables", -sum),
+                "cards" | "loans" => (group, -sum),
+                _ => (group, sum),
+            };
+            ((group.into(), name.into()), shown)
+        })
+        .collect()
 }
 
 /// Assets, receivables and debts at the end of `to`.

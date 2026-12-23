@@ -49,6 +49,8 @@ pub fn router() -> Router<AppState> {
         )
         .route("/counterparties/{id}", patch(counterparties::update))
         .route("/reports/cash-flow", get(reports::cash_flow))
+        .route("/reports/consumption", get(reports::consumption))
+        .route("/reports/balance-sheet", get(reports::balance_sheet))
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))

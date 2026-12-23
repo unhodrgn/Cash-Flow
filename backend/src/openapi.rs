@@ -31,6 +31,8 @@ use crate::routes::{
         categories::create,
         categories::update,
         reports::cash_flow,
+        reports::consumption,
+        reports::balance_sheet,
         auth::signup,
         auth::login,
         auth::logout,
