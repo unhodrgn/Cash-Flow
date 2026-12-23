@@ -94,7 +94,8 @@
     "label": "Main menu",
     "home": "Home",
     "accounts": "Accounts",
-    "people": "People"
+    "people": "People",
+    "reports": "Reports"
   },
   "kinds": {
     "bank": "Bank account",
@@ -256,6 +257,40 @@
       "category": "Category",
       "source": "Source",
       "refund_of": "Purchase"
+    }
+  },
+  "reports": {
+    "cashFlow": "Cash flow",
+    "earlier": "Earlier month",
+    "later": "Later month",
+    "toToday": "to today",
+    "opening": "Opening cash",
+    "accountsAdded": "Accounts added",
+    "moneyIn": "Money in",
+    "totalIn": "Total money in",
+    "moneyOut": "Money out",
+    "totalOut": "Total money out",
+    "net": "Net cash flow",
+    "closing": "Closing cash",
+    "noCash": "None of your accounts counts as your cash yet. Add one here:",
+    "cashFlowNote": "A card purchase counts here when you pay the card, not when you buy. Money moved between your own cash accounts doesn't count.",
+    "rows": {
+      "income": "Income",
+      "collected": "Debts collected",
+      "borrowed": "Borrowed",
+      "refund": "Refunds",
+      "deposit_returned": "Deposits returned",
+      "exchange_in": "Exchanged in",
+      "transfer_in": "From my accounts outside cash",
+      "adjustment_in": "Balance adjusted up",
+      "expense": "Paid expenses",
+      "card_payment": "Card payments",
+      "lent": "Lent or paid for friends",
+      "repaid": "Debts repaid",
+      "deposit_paid": "Deposits paid",
+      "exchange_out": "Exchanged out",
+      "transfer_out": "To my accounts outside cash",
+      "adjustment_out": "Balance adjusted down"
     }
   }
 }

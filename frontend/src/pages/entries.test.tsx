@@ -431,3 +431,36 @@ it('a new entry says where it is', async () => {
   await screen.findByText('Saved: Lunch · ₩9,500')
   expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/entries/lunch')
 })
+
+it('report filter shows the counted part', async () => {
+  const bill = entry({ type: 'shared_expense', from: 'a1', category: 'food', amount: krw(60000), others: [{ counterparty_id: 'p1', amount: krw(30000) }] }, { id: 'bill', description: 'Dinner', postings: [post('a1', -60000), post('x', 30000, 'food'), post('r', 30000)], counted: krw(-30000) })
+  let asked = ''
+  const h = handlers([bill])
+  start({ ...h, [LIST]: (_, req) => {
+    asked = new URL(req.url).search
+    return json(200, { items: [bill] })
+  } })
+  const query = '?cash_row=expense&category=food&currency=KRW&from=2026-12-01&to=2026-12-31'
+  renderAt(`/entries${query}`)
+  expect((await row(/Dinner/)).textContent).toBe('DinnerFood · Lan-₩30,000')
+  expect(Object.fromEntries(new URLSearchParams(asked))).toEqual(Object.fromEntries(new URLSearchParams(query)))
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Paid expenses · Food · KRW · Dec 1, 2026 – Dec 31, 2026')
+  expect(screen.queryByRole('link', { name: 'To confirm' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'All entries' }).getAttribute('href')).toBe('/entries')
+})
+
+it('a list of a category alone counts spending above 0', async () => {
+  start({ ...handlers([]), [LIST]: () => json(200, { items: [lunch({ counted: krw(9500) }), { ...refund, counted: krw(-500) }] }) })
+  renderAt('/entries?category=food&currency=KRW&from=2026-12-01&to=2026-12-31')
+  expect((await row(/Lunch/)).textContent).toBe('LunchFood₩9,500')
+  expect((await row(/Refund/)).textContent).toBe('RefundFood-₩500')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Food · KRW · Dec 1, 2026 – Dec 31, 2026')
+})
+
+it.each(['cash_row=bogus&currency=KRW&from=2026-12-01&to=2026-12-31', 'cash_row=lent&currency=KRW&from=soon&to=2026-12-31', 'category=food&from=2026-12-01&to=2026-12-31'])('an address that is no report figure shows all entries: %s', async (query) => {
+  start(handlers([lunch()]))
+  renderAt(`/entries?${query}`)
+  await row(/Lunch/)
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Entries')
+  expect(screen.getByRole('link', { name: 'To confirm' })).toBeTruthy()
+})

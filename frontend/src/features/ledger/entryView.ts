@@ -55,10 +55,11 @@ function changeWith(person: string, event: NonNullable<Entry['event']>): Money {
 }
 
 /**
- * The amount of an entry in a list. On the page of an account or a person it is the change of the balance shown
+ * The amount of an entry in a list. Behind a figure of a report it is the part that the figure counts. On the page of an account or a person it is the change of the balance shown
  * there. Elsewhere it has the sign of the user's money, and none when it stays between their own accounts.
  */
-export function amountOf(entry: Entry, accounts: Account[], { account_id, counterparty_id }: { account_id?: string; counterparty_id?: string }): { amount: Money; signed: boolean } {
+export function amountOf(entry: Entry, accounts: Account[], { account_id, counterparty_id, cash_row }: { account_id?: string; counterparty_id?: string; cash_row?: string }): { amount: Money; signed: boolean } {
+  if (entry.counted) return { amount: entry.counted, signed: !!cash_row }
   const { event, postings } = entry
   // An own account's opening balance has no event.
   const own = accounts.find((a) => (account_id ? a.id === account_id : !event && postings.some((p) => p.account_id === a.id)))

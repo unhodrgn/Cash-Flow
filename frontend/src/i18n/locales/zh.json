@@ -94,7 +94,8 @@
     "label": "主菜单",
     "home": "首页",
     "accounts": "账户",
-    "people": "联系人"
+    "people": "联系人",
+    "reports": "报表"
   },
   "kinds": {
     "bank": "银行账户",
@@ -256,6 +257,40 @@
       "category": "分类",
       "source": "来源",
       "refund_of": "对应的支出"
+    }
+  },
+  "reports": {
+    "cashFlow": "现金流",
+    "earlier": "上个月",
+    "later": "下个月",
+    "toToday": "截至今天",
+    "opening": "期初现金",
+    "accountsAdded": "新增账户",
+    "moneyIn": "流入",
+    "totalIn": "流入合计",
+    "moneyOut": "流出",
+    "totalOut": "流出合计",
+    "net": "净现金流",
+    "closing": "期末现金",
+    "noCash": "还没有计入你的现金的账户。请添加一个：",
+    "cashFlowNote": "刷卡消费在还款时才计入这里，而不是消费当天。你自己的现金账户之间的转账不计入。",
+    "rows": {
+      "income": "收入",
+      "collected": "收回欠款",
+      "borrowed": "借入",
+      "refund": "退款",
+      "deposit_returned": "退回的押金",
+      "exchange_in": "兑换流入",
+      "transfer_in": "从现金以外的账户转入",
+      "adjustment_in": "余额调增",
+      "expense": "已付支出",
+      "card_payment": "信用卡还款",
+      "lent": "借出或代付",
+      "repaid": "偿还欠款",
+      "deposit_paid": "支付的押金",
+      "exchange_out": "兑换流出",
+      "transfer_out": "转到现金以外的账户",
+      "adjustment_out": "余额调减"
     }
   }
 }

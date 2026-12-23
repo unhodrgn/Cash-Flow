@@ -1,4 +1,4 @@
-import { House, ReceiptText, Users, Wallet } from 'lucide-react'
+import { ChartColumn, House, ReceiptText, Users, Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useMe } from '@/features/auth/useMe'
@@ -8,6 +8,7 @@ const links = [
   { to: '/entries', label: 'entry.list', Icon: ReceiptText },
   { to: '/accounts', label: 'nav.accounts', Icon: Wallet },
   { to: '/people', label: 'nav.people', Icon: Users },
+  { to: '/reports', label: 'nav.reports', Icon: ChartColumn },
 ]
 
 /** Main menu: a fixed bar at the bottom of a phone, under the header on wider screens. */

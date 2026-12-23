@@ -94,7 +94,8 @@
     "label": "Menu chính",
     "home": "Trang chủ",
     "accounts": "Tài khoản",
-    "people": "Mọi người"
+    "people": "Mọi người",
+    "reports": "Báo cáo"
   },
   "kinds": {
     "bank": "Tài khoản ngân hàng",
@@ -256,6 +257,40 @@
       "category": "Danh mục",
       "source": "Nguồn thu",
       "refund_of": "Khoản chi được hoàn"
+    }
+  },
+  "reports": {
+    "cashFlow": "Dòng tiền",
+    "earlier": "Tháng trước đó",
+    "later": "Tháng sau đó",
+    "toToday": "đến hôm nay",
+    "opening": "Tiền mặt đầu kỳ",
+    "accountsAdded": "Tài khoản thêm vào",
+    "moneyIn": "Tiền vào",
+    "totalIn": "Tổng tiền vào",
+    "moneyOut": "Tiền ra",
+    "totalOut": "Tổng tiền ra",
+    "net": "Dòng tiền thuần",
+    "closing": "Tiền mặt cuối kỳ",
+    "noCash": "Chưa có tài khoản nào được tính vào tiền mặt của bạn. Hãy thêm một tài khoản:",
+    "cashFlowNote": "Khoản mua bằng thẻ được tính ở đây khi bạn trả nợ thẻ, không phải khi mua. Tiền chuyển giữa các tài khoản tiền mặt của bạn không được tính.",
+    "rows": {
+      "income": "Thu nhập",
+      "collected": "Thu nợ",
+      "borrowed": "Đi vay",
+      "refund": "Hoàn tiền",
+      "deposit_returned": "Nhận lại tiền cọc",
+      "exchange_in": "Đổi tiền: nhận vào",
+      "transfer_in": "Từ tài khoản ngoài tiền mặt",
+      "adjustment_in": "Điều chỉnh tăng số dư",
+      "expense": "Chi tiêu đã trả",
+      "card_payment": "Trả nợ thẻ",
+      "lent": "Cho vay hoặc trả hộ",
+      "repaid": "Trả nợ",
+      "deposit_paid": "Đóng tiền cọc",
+      "exchange_out": "Đổi tiền: chi ra",
+      "transfer_out": "Sang tài khoản ngoài tiền mặt",
+      "adjustment_out": "Điều chỉnh giảm số dư"
     }
   }
 }

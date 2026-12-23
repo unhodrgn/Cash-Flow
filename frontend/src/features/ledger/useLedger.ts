@@ -6,14 +6,14 @@ import { api } from '@/lib/api/client'
 import { errorFields, errorKey } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema'
 
-const loading = {
+export const loading = {
   retry: false,
   // Offline, fail at once: a paused load would leave a form waiting and let it go on much later.
   networkMode: 'always',
   refetchOnReconnect: true, // 'always' turns it off
 } as const
 
-async function loaded<T>(name: string, answer: Promise<{ data?: T }>): Promise<T> {
+export async function loaded<T>(name: string, answer: Promise<{ data?: T }>): Promise<T> {
   const { data } = await answer
   if (!data) throw new Error(`${name} failed`)
   return data
@@ -29,7 +29,17 @@ export const useAccounts = () => useLedgerQuery('accounts', () => api.GET('/api/
 export const usePeople = () => useLedgerQuery('people', () => api.GET('/api/v1/counterparties'))
 export const useCategories = () => useLedgerQuery('categories', () => api.GET('/api/v1/categories'))
 
-export type EntryFilter = { status?: 'to_confirm'; account_id?: string; counterparty_id?: string; refund_of?: string }
+export type EntryFilter = {
+  status?: 'to_confirm'
+  account_id?: string
+  counterparty_id?: string
+  refund_of?: string
+  from?: string
+  to?: string
+  currency?: string
+  category?: string
+  cash_row?: Schemas['CashRow']
+}
 
 /** Entries, newest first, in pages of 50. */
 export function useEntries(filter: EntryFilter = {}) {

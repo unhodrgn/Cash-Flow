@@ -1,0 +1,118 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { formatMoney } from '@/features/ledger/money'
+import { ownCategoryName } from '@/features/ledger/names'
+import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
+import { cashRows, isCashRow } from './cashRows'
+import { monthName, rangeOf } from './months'
+
+type Schemas = components['schemas']
+type CashFlow = Schemas['CashFlow']
+type CashRow = Schemas['CashRow']
+
+type Props = {
+  currency: string
+  /** Oldest first. */
+  months: string[]
+  /** The table of each month; none if the currency is new since that month was loaded. */
+  flows: (CashFlow | undefined)[]
+  /** The running month. */
+  current: string
+  categories: Schemas['Category'][]
+}
+
+/** The cash flow in one currency with months as columns (spec §8.2). */
+export function CashFlowTable({ currency, months, flows, current, categories }: Props) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const box = useRef<HTMLDivElement>(null)
+  const last = months.at(-1)
+  // On a phone the newest month shows first.
+  useEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth
+  }, [last])
+
+  const line = (key: string, name: string, cell: (flow: CashFlow, month: string) => ReactNode, { strong = false, indent = false } = {}) => (
+    <tr key={key} className={cn('border-t', strong && 'font-medium')}>
+      <th scope="row" className={cn('sticky left-0 w-32 min-w-32 bg-background py-2 pr-2 text-left break-keep wrap-anywhere sm:w-44', strong ? 'font-medium' : 'font-normal', indent && 'pl-3')}>{name}</th>
+      {flows.map((flow, i) => <td key={months[i]} className="py-2 pl-4 text-right whitespace-nowrap tabular-nums">{(flow && cell(flow, months[i])) ?? '–'}</td>)}
+    </tr>
+  )
+  const money = (amount: Schemas['Money'], signed?: boolean) => formatMoney(amount, i18n.language, signed)
+
+  /** The amount of a row, or of one category of it, with a link to its entries. */
+  const amountLine = (row: CashRow, key?: string) =>
+    line(`${row} ${key}`, key ? nameOf(key) : t(`reports.rows.${row}`), (flow, month) => {
+      const found = flow.rows.find((r) => r.row === row && (!key || r.category_key === key))
+      if (!found) return undefined
+      const query = new URLSearchParams({ cash_row: row, ...(key && { category: key }), currency, ...rangeOf(month) })
+      return <Link to={`/entries?${query}`} className="underline">{money(found.amount)}</Link>
+    }, { indent: !!key })
+  const nameOf = (key: string) => {
+    const category = categories.find((c) => c.key === key)
+    return category ? ownCategoryName(t, category) : key
+  }
+
+  // Those of the newest month first, where they are sorted by amount.
+  const rows = flows.toReversed().flatMap((flow) => flow?.rows ?? [])
+  const linesOf = (way: 'in' | 'out') =>
+    Object.keys(cashRows).filter(isCashRow).filter((row) => cashRows[row] === way && rows.some((r) => r.row === row)).flatMap((row) => {
+      const keys = [...new Set(rows.filter((r) => r.row === row).map((r) => r.category_key))].filter((key) => key != null)
+      if (keys.length === 0) return [amountLine(row)]
+      const subtotal = line(row, t(`reports.rows.${row}`), (flow) => {
+        const parts = flow.rows.filter((r) => r.row === row)
+        return parts.length ? money({ currency, amount_minor: parts.reduce((sum, r) => sum + r.amount.amount_minor, 0) }) : undefined
+      })
+      return [subtotal, ...keys.map((key) => amountLine(row, key))]
+    })
+  const section = (name: string) => (
+    <tr className="border-t">
+      <th scope="rowgroup" colSpan={months.length + 1} className="pt-4 pb-1 text-left font-medium">
+        <span className="sticky left-0">{name}</span>
+      </th>
+    </tr>
+  )
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 id={id} className="font-medium">{currency}</h2>
+      {/* It takes the focus, so that arrow keys can scroll it. */}
+      <div ref={box} role="region" aria-labelledby={id} tabIndex={0} className="scroll-pl-36 overflow-x-auto">
+        <table aria-labelledby={id} className="w-full text-sm">
+          <thead>
+            <tr>
+              <td className="sticky left-0 bg-background" />
+              {months.map((month) => (
+                <th key={month} scope="col" className="pb-2 pl-4 text-right align-bottom font-medium whitespace-nowrap">
+                  {monthName(month, i18n.language)}
+                  {month === current && <span className="block text-xs font-normal text-muted-foreground">{t('reports.toToday')}</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {line('opening', t('reports.opening'), (f) => money(f.opening), { strong: true })}
+            {flows.some((f) => f?.accounts_added.amount_minor) &&
+              line('added', t('reports.accountsAdded'), (f) => (f.accounts_added.amount_minor ? money(f.accounts_added) : undefined))}
+          </tbody>
+          <tbody>
+            {section(t('reports.moneyIn'))}
+            {linesOf('in')}
+            {line('inflow', t('reports.totalIn'), (f) => money(f.inflow), { strong: true })}
+          </tbody>
+          <tbody>
+            {section(t('reports.moneyOut'))}
+            {linesOf('out')}
+            {line('outflow', t('reports.totalOut'), (f) => money(f.outflow), { strong: true })}
+          </tbody>
+          <tbody>
+            {line('net', t('reports.net'), (f) => money(f.net, true), { strong: true })}
+            {line('closing', t('reports.closing'), (f) => money(f.closing), { strong: true })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}

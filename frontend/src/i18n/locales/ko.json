@@ -94,7 +94,8 @@
     "label": "주 메뉴",
     "home": "홈",
     "accounts": "계좌",
-    "people": "사람"
+    "people": "사람",
+    "reports": "보고서"
   },
   "kinds": {
     "bank": "은행 계좌",
@@ -256,6 +257,40 @@
       "category": "카테고리",
       "source": "수입원",
       "refund_of": "환불받은 지출"
+    }
+  },
+  "reports": {
+    "cashFlow": "현금 흐름",
+    "earlier": "이전 달",
+    "later": "다음 달",
+    "toToday": "오늘까지",
+    "opening": "기초 현금",
+    "accountsAdded": "추가된 계좌",
+    "moneyIn": "들어온 돈",
+    "totalIn": "들어온 돈 합계",
+    "moneyOut": "나간 돈",
+    "totalOut": "나간 돈 합계",
+    "net": "순현금흐름",
+    "closing": "기말 현금",
+    "noCash": "내 현금에 포함된 계좌가 아직 없습니다. 계좌를 추가하세요:",
+    "cashFlowNote": "카드로 산 것은 구매한 날이 아니라 카드 대금을 낼 때 여기에 포함됩니다. 내 현금 계좌 사이의 이체는 포함되지 않습니다.",
+    "rows": {
+      "income": "수입",
+      "collected": "받을 돈 회수",
+      "borrowed": "빌린 돈",
+      "refund": "환불",
+      "deposit_returned": "돌려받은 보증금",
+      "exchange_in": "환전으로 들어온 돈",
+      "transfer_in": "현금 외 계좌에서 이체",
+      "adjustment_in": "잔액 조정 (증가)",
+      "expense": "지출 (낸 돈)",
+      "card_payment": "카드 대금",
+      "lent": "빌려주거나 대신 낸 돈",
+      "repaid": "갚은 빚",
+      "deposit_paid": "낸 보증금",
+      "exchange_out": "환전으로 나간 돈",
+      "transfer_out": "현금 외 계좌로 이체",
+      "adjustment_out": "잔액 조정 (감소)"
     }
   }
 }
