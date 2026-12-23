@@ -3,13 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "几秒记一笔，看清钱去了哪里。",
     "greeting": "你好，{{name}}",
     "firstAccount": "欢迎！先添加第一个账户吧。"
-  },
-  "health": {
-    "ok": "服务器已连接",
-    "unavailable": "无法连接服务器"
   },
   "theme": {
     "light": "浅色",
@@ -188,5 +183,66 @@
     "parent": "上级分类",
     "noParent": "无",
     "renameHint": "新名称会在所有语言中显示"
+  },
+  "entry": {
+    "title": "记一笔",
+    "more": "其他类型",
+    "choose": "请选择",
+    "noAccount": "没有符合的账户",
+    "friendPaid": "朋友代付",
+    "toConfirm": "稍后确认",
+    "friends": "朋友",
+    "friend": "朋友 {{n}}",
+    "friendPart": "朋友 {{n}} 的部分",
+    "addFriend": "再加一位朋友",
+    "removeFriend": "移除朋友 {{n}}",
+    "myPart": "你的部分：{{amount}}",
+    "refundsAbove": "退款总额已超过这笔支出的金额 {{price}}，仍可保存。",
+    "description": "说明",
+    "saved": "已保存：{{what}} · {{amount}}",
+    "types": {
+      "expense": "支出",
+      "income": "收入",
+      "transfer": "转账",
+      "shared_expense": "共同账单",
+      "pay_for": "替朋友付款",
+      "lend": "借出",
+      "collect": "收回欠款",
+      "borrow": "借入",
+      "repay": "偿还欠款",
+      "card_payment": "信用卡还款",
+      "card_fee": "信用卡费用",
+      "refund": "退款",
+      "deposit_paid": "支付押金",
+      "deposit_returned": "退回押金",
+      "exchange": "货币兑换",
+      "forgiven": "免除欠款",
+      "opening_balance": "期初余额",
+      "adjustment": "余额调整"
+    },
+    "fields": {
+      "amount": "金额",
+      "amount_shared_expense": "总额",
+      "principal": "本金",
+      "from_amount": "换出金额",
+      "to_amount": "换入金额",
+      "fee": "手续费",
+      "interest": "利息",
+      "from": "付款账户",
+      "from_transfer": "转出账户",
+      "from_exchange": "转出账户",
+      "to": "收款账户",
+      "card": "信用卡",
+      "account": "账户",
+      "deposit": "押金",
+      "counterparty_id": "联系人",
+      "counterparty_id_borrow": "联系人或贷款",
+      "counterparty_id_repay": "联系人或贷款",
+      "paid_by": "付款人",
+      "forgiven": "联系人",
+      "category": "分类",
+      "source": "来源",
+      "refund_of": "对应的支出"
+    }
   }
 }

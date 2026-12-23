@@ -11,7 +11,8 @@ export const minorUnits: Record<string, number> = { KRW: 0, VND: 0, CNY: 2, USD:
 // The account kinds a user can create.
 export const cashKinds = ['bank', 'cash', 'wallet']
 export const debtKinds = ['credit_card', 'loan']
-export const accountKinds = [...cashKinds, 'deposit', 'other_asset', ...debtKinds]
+export const assetKinds = [...cashKinds, 'deposit', 'other_asset']
+export const accountKinds = [...assetKinds, ...debtKinds]
 
 export const categoryKinds = ['expense', 'income']
 /** The app posts to these itself, so they cannot be changed. */

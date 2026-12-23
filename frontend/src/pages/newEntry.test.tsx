@@ -1,0 +1,559 @@
+import { account, bodies, calls, click, describedBy, entry, failure, idempotencyKeys, json, me, person, renderAt, serve, type } from '@/test/app'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { components } from '@/lib/api/schema'
+
+type Entry = components['schemas']['EntryView']
+
+const ENTRY = 'POST /api/v1/entries'
+const PERSON = 'POST /api/v1/counterparties'
+const RECENT = 'GET /api/v1/entries'
+
+const krw = (amount_minor: number) => ({ amount_minor, currency: 'KRW' })
+const category = (key: string, over: object = {}) => ({ key, kind: 'expense', name: null, parent_key: null, archived: false, ...over })
+const offline = () => Promise.reject(new TypeError('offline'))
+
+const accounts = [
+  account(),
+  account({ id: 'a2', name: 'Pocket', kind: 'cash', balance: krw(5000) }),
+  account({ id: 'card', name: 'Shinhan', kind: 'credit_card', is_cash: false, balance: krw(40000) }),
+  account({ id: 'usd', name: 'Dollars', currency: 'USD', balance: { amount_minor: 1250, currency: 'USD' } }),
+  account({ id: 'old', name: 'Closed', archived: true, currency: 'CNY', balance: { amount_minor: 0, currency: 'CNY' } }),
+]
+const categories = [
+  category('living'),
+  category('food', { parent_key: 'living' }),
+  category('rent', { archived: true }),
+  category('uncategorised'),
+  category('salary', { kind: 'income' }),
+]
+const saveAs = (over: Partial<Entry> = {}) => (body: unknown) => {
+  const { description, occurred_on, ...event } = body as Entry & NonNullable<Entry['event']>
+  return json(201, entry(event as NonNullable<Entry['event']>, { description, occurred_on, ...over }))
+}
+
+const handlers = (recent: Entry[] = []) => ({
+  'GET /api/v1/me': () => json(200, me),
+  'GET /api/v1/accounts': () => json(200, accounts),
+  'GET /api/v1/counterparties': () => json(200, [person(), person({ id: 'p2', name: 'Huy' }), person({ id: 'p3', name: 'Old friend', archived: true })]),
+  'GET /api/v1/categories': () => json(200, categories),
+  [RECENT]: () => json(200, { items: recent }),
+  [ENTRY]: saveAs(),
+})
+
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+const options = (label: string) => [...(screen.getByLabelText(label) as unknown as HTMLSelectElement).options].map((o) => o.text)
+/** The error of the friends' parts, linked to their group. */
+const friendsError = () => document.getElementById(screen.getByRole('group', { name: 'Friends' }).getAttribute('aria-describedby') ?? '')?.textContent
+const open = async (path = '/') => {
+  renderAt(path)
+  await screen.findByRole('button', { name: 'Save' })
+}
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T15:30:00Z') }))
+afterEach(() => void vi.useRealTimers())
+
+it('lunch in three inputs', async () => {
+  serve(handlers())
+  await open()
+  expect(field('Date').value).toBe('2026-12-23')
+  expect(options('Category')[(field('Category') as unknown as HTMLSelectElement).selectedIndex]).toBe('To confirm later')
+  type('Amount', '9.500')
+  type('Description', 'Lunch')
+  click('Save')
+  const status = await screen.findByText('Saved: Lunch · ₩9,500')
+  expect(status.getAttribute('role')).toBe('status')
+  expect(bodies(ENTRY)).toEqual([
+    { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: null, amount: krw(9500), description: 'Lunch', occurred_on: '2026-12-23' },
+  ])
+  expect(field('Amount').value).toBe('')
+  expect(field('Description').value).toBe('')
+})
+
+it('after a save the date and the account stay, the rest is empty', async () => {
+  serve(handlers())
+  await open()
+  click('Income')
+  type('Amount', '1')
+  type('To', 'a2')
+  type('Source', 'salary')
+  type('Date', '2026-12-20')
+  click('Save')
+  expect(await screen.findByText('Saved: Income · ₩1')).toBeTruthy()
+  expect(bodies(ENTRY)).toEqual([{ type: 'income', to: 'a2', source: 'salary', amount: krw(1), description: '', occurred_on: '2026-12-20' }])
+  expect(screen.getByRole('button', { name: 'Expense' }).getAttribute('aria-pressed')).toBe('true')
+  expect(field('Paid from').value).toBe('a2')
+  expect(field('Date').value).toBe('2026-12-20')
+  expect(field('Category').value).toBe('')
+})
+
+it('what is typed during a save stays', async () => {
+  let release: (() => void) | undefined
+  serve({ ...handlers(), [ENTRY]: (body) => new Promise((r) => (release = () => r(saveAs()(body)))) })
+  await open()
+  type('Amount', '9500')
+  type('Description', 'Lunch')
+  click('Save')
+  await waitFor(() => expect(release).toBeDefined())
+  type('Description', 'Coffee')
+  release!()
+  await screen.findByText('Saved: Lunch · ₩9,500')
+  expect(field('Description').value).toBe('Coffee')
+  expect(field('Amount').value).toBe('')
+})
+
+it('offers only open accounts and categories that fit', async () => {
+  serve(handlers())
+  await open()
+  expect(options('Paid from')).toEqual(['Choose…', 'Shinhan (KRW · Bank account)', 'Pocket (KRW · Cash)', 'Shinhan (KRW · Credit card)', 'Dollars (USD · Bank account)', 'A friend paid'])
+  expect(options('Category')).toEqual(['To confirm later', 'Living costs', 'Living costs › Food'])
+  type('Paid from', 'card')
+  type('Amount', '100')
+
+  click('Transfer')
+  // Not from a card; to another account in the same currency.
+  expect(field('From').value).toBe('a1')
+  expect(options('From')).not.toContain('Shinhan (KRW · Credit card)')
+  expect(options('To')).toEqual(['Choose…', 'Pocket (KRW · Cash)'])
+  expect(field('Amount').value).toBe('100')
+
+  type('Other kinds', 'exchange')
+  expect(field('Amount paid').value).toBe('100')
+  expect(options('To')).toEqual(['Choose…', 'Dollars (USD · Bank account)'])
+  type('Other kinds', 'deposit_paid')
+  expect(options('Deposit')).toEqual(['No matching account'])
+})
+
+it('the amount is read in the currency of the account', async () => {
+  serve(handlers())
+  await open()
+  type('Amount', '12.5')
+  click('Save')
+  expect(describedBy('Amount')).toContain('Invalid')
+  type('Paid from', 'usd')
+  expect(describedBy('Amount')).toContain('$12.50')
+  click('Save')
+  await screen.findByText('Saved: Expense · $12.50')
+  expect(bodies(ENTRY)).toMatchObject([{ from: 'usd', amount: { amount_minor: 1250, currency: 'USD' } }])
+})
+
+it('an account chosen for one type is not sent for a type that cannot use it', async () => {
+  serve(handlers())
+  await open()
+  click('Transfer')
+  type('To', 'a2')
+  type('From', 'a2')
+  // The money cannot go to where it comes from.
+  expect(field('To').value).toBe('')
+  type('Amount', '1')
+  click('Save')
+  expect(describedBy('To')).toEqual(['Required'])
+  expect(calls()).not.toContain(ENTRY)
+})
+
+it('an error of the last type does not stay with the next one', async () => {
+  serve(handlers())
+  await open()
+  click('Save')
+  expect(screen.getByRole('alert').textContent).toBe('Please check the highlighted fields')
+  click('Income')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(describedBy('Amount')).not.toContain('Required')
+})
+
+it('suggests the category last used with the same description', async () => {
+  const recent = [
+    entry({ type: 'income', to: 'a1', source: 'salary', amount: krw(1) }, { id: 'e2', description: 'Lunch' }),
+    entry({ type: 'expense', from: 'a1', category: 'food', amount: krw(1) }, { description: 'Lunch' }),
+  ]
+  serve(handlers(recent))
+  await open()
+  type('Description', 'lunch ')
+  expect(field('Category').value).toBe('food')
+  type('Category', '')
+  type('Description', 'LUNCH')
+  // The user's own choice wins.
+  expect(field('Category').value).toBe('')
+  type('Amount', '9500')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ category: null }])
+  type('Description', 'lunch')
+  expect(field('Category').value).toBe('food')
+  click('Income')
+  expect(field('Source').value).toBe('salary')
+})
+
+it('the friends of a bill do not go along to a refund without a purchase', async () => {
+  serve(handlers())
+  await open('/entries/new?type=shared_expense')
+  type('Total', '100')
+  type('Friend 1', 'p1')
+  type('Part of friend 1', '50')
+  type('Other kinds', 'refund')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'refund', refund_of: null, category: 'uncategorised', others: [] }])
+})
+
+it('does not suggest an archived category', async () => {
+  serve(handlers([entry({ type: 'expense', from: 'a1', category: 'rent', amount: krw(1) }, { description: 'Room' })]))
+  await open()
+  type('Description', 'Room')
+  expect(field('Category').value).toBe('')
+})
+
+it('a friend paid', async () => {
+  serve(handlers())
+  await open()
+  type('Paid from', 'friend')
+  expect(options('Who paid')).toEqual(['Choose…', 'Lan', 'Huy', '+ Add person'])
+  type('Who paid', 'p2')
+  type('Currency', 'CNY')
+  type('Amount', '12.5')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toEqual([
+    { type: 'expense', from: null, paid_by: 'p2', forgiven: null, category: null, amount: { amount_minor: 1250, currency: 'CNY' }, description: '', occurred_on: '2026-12-23' },
+  ])
+})
+
+it('shared bill shows my part', async () => {
+  serve(handlers())
+  await open()
+  type('Other kinds', 'shared_expense')
+  type('Total', '60,000')
+  type('Friend 1', 'p1')
+  type('Part of friend 1', '20000')
+  expect(screen.getByText('Your part: ₩40,000')).toBeTruthy()
+  click('Add another friend')
+  type('Friend 2', 'p2')
+  type('Part of friend 2', '10000')
+  expect(screen.getByText('Your part: ₩30,000')).toBeTruthy()
+  click('Remove friend 1')
+  expect(field('Friend 1').value).toBe('p2')
+  expect(screen.getByText('Your part: ₩50,000')).toBeTruthy()
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'shared_expense', amount: krw(60000), others: [{ counterparty_id: 'p2', amount: krw(10000) }] }])
+})
+
+it('adds a missing friend in place', async () => {
+  const people = [person()]
+  serve({
+    ...handlers(),
+    'GET /api/v1/counterparties': () => json(200, people),
+    [PERSON]: () => {
+      people.push(person({ id: 'p9', name: 'Mai' }))
+      return json(201, people[1])
+    },
+  })
+  await open()
+  type('Other kinds', 'lend')
+  type('Amount', '1000')
+  type('Person', 'new')
+  type('Name', 'Mai')
+  // Enter adds the person; it does not save the entry.
+  expect(fireEvent.keyDown(field('Name'), { key: 'Enter' })).toBe(false)
+  await waitFor(() => expect(field('Person').value).toBe('p9'))
+  expect(screen.queryByLabelText('Name')).toBeNull()
+  expect(bodies(PERSON)).toEqual([{ name: 'Mai' }])
+  expect(calls()).not.toContain(ENTRY)
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'lend', from: 'a1', counterparty_id: 'p9' }])
+})
+
+it('a friend added in place is chosen also when the reload after it fails', async () => {
+  let down = false
+  serve({
+    ...handlers(),
+    'GET /api/v1/counterparties': () => (down ? offline() : json(200, [])),
+    [PERSON]: () => {
+      down = true
+      return json(201, person({ id: 'p9', name: 'Mai' }))
+    },
+  })
+  await open('/entries/new?type=lend')
+  type('Person', 'new')
+  type('Name', 'Mai')
+  click('Add person')
+  await waitFor(() => expect(field('Person').value).toBe('p9'))
+})
+
+it('a friend whose name is in use is told by the name', async () => {
+  serve({ ...handlers(), [PERSON]: () => failure(409, 'name_in_use') })
+  await open('/entries/new?type=lend')
+  type('Person', 'new')
+  type('Name', 'Lan')
+  click('Add person')
+  expect((await screen.findByRole('alert')).textContent).toBe('This name is already in use')
+  expect(field('Name').value).toBe('Lan')
+})
+
+it('a loan can be repaid with interest', async () => {
+  serve({ ...handlers(), 'GET /api/v1/accounts': () => json(200, [...accounts, account({ id: 'loan', name: 'Bank loan', kind: 'loan', is_cash: false })]) })
+  await open()
+  type('Other kinds', 'repay')
+  expect(options('Person or loan')).toEqual(['Choose…', 'Bank loan (KRW · Loan)', 'Lan', 'Huy', '+ Add person'])
+  type('Principal', '5000')
+  type('Interest', '70')
+  type('Person or loan', 'loan')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'repay', loan: 'loan', counterparty_id: null, principal: krw(5000), interest: krw(70) }])
+})
+
+it('form keeps its values after an error', async () => {
+  serve({ ...handlers(), [ENTRY]: () => failure(500, 'internal') })
+  await open()
+  type('Amount', '9500')
+  type('Description', 'Lunch')
+  type('Category', 'food')
+  click('Save')
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect([field('Amount').value, field('Description').value, field('Category').value]).toEqual(['9500', 'Lunch', 'food'])
+})
+
+it('retry_after_timeout', async () => {
+  const answers = [offline, () => failure(409, 'idempotency_key_reused')]
+  serve({ ...handlers(), [ENTRY]: (body) => answers.shift()?.() ?? saveAs()(body) })
+  await open()
+  const save = async () => {
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false))
+    click('Save')
+  }
+  type('Amount', '9500')
+  await save()
+  expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Please try again.')
+  type('Amount', '9600')
+  await save()
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/^An earlier save already went through/))
+  expect(field('Amount').value).toBe('9600')
+  await save()
+  await screen.findByText('Saved: Expense · ₩9,600')
+  const [first, second, third] = idempotencyKeys(ENTRY)
+  expect(first).toMatch(/^[0-9a-f]{32}$/)
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
+})
+
+it('an unchanged retry sends the same save again', async () => {
+  let lost = true
+  serve({
+    ...handlers(),
+    [ENTRY]: (body) => {
+      if (!lost) return json(200, entry(body as never, { description: 'Lunch' }))
+      lost = false
+      return offline()
+    },
+  })
+  await open()
+  type('Amount', '9500')
+  type('Description', 'Lunch')
+  click('Save')
+  await screen.findByRole('alert')
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false))
+  click('Save')
+  await screen.findByText('Saved: Lunch · ₩9,500')
+  const [first, second] = bodies(ENTRY)
+  expect(second).toEqual(first)
+  expect(new Set(idempotencyKeys(ENTRY)).size).toBe(1)
+})
+
+it('double tap sends one request', async () => {
+  serve(handlers())
+  await open()
+  type('Amount', '9500')
+  click('Save')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toHaveLength(1)
+})
+
+it('server field error is on its field', async () => {
+  serve({ ...handlers(), [ENTRY]: () => failure(422, 'validation', { occurred_on: 'before_opening' }) })
+  await open()
+  type('Amount', '1')
+  click('Save')
+  expect(await screen.findByText('The date is before the opening date')).toBeTruthy()
+  expect(describedBy('Date')).toEqual(['The date is before the opening date'])
+})
+
+it('a wrong part is told with the friends, not at the top', async () => {
+  serve({ ...handlers(), [ENTRY]: () => failure(422, 'validation', { others: 'exceeds_total' }) })
+  await open('/entries/new?type=shared_expense')
+  type('Total', '100')
+  type('Friend 1', 'p1')
+  type('Part of friend 1', '200')
+  click('Save')
+  await screen.findByText('More than the total')
+  expect(screen.getByRole('alert').textContent).toBe('Please check the highlighted fields')
+  expect(friendsError()).toBe('More than the total')
+})
+
+const lunch = entry({ type: 'expense', from: 'a1', category: 'food', amount: krw(9500) }, { id: 'lunch', description: 'Lunch' })
+const dinner = entry({ type: 'shared_expense', from: 'a1', category: 'food', amount: krw(60000), others: [{ counterparty_id: 'p1', amount: krw(20000) }] }, { id: 'dinner', description: 'Dinner' })
+const gift = entry({ type: 'pay_for', from: 'a1', counterparty_id: 'p2', amount: krw(30000) }, { id: 'gift' })
+const pay = entry({ type: 'income', to: 'a1', source: 'salary', amount: krw(1) }, { id: 'pay', description: 'Pay' })
+
+/** The recent entries, and `refunds` for the purchase that is asked for. */
+const withRefunds = (recent: Entry[], refunds: Entry[] = []) => ({
+  ...handlers(),
+  [RECENT]: (_: unknown, req: Request) => json(200, { items: new URL(req.url).searchParams.has('refund_of') ? refunds : recent }),
+})
+
+it('refund above the price warns and still saves', async () => {
+  const before = entry({ type: 'refund', to: 'a1', amount: krw(9000), refund_of: 'lunch', category: null, others: [] }, { id: 'r1' })
+  serve(withRefunds([lunch, pay], [before]))
+  await open()
+  type('Other kinds', 'refund')
+  expect(options('Purchase')).toEqual(['None', 'Dec 20, 2026 · Lunch · ₩9,500'])
+  type('Category', 'food')
+  type('Purchase', 'lunch')
+  // Its category is the purchase's.
+  expect(screen.queryByLabelText('Category')).toBeNull()
+  type('Amount', '500')
+  await waitFor(() => expect(calls().filter((c) => c === RECENT).length).toBeGreaterThan(1))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText(/more than the price/)).toBeNull()
+  type('Amount', '501')
+  expect(await screen.findByText(/more than the price of the purchase, ₩9,500/)).toBeTruthy()
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'refund', to: 'a1', amount: krw(501), refund_of: 'lunch', category: null, others: [] }])
+})
+
+it('a refund of a shared bill asks for the friends’ part', async () => {
+  serve(withRefunds([dinner]))
+  await open()
+  type('Other kinds', 'refund')
+  expect(screen.queryByLabelText('Friend 1')).toBeNull()
+  type('Purchase', 'dinner')
+  expect(field('Friend 1').value).toBe('p1')
+  expect(field('Part of friend 1').value).toBe('')
+  type('Amount', '6000')
+  click('Save')
+  // The app does not guess it.
+  expect(friendsError()).toBe('Required')
+  type('Part of friend 1', '2000')
+  expect(screen.getByText('Your part: ₩4,000')).toBeTruthy()
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'dinner', others: [{ counterparty_id: 'p1', amount: krw(2000) }] }])
+})
+
+it('a refund of what was paid for a friend asks for a category only for my part', async () => {
+  serve(withRefunds([gift]))
+  await open('/entries/new?type=refund&refund_of=gift')
+  expect(field('Friend 1').value).toBe('p2')
+  type('Amount', '30000')
+  type('Part of friend 1', '30000')
+  expect(screen.queryByLabelText('Category')).toBeNull()
+  type('Part of friend 1', '20000')
+  expect(options('Category')[0]).toBe('Choose…')
+  type('Category', 'food')
+  click('Save')
+  await screen.findByText(/^Saved/)
+  expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'gift', category: 'food', others: [{ counterparty_id: 'p2', amount: krw(20000) }] }])
+})
+
+it('the address prefills the form, also with a purchase that is not recent', async () => {
+  serve({ ...withRefunds([]), 'GET /api/v1/entries/lunch': () => json(200, lunch) })
+  await open('/entries/new?type=refund&refund_of=lunch&account_id=card')
+  expect(screen.getByRole('heading', { name: 'New entry' })).toBeTruthy()
+  expect(field('Purchase').value).toBe('lunch')
+  expect(field('To').value).toBe('card')
+})
+
+it('an address with unknown values gives an empty form', async () => {
+  serve(handlers())
+  await open('/entries/new?type=nothing&account_id=old&refund_of=x&counterparty_id=y')
+  expect(screen.getByRole('button', { name: 'Expense' }).getAttribute('aria-pressed')).toBe('true')
+  expect(field('Paid from').value).toBe('a1')
+})
+
+it('the person page leads to collect, repay and debt forgiven', async () => {
+  serve(handlers())
+  renderAt('/people/p1')
+  const links = await Promise.all(['Collect a debt', 'Repay a debt', 'Debt forgiven'].map((name) => screen.findByRole('link', { name })))
+  expect(links.map((l) => l.getAttribute('href'))).toEqual(['collect', 'repay', 'forgiven'].map((t) => `/entries/new?type=${t}&counterparty_id=p1`))
+  fireEvent.click(links[2])
+  await screen.findByRole('button', { name: 'Save' })
+  expect(field('Person').value).toBe('p1')
+  type('Amount', '3000')
+  click('Save')
+  // A choice, so it is never left to confirm.
+  expect(describedBy('Category')).toEqual(['Required'])
+  type('Category', 'food')
+  click('Save')
+  await screen.findByText('Saved: Debt forgiven · ₩3,000')
+  expect(bodies(ENTRY)).toMatchObject([{ type: 'expense', from: null, paid_by: null, forgiven: 'p1', category: 'food', amount: krw(3000) }])
+})
+
+it('home shows the cash of today, per currency, after the form', async () => {
+  serve(handlers())
+  await open()
+  const cash = screen.getByRole('region', { name: /My cash/ })
+  expect(cash.textContent).toContain('Dec 23, 2026')
+  // Neither the card nor the archived account; currencies are never added up.
+  expect(within(cash).getByText('₩105,000')).toBeTruthy()
+  expect(within(cash).getByText('$12.50')).toBeTruthy()
+  expect(cash.querySelectorAll('p')).toHaveLength(2)
+  expect(screen.getByRole('button', { name: 'Save' }).compareDocumentPosition(cash)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
+it('the form does not open on lists that did not load', async () => {
+  serve({ ...handlers(), 'GET /api/v1/categories': () => failure(500, 'internal') })
+  renderAt('/')
+  expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Please try again.')
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+})
+
+it('a failed save keeps the form also when the purchase of the address does not exist', async () => {
+  // Slow enough to be seen loading.
+  const gone = () => new Promise<Response>((r) => setTimeout(() => r(failure(404, 'not_found')), 30))
+  serve({ ...handlers(), [ENTRY]: () => failure(500, 'internal'), 'GET /api/v1/entries/gone': gone })
+  await open('/entries/new?refund_of=gone')
+  type('Amount', '9500')
+  click('Save')
+  await screen.findByRole('alert')
+  await waitFor(() => expect(calls().filter((c) => c === 'GET /api/v1/entries/gone')).toHaveLength(2))
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false))
+  expect(field('Amount').value).toBe('9500')
+})
+
+it('a part typed while a friend is being added stays', async () => {
+  let release: (() => void) | undefined
+  serve({ ...handlers(), [PERSON]: () => new Promise((r) => (release = () => r(json(201, person({ id: 'p1' }))))) })
+  await open('/entries/new?type=shared_expense')
+  type('Friend 1', 'new')
+  type('Name', 'Lan')
+  click('Add person')
+  await waitFor(() => expect(release).toBeDefined())
+  type('Part of friend 1', '2000')
+  release!()
+  await waitFor(() => expect(field('Friend 1').value).toBe('p1'))
+  expect(field('Part of friend 1').value).toBe('2000')
+})
+
+it('an error goes with the input it was about', async () => {
+  serve(handlers())
+  await open()
+  type('Paid from', 'friend')
+  type('Amount', '1')
+  click('Save')
+  expect(describedBy('Who paid')).toEqual(['Required'])
+  type('Paid from', 'a1')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('a refund never takes the whole for mine when the friend of the bill cannot be chosen', async () => {
+  const bill = entry({ type: 'shared_expense', from: 'a1', category: 'food', amount: krw(100), others: [{ counterparty_id: 'p3', amount: krw(50) }] }, { id: 'bill' })
+  serve(withRefunds([bill]))
+  await open('/entries/new?type=refund&refund_of=bill')
+  type('Amount', '100')
+  click('Save')
+  expect(friendsError()).toBe('Required')
+  expect(calls()).not.toContain(ENTRY)
+})

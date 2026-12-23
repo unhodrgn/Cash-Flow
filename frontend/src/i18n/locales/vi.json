@@ -3,13 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "Ghi chép trong vài giây. Biết tiền của bạn đi đâu.",
     "greeting": "Xin chào, {{name}}",
     "firstAccount": "Chào mừng! Hãy thêm tài khoản đầu tiên."
-  },
-  "health": {
-    "ok": "Đã kết nối máy chủ",
-    "unavailable": "Không kết nối được máy chủ"
   },
   "theme": {
     "light": "Sáng",
@@ -188,5 +183,66 @@
     "parent": "Danh mục cha",
     "noParent": "Không có",
     "renameHint": "Tên mới sẽ hiển thị ở mọi ngôn ngữ"
+  },
+  "entry": {
+    "title": "Ghi khoản mới",
+    "more": "Loại khác",
+    "choose": "Chọn…",
+    "noAccount": "Không có tài khoản phù hợp",
+    "friendPaid": "Bạn trả giúp",
+    "toConfirm": "Xác nhận sau",
+    "friends": "Bạn bè",
+    "friend": "Người {{n}}",
+    "friendPart": "Phần của người {{n}}",
+    "addFriend": "Thêm một người nữa",
+    "removeFriend": "Bỏ người {{n}}",
+    "myPart": "Phần của bạn: {{amount}}",
+    "refundsAbove": "Tổng tiền hoàn đã nhiều hơn giá của khoản chi này ({{price}}). Bạn vẫn có thể lưu.",
+    "description": "Nội dung",
+    "saved": "Đã lưu: {{what}} · {{amount}}",
+    "types": {
+      "expense": "Chi tiêu",
+      "income": "Thu nhập",
+      "transfer": "Chuyển khoản",
+      "shared_expense": "Trả chung",
+      "pay_for": "Trả hộ bạn",
+      "lend": "Cho vay",
+      "collect": "Thu nợ",
+      "borrow": "Đi vay",
+      "repay": "Trả nợ",
+      "card_payment": "Trả nợ thẻ",
+      "card_fee": "Phí thẻ",
+      "refund": "Hoàn tiền",
+      "deposit_paid": "Đóng tiền cọc",
+      "deposit_returned": "Nhận lại tiền cọc",
+      "exchange": "Đổi tiền",
+      "forgiven": "Xóa nợ",
+      "opening_balance": "Số dư đầu kỳ",
+      "adjustment": "Điều chỉnh số dư"
+    },
+    "fields": {
+      "amount": "Số tiền",
+      "amount_shared_expense": "Tổng hóa đơn",
+      "principal": "Tiền gốc",
+      "from_amount": "Số tiền đổi",
+      "to_amount": "Số tiền nhận",
+      "fee": "Phí",
+      "interest": "Tiền lãi",
+      "from": "Trả từ",
+      "from_transfer": "Từ tài khoản",
+      "from_exchange": "Từ tài khoản",
+      "to": "Vào tài khoản",
+      "card": "Thẻ",
+      "account": "Tài khoản",
+      "deposit": "Khoản cọc",
+      "counterparty_id": "Người",
+      "counterparty_id_borrow": "Người hoặc khoản vay",
+      "counterparty_id_repay": "Người hoặc khoản vay",
+      "paid_by": "Ai đã trả",
+      "forgiven": "Người",
+      "category": "Danh mục",
+      "source": "Nguồn thu",
+      "refund_of": "Khoản chi được hoàn"
+    }
   }
 }

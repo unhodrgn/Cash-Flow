@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '@/features/auth/useMe'
@@ -6,27 +6,54 @@ import { api } from '@/lib/api/client'
 import { errorFields, errorKey } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema'
 
+const loading = {
+  retry: false,
+  // Offline, fail at once: a paused load would leave a form waiting and let it go on much later.
+  networkMode: 'always',
+  refetchOnReconnect: true, // 'always' turns it off
+} as const
+
+async function loaded<T>(name: string, answer: Promise<{ data?: T }>): Promise<T> {
+  const { data } = await answer
+  if (!data) throw new Error(`${name} failed`)
+  return data
+}
+
 // Keyed by user, so the next one on a shared phone never sees the last one's data.
 function useLedgerQuery<T>(name: string, get: () => Promise<{ data?: T }>) {
   const { data: me } = useMe()
-  return useQuery({
-    queryKey: ['ledger', me?.id, name],
-    queryFn: async () => {
-      const { data } = await get()
-      if (!data) throw new Error(`${name} failed`)
-      return data
-    },
-    enabled: !!me,
-    retry: false,
-    // Offline, fail at once: a paused load would leave a form waiting and let it go on much later.
-    networkMode: 'always',
-    refetchOnReconnect: true, // 'always' turns it off
-  })
+  return useQuery({ queryKey: ['ledger', me?.id, name], queryFn: () => loaded(name, get()), enabled: !!me, ...loading })
 }
 
 export const useAccounts = () => useLedgerQuery('accounts', () => api.GET('/api/v1/accounts'))
 export const usePeople = () => useLedgerQuery('people', () => api.GET('/api/v1/counterparties'))
 export const useCategories = () => useLedgerQuery('categories', () => api.GET('/api/v1/categories'))
+
+type EntryFilter = { status?: 'to_confirm'; account_id?: string; counterparty_id?: string; refund_of?: string }
+
+/** Entries, newest first, in pages of 50. */
+export function useEntries(filter: EntryFilter = {}, enabled = true) {
+  const { data: me } = useMe()
+  return useInfiniteQuery({
+    queryKey: ['ledger', me?.id, 'entries', filter],
+    queryFn: ({ pageParam: cursor }) => loaded('entries', api.GET('/api/v1/entries', { params: { query: { ...filter, cursor } } })),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next ?? undefined,
+    enabled: !!me && enabled,
+    ...loading,
+  })
+}
+
+/** One entry; none is loaded without an id. */
+export function useEntry(id?: string) {
+  const { data: me } = useMe()
+  return useQuery({
+    queryKey: ['ledger', me?.id, 'entry', id],
+    queryFn: () => loaded('entry', api.GET('/api/v1/entries/{id}', { params: { path: { id: id! } } })),
+    enabled: !!me && !!id,
+    ...loading,
+  })
+}
 
 /** Reloads the ledger data on the screen; every ledger write awaits it. */
 export function useRefreshLedger(): () => Promise<void> {
@@ -60,6 +87,18 @@ export const usePatchPerson = (id: string) =>
   usePatch('people', 'id', (body: Schemas['UpdateCounterparty']) => api.PATCH('/api/v1/counterparties/{id}', { params: { path: { id } }, body }))
 export const usePatchCategory = (key: string) =>
   usePatch('categories', 'key', (body: Schemas['UpdateCategory']) => api.PATCH('/api/v1/categories/{key}', { params: { path: { key } }, body }))
+
+/** Adds a person. The answer goes into the cached list, so they can be chosen even if the reload after it fails. */
+export function useCreatePerson() {
+  const queryClient = useQueryClient()
+  const { data: me } = useMe()
+  return async (body: Schemas['CreateCounterparty']) => {
+    const result = await api.POST('/api/v1/counterparties', { body })
+    const { data } = result
+    if (data) queryClient.setQueryData<Schemas['Counterparty'][]>(['ledger', me?.id, 'people'], (people) => people && [...people, data])
+    return result
+  }
+}
 
 /** A new idempotency key. `crypto.randomUUID` does not exist on a phone testing over plain http. */
 const newKey = () =>
@@ -110,7 +149,10 @@ export function useLedgerForm(inputs: string[], context?: string) {
   const others = Object.keys(fields).filter((f) => !inputs.includes(f))
   const reasons = others.map((f) => t(`fieldErrors.${fields[f]}`, { defaultValue: t('fieldErrors.invalid') }))
   const message = error === undefined ? undefined : reasons.join('. ') || t(errorKey(error), { context })
+  /** Marks fields, each with its `fieldErrors.*` reason. */
+  const reject = (fields: Record<string, string>) => setError({ error: { code: 'validation', fields } })
   /** Marks an amount that did not parse. */
-  const invalid = (field: string) => setError({ error: { code: 'validation', fields: { [field]: 'invalid' } } })
-  return { save, invalid, busy, fields, message }
+  const invalid = (field: string) => reject({ [field]: 'invalid' })
+  const clear = () => setError(undefined)
+  return { save, reject, invalid, clear, busy, fields, message }
 }

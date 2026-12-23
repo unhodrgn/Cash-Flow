@@ -1,0 +1,180 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/features/auth/Field'
+import { SelectField } from '@/features/auth/SelectField'
+import { useMe } from '@/features/auth/useMe'
+import { currencies } from '@/i18n/options'
+import type { components } from '@/lib/api/schema'
+import { formatDate } from './date'
+import {
+  FRIEND, accepts, accountsFor, categoriesFor, currencyOf, defaults, eventForms, friendsOf, loansFor, mainAmount, myPart, offered, suggestCategory, toRequest,
+  type Draft, type EventType, type FieldSpec, type Lists,
+} from './eventForms'
+import { MoneyField } from './MoneyField'
+import { formatMoney, parseAmount } from './money'
+import { categoryName } from './names'
+import { Notes } from './Notes'
+import { OthersField } from './OthersField'
+import { PersonField } from './PersonField'
+import { useAccounts, useCategories, useCreateEntry, useEntries, useEntry, useLedgerForm, usePeople } from './useLedger'
+
+type Schemas = components['schemas']
+type Entry = Schemas['EntryView']
+
+/** What the address of the form can fill in. */
+export type Prefill = { type?: string | null; counterparty_id?: string | null; refund_of?: string | null; account_id?: string | null }
+
+const mainTypes: EventType[] = ['expense', 'income', 'transfer']
+const moreTypes: EventType[] = ['shared_expense', 'pay_for', 'lend', 'collect', 'borrow', 'repay', 'card_payment', 'card_fee', 'refund', 'deposit_paid', 'deposit_returned', 'exchange']
+
+/** The friends of a purchase, with their part of its refund still to type. */
+const partsOf = (purchase?: Entry) => (purchase ? friendsOf(purchase).map((person) => ({ person, amount: '' })) : [])
+
+type FormProps = Lists & { me: Schemas['Me']; recent: Entry[]; prefill: Prefill }
+
+function EntryForm({ me, recent, prefill, ...lists }: FormProps) {
+  const { t, i18n } = useTranslation()
+  const { accounts, people, categories, purchases } = lists
+  const accountFor = (type: EventType, id: string) => (accepts(type, id, accounts) ? id : defaults(me, accounts, recent, type).account)
+
+  // Only what was typed or chosen: the date and the category follow today and the description until then.
+  // The account is fixed from the start, so that it never changes under the user's hands.
+  const [typed, setTyped] = useState<Partial<Draft> & Pick<Draft, 'type' | 'account'>>(() => {
+    const type = prefill.type && Object.hasOwn(eventForms, prefill.type) ? (prefill.type as EventType) : 'expense'
+    const refund_of = prefill.refund_of ?? ''
+    return { type, account: accountFor(type, prefill.account_id ?? ''), person: prefill.counterparty_id ?? '', refund_of, others: partsOf(purchases.find((p) => p.id === refund_of)) }
+  })
+  const [saved, setSaved] = useState<string>()
+  const { create } = useCreateEntry()
+
+  const isIncome = typed.type === 'income'
+  const suggestion = suggestCategory(recent.filter((e) => (e.type === 'income') === isIncome), typed.description ?? '')
+  const base = defaults(me, accounts, recent, typed.type)
+  const { draft, fields: specs, purchase } = offered(
+    { ...base, ...typed, occurred_on: typed.occurred_on ?? base.occurred_on, currency: typed.currency ?? base.currency, category: typed.category ?? suggestion ?? '' },
+    lists,
+  )
+  const currency = currencyOf(draft, accounts)
+  const inputs = ['occurred_on', 'description', ...[...eventForms[draft.type], ...specs].flatMap((f) => (f.input === 'person' && f.loans ? [f.name, 'loan'] : [f.name]))]
+  const { save, reject, clear, busy, fields: errors, message } = useLedgerForm(inputs)
+
+  const set = (change: Partial<Draft>) => setTyped((now) => ({ ...now, ...change }))
+  /** A choice that may bring other inputs, so the errors about the old ones go. */
+  function choose(change: Partial<Draft>) {
+    clear()
+    set(change)
+  }
+  const setType = (type: EventType) => choose({ type, account: accountFor(type, draft.account) })
+
+  async function submit(e: React.SyntheticEvent) {
+    e.preventDefault()
+    setSaved(undefined)
+    const { body, errors } = toRequest(draft, accounts)
+    if (errors) return reject(errors)
+    const entry = await save(() => create(body))
+    if (!entry?.event) return
+    const what = entry.description.trim() || t(`entry.types.${draft.type}`)
+    setSaved(t('entry.saved', { what, amount: formatMoney(mainAmount(entry.event), i18n.language) }))
+    // Empty again but for the date and the account, and for what was typed meanwhile.
+    setTyped((now) => {
+      const meanwhile = Object.entries(now).filter(([key, value]) => value !== typed[key as keyof Draft])
+      return { type: 'expense', account: accountFor('expense', draft.account), occurred_on: typed.occurred_on, currency: typed.currency, ...Object.fromEntries(meanwhile) }
+    })
+  }
+
+  const label = (name: string) => t(`entry.fields.${name}`, { context: draft.type })
+  const accountLabel = (a: Schemas['AccountView']) => ({ value: a.id, label: `${a.name} (${a.currency} · ${t(`kinds.${a.kind}`)})` })
+  const purchaseLabel = (p: Entry) => ({
+    value: p.id,
+    label: [formatDate(p.occurred_on, i18n.language), p.description.trim() || t(`entry.types.${p.type}`), formatMoney(mainAmount(p.event!), i18n.language)].join(' · '),
+  })
+
+  function input(field: FieldSpec) {
+    const { name } = field
+    const props = { label: label(name), error: errors[name] }
+    switch (field.input) {
+      case 'money': {
+        const inCurrency = field.key === 'second_amount' ? currencyOf({ ...draft, account: draft.second }, accounts) : currency
+        return <MoneyField {...props} key={name} signed={field.signed} currency={inCurrency} value={draft[field.key]} onChange={(text) => set({ [field.key]: text })} />
+      }
+      case 'account': {
+        const options = [...accountsFor(field, draft, accounts).map(accountLabel), ...(field.friend ? [{ value: FRIEND, label: t('entry.friendPaid') }] : [])]
+        return <SelectField {...props} key={name} value={draft[field.key]} onChange={(e) => choose({ [field.key]: e.target.value })} options={[{ value: '', label: t(options.length > 0 ? 'entry.choose' : 'entry.noAccount') }, ...options]} />
+      }
+      case 'person':
+        return <PersonField {...props} key={name} error={errors[name] ?? (field.loans ? errors.loan : undefined)} value={draft.person} onChange={(id) => set({ person: id })} people={people} loans={field.loans ? loansFor(draft, accounts).map(accountLabel) : undefined} />
+      case 'category':
+        return <SelectField {...props} key={name} value={draft.category} onChange={(e) => set({ category: e.target.value })} options={[{ value: '', label: t(field.required ? 'entry.choose' : 'entry.toConfirm') }, ...categoriesFor(field, categories).map((c) => ({ value: c.key, label: categoryName(t, categories, c) }))]} />
+      case 'refund_of':
+        return <SelectField {...props} key={name} value={draft.refund_of} onChange={(e) => choose({ refund_of: e.target.value, others: partsOf(purchases.find((p) => p.id === e.target.value)) })} options={[{ value: '', label: t('categoriesPage.noParent') }, ...purchases.map(purchaseLabel)]} />
+      case 'currency':
+        return <SelectField {...props} key={name} label={t('accounts.currency')} value={draft.currency} onChange={(e) => set({ currency: e.target.value })} options={currencies.map((c) => ({ value: c, label: c }))} />
+      case 'direction':
+        return <SelectField {...props} key={name} label={t('people.direction')} value={draft.direction} onChange={(e) => set({ direction: e.target.value as Draft['direction'] })} options={[{ value: 'owed_to_me', label: t('people.theyOweMe') }, { value: 'owed_by_me', label: t('people.iOweThem') }]} />
+      case 'others':
+        return <OthersField key={name} error={errors[name]} value={draft.others} onChange={(update) => setTyped((now) => ({ ...now, others: update(now.others ?? []) }))} people={people} currency={currency} myPart={myPart(draft, currency)} />
+    }
+  }
+
+  // The description comes right after the amount, so a quick entry is amount, description, Save.
+  const top = specs.findIndex((f) => f.input === 'money') + 1
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div role="group" aria-label={t('accounts.kind')} className="flex gap-2">
+        {mainTypes.map((type) => (
+          <Button key={type} className="flex-auto" variant={draft.type === type ? 'default' : 'outline'} aria-pressed={draft.type === type} onClick={() => setType(type)}>
+            {t(`entry.types.${type}`)}
+          </Button>
+        ))}
+      </div>
+      <SelectField
+        label={t('entry.more')}
+        value={mainTypes.includes(draft.type) ? '' : draft.type}
+        onChange={(e) => setType((e.target.value || 'expense') as EventType)}
+        options={[{ value: '', label: t('entry.choose') }, ...[...new Set([...moreTypes, draft.type])].filter((type) => !mainTypes.includes(type)).map((type) => ({ value: type, label: t(`entry.types.${type}`) }))]}
+      />
+      {specs.slice(0, top).map(input)}
+      <Field label={t('entry.description')} autoComplete="off" maxLength={500} value={draft.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
+      {specs.slice(top).map(input)}
+      <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => set({ occurred_on: e.target.value })} error={errors.occurred_on} />
+      {purchase && <RefundWarning purchase={purchase} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
+      <Notes message={message} notice={saved} />
+      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+    </form>
+  )
+}
+
+/** Warns when the refunds of a purchase become more than its price (decision 0003, Q14). */
+function RefundWarning({ purchase, amount_minor, currency }: { purchase: Entry; amount_minor: number | null; currency: string }) {
+  const { t, i18n } = useTranslation()
+  // shortcut: reads the first 50 refunds, load the other pages if a purchase ever has more.
+  const { data } = useEntries({ refund_of: purchase.id })
+  const price = mainAmount(purchase.event!)
+  const before = (data?.pages[0].items ?? []).map((r) => mainAmount(r.event!)).filter((m) => m.currency === price.currency)
+  const total = before.reduce((sum, m) => sum + m.amount_minor, amount_minor ?? 0)
+  if (!amount_minor || currency !== price.currency || total <= price.amount_minor) return null
+  return <p role="status" className="text-sm">{t('entry.refundsAbove', { price: formatMoney(price, i18n.language) })}</p>
+}
+
+const isPurchase = (e: Entry) => ['expense', 'shared_expense', 'pay_for'].includes(e.type) && e.status !== 'void'
+
+/** The form for a new entry, once everything it offers has loaded. */
+export function NewEntryForm({ prefill = {} }: { prefill?: Prefill }) {
+  const { t } = useTranslation()
+  const { data: me } = useMe()
+  const accounts = useAccounts()
+  const people = usePeople()
+  const categories = useCategories()
+  const entries = useEntries()
+  const recent = entries.data?.pages[0].items ?? []
+  const refund_of = prefill.refund_of ?? undefined
+  // The purchase of the address may be an old one.
+  const linked = useEntry(refund_of)
+
+  // Not `isLoading`: a purchase that was not found loads again after a save, and must not close the form.
+  if (!me || (refund_of && !linked.isFetched) || [accounts, people, categories, entries].some((q) => q.isPending)) return null
+  if (!accounts.data || !people.data || !categories.data || !entries.data) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
+  const purchases = [...recent, ...(linked.data && !recent.some((e) => e.id === refund_of) ? [linked.data] : [])].filter(isPurchase)
+  return <EntryForm me={me} accounts={accounts.data} people={people.data} categories={categories.data} recent={recent} purchases={purchases} prefill={prefill} />
+}

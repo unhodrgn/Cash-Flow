@@ -3,13 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "Record in seconds. See where your money goes.",
     "greeting": "Hello, {{name}}",
     "firstAccount": "Welcome! Let's add your first account."
-  },
-  "health": {
-    "ok": "Server connected",
-    "unavailable": "Server unavailable"
   },
   "theme": {
     "light": "Light",
@@ -188,5 +183,66 @@
     "parent": "Parent category",
     "noParent": "None",
     "renameHint": "A new name shows in every language"
+  },
+  "entry": {
+    "title": "New entry",
+    "more": "Other kinds",
+    "choose": "Choose…",
+    "noAccount": "No matching account",
+    "friendPaid": "A friend paid",
+    "toConfirm": "To confirm later",
+    "friends": "Friends",
+    "friend": "Friend {{n}}",
+    "friendPart": "Part of friend {{n}}",
+    "addFriend": "Add another friend",
+    "removeFriend": "Remove friend {{n}}",
+    "myPart": "Your part: {{amount}}",
+    "refundsAbove": "The refunds are now more than the price of the purchase, {{price}}. You can still save.",
+    "description": "Description",
+    "saved": "Saved: {{what}} · {{amount}}",
+    "types": {
+      "expense": "Expense",
+      "income": "Income",
+      "transfer": "Transfer",
+      "shared_expense": "Shared bill",
+      "pay_for": "Paid for a friend",
+      "lend": "Lend",
+      "collect": "Collect a debt",
+      "borrow": "Borrow",
+      "repay": "Repay a debt",
+      "card_payment": "Card payment",
+      "card_fee": "Card fee",
+      "refund": "Refund",
+      "deposit_paid": "Deposit paid",
+      "deposit_returned": "Deposit returned",
+      "exchange": "Currency exchange",
+      "forgiven": "Debt forgiven",
+      "opening_balance": "Opening balance",
+      "adjustment": "Balance adjustment"
+    },
+    "fields": {
+      "amount": "Amount",
+      "amount_shared_expense": "Total",
+      "principal": "Principal",
+      "from_amount": "Amount paid",
+      "to_amount": "Amount received",
+      "fee": "Fee",
+      "interest": "Interest",
+      "from": "Paid from",
+      "from_transfer": "From",
+      "from_exchange": "From",
+      "to": "To",
+      "card": "Card",
+      "account": "Account",
+      "deposit": "Deposit",
+      "counterparty_id": "Person",
+      "counterparty_id_borrow": "Person or loan",
+      "counterparty_id_repay": "Person or loan",
+      "paid_by": "Who paid",
+      "forgiven": "Person",
+      "category": "Category",
+      "source": "Source",
+      "refund_of": "Purchase"
+    }
   }
 }

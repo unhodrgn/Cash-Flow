@@ -37,7 +37,13 @@ export const person = (over: Partial<components['schemas']['Counterparty']> = {}
   id: 'p1', name: 'Lan', archived: false, balances: [], ...over,
 })
 
-let sent: { key: string; body: unknown }[] = []
+type EntryView = components['schemas']['EntryView']
+
+export const entry = (event: NonNullable<EntryView['event']>, over: Partial<EntryView> = {}): EntryView => ({
+  id: 'e1', type: event.type, occurred_on: '2026-12-20', description: '', status: 'confirmed', postings: [], event, ...over,
+})
+
+let sent: { key: string; body: unknown; idempotencyKey: string | null }[] = []
 
 /** Answers "METHOD /path" with its handler; anything else is a 404. */
 export function serve(handlers: Record<string, Handler>) {
@@ -45,7 +51,7 @@ export function serve(handlers: Record<string, Handler>) {
     const key = `${req.method} ${new URL(req.url).pathname}`
     const text = await req.clone().text()
     const body: unknown = text ? JSON.parse(text) : undefined
-    sent.push({ key, body })
+    sent.push({ key, body, idempotencyKey: req.headers.get('Idempotency-Key') })
     return handlers[key]?.(body, req) ?? failure(404, 'not_found')
   })
 }
@@ -54,6 +60,9 @@ export const calls = () => sent.map((s) => s.key)
 
 /** The bodies sent to "METHOD /path", in order. */
 export const bodies = (key: string) => sent.filter((s) => s.key === key).map((s) => s.body)
+
+/** The idempotency keys sent to "METHOD /path", in order. */
+export const idempotencyKeys = (key: string) => sent.filter((s) => s.key === key).map((s) => s.idempotencyKey)
 
 export function renderAt(path: string) {
   render(

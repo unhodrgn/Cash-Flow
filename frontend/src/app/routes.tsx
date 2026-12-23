@@ -5,6 +5,7 @@ import AccountsPage from '@/pages/AccountsPage'
 import CategoriesPage from '@/pages/CategoriesPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
+import NewEntryPage from '@/pages/NewEntryPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PeoplePage from '@/pages/PeoplePage'
 import PersonPage from '@/pages/PersonPage'
@@ -31,6 +32,14 @@ export const routes = [
         element: (
           <RequireAuth>
             <SettingsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'entries/new',
+        element: (
+          <RequireAuth>
+            <NewEntryPage />
           </RequireAuth>
         ),
       },

@@ -51,7 +51,6 @@ it('login sets language from profile', async () => {
   serve({
     'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }),
     'POST /api/v1/auth/login': () => json(200, me),
-    'GET /api/v1/health': () => json(200, { status: 'ok', database: 'ok' }),
   })
   renderAt('/login')
   fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } })
@@ -87,7 +86,8 @@ it('login page shows oauth error', async () => {
 })
 
 const unauth = () => json(401, { error: { code: 'unauthenticated', message: '' } })
-const health = () => json(200, { status: 'ok', database: 'ok' })
+/** The ledger lists of a new user. */
+const nothing = () => json(200, [])
 
 it('shows an error, not the login page, when /me fails with 500', async () => {
   serve({ 'GET /api/v1/me': () => json(500, { error: { code: 'internal', message: '' } }) })
@@ -97,13 +97,13 @@ it('shows an error, not the login page, when /me fails with 500', async () => {
 })
 
 it('logged-in user on /login is sent home', async () => {
-  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'GET /api/v1/health': health })
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }) })
   renderAt('/login')
   expect(await screen.findByText('Hello, Minh')).toBeTruthy()
 })
 
 it('logout posts and shows the login page, even when the request fails', async () => {
-  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'GET /api/v1/health': health })
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }) })
   renderAt('/')
   await screen.findByText('Hello, Minh')
   fetchMock.mockImplementation((req: Request) =>
@@ -116,7 +116,7 @@ it('logout posts and shows the login page, even when the request fails', async (
 })
 
 it('logout sends POST /auth/logout', async () => {
-  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'GET /api/v1/health': health, 'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }) })
+  serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }) })
   renderAt('/')
   fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
@@ -133,7 +133,7 @@ it('language switch when logged in PATCHes /me and updates the cache', async () 
       return json(200, { ...me, locale: 'vi' })
     }
     if (key === 'GET /api/v1/me') return json(200, { ...me, locale: 'en' })
-    return health()
+    return nothing()
   })
   renderAt('/')
   await screen.findByText('Hello, Minh')
@@ -147,7 +147,7 @@ it('language switch survives a failed PATCH', async () => {
   fetchMock.mockImplementation(async (req: Request) => {
     if (req.method === 'PATCH') throw new TypeError('offline')
     if (new URL(req.url).pathname === '/api/v1/me') return json(200, { ...me, locale: 'en' })
-    return health()
+    return nothing()
   })
   renderAt('/')
   await screen.findByText('Hello, Minh')
@@ -189,7 +189,7 @@ it('keeps the app when a background /me refetch fails', async () => {
     if (new URL(req.url).pathname === '/api/v1/me') {
       return fail ? json(500, { error: { code: 'internal', message: '' } }) : json(200, { ...me, locale: 'en' })
     }
-    return health()
+    return nothing()
   })
   renderAt('/')
   await screen.findByText('Hello, Minh')
@@ -205,7 +205,7 @@ it('keeps the app when a background /me refetch fails', async () => {
 })
 
 it('applies the profile language when /me loads', async () => {
-  serve({ 'GET /api/v1/me': () => json(200, me), 'GET /api/v1/health': health })
+  serve({ 'GET /api/v1/me': () => json(200, me) })
   renderAt('/')
   expect(await screen.findByText('안녕하세요, Minh님')).toBeTruthy()
   expect(i18n.language).toBe('ko')
@@ -214,7 +214,7 @@ it('applies the profile language when /me loads', async () => {
 it('a language picked while /me is in flight is not undone by its reply', async () => {
   let release: (() => void) | undefined
   fetchMock.mockImplementation((req: Request) => {
-    if (new URL(req.url).pathname !== '/api/v1/me') return Promise.resolve(health())
+    if (new URL(req.url).pathname !== '/api/v1/me') return Promise.resolve(nothing())
     // Held open until the test has changed the language; then answers with the old one.
     return new Promise<Response>((r) => (release = () => r(json(200, { ...me, locale: 'en' }))))
   })

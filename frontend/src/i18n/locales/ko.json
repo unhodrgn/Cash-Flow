@@ -3,13 +3,8 @@
     "title": "Cash Flow"
   },
   "home": {
-    "tagline": "몇 초 만에 기록하고, 돈의 흐름을 한눈에.",
     "greeting": "안녕하세요, {{name}}님",
     "firstAccount": "환영합니다! 첫 계좌를 추가해 보세요."
-  },
-  "health": {
-    "ok": "서버 연결됨",
-    "unavailable": "서버에 연결할 수 없음"
   },
   "theme": {
     "light": "라이트",
@@ -188,5 +183,66 @@
     "parent": "상위 카테고리",
     "noParent": "없음",
     "renameHint": "모든 언어에서 새 이름으로 표시됩니다"
+  },
+  "entry": {
+    "title": "새 기록",
+    "more": "다른 종류",
+    "choose": "선택하세요",
+    "noAccount": "해당하는 계좌가 없습니다",
+    "friendPaid": "친구가 대신 냄",
+    "toConfirm": "나중에 확인",
+    "friends": "친구",
+    "friend": "친구 {{n}}",
+    "friendPart": "친구 {{n}}의 몫",
+    "addFriend": "친구 더 추가",
+    "removeFriend": "친구 {{n}} 빼기",
+    "myPart": "내 몫: {{amount}}",
+    "refundsAbove": "환불 합계가 이 지출의 금액 {{price}}보다 많습니다. 그래도 저장할 수 있습니다.",
+    "description": "내용",
+    "saved": "저장됨: {{what}} · {{amount}}",
+    "types": {
+      "expense": "지출",
+      "income": "수입",
+      "transfer": "이체",
+      "shared_expense": "함께 낸 비용",
+      "pay_for": "친구 대신 결제",
+      "lend": "빌려주기",
+      "collect": "받을 돈 회수",
+      "borrow": "빌리기",
+      "repay": "빚 갚기",
+      "card_payment": "카드 대금 결제",
+      "card_fee": "카드 수수료",
+      "refund": "환불",
+      "deposit_paid": "보증금 지급",
+      "deposit_returned": "보증금 반환",
+      "exchange": "환전",
+      "forgiven": "받을 돈 포기",
+      "opening_balance": "시작 잔액",
+      "adjustment": "잔액 조정"
+    },
+    "fields": {
+      "amount": "금액",
+      "amount_shared_expense": "총금액",
+      "principal": "원금",
+      "from_amount": "보낸 금액",
+      "to_amount": "받은 금액",
+      "fee": "수수료",
+      "interest": "이자",
+      "from": "출금 계좌",
+      "from_transfer": "출금 계좌",
+      "from_exchange": "출금 계좌",
+      "to": "입금 계좌",
+      "card": "카드",
+      "account": "계좌",
+      "deposit": "보증금",
+      "counterparty_id": "사람",
+      "counterparty_id_borrow": "사람 또는 대출",
+      "counterparty_id_repay": "사람 또는 대출",
+      "paid_by": "낸 사람",
+      "forgiven": "사람",
+      "category": "카테고리",
+      "source": "수입원",
+      "refund_of": "환불받은 지출"
+    }
   }
 }

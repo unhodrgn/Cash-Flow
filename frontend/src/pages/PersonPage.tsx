@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { Link, useParams } from 'react-router'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
@@ -16,6 +16,7 @@ import { PersonBalances } from '@/features/ledger/PersonBalances'
 import { useCreateEntry, useLedgerForm, usePatchPerson, usePeople } from '@/features/ledger/useLedger'
 import { currencies } from '@/i18n/options'
 import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
 import NotFoundPage from './NotFoundPage'
 
 type Direction = components['schemas']['Direction']
@@ -78,6 +79,15 @@ export default function PersonPage() {
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-8">
+          {!person.archived && (
+            <div className="flex flex-wrap gap-2">
+              {['collect', 'repay', 'forgiven'].map((type) => (
+                <Link key={type} to={`/entries/new?type=${type}&counterparty_id=${person.id}`} className={cn(buttonVariants({ variant: 'outline' }))}>
+                  {t(`entry.types.${type}`)}
+                </Link>
+              ))}
+            </div>
+          )}
           {!person.archived && <OpeningDebtForm personId={person.id} me={me} />}
           <NameForm name={person.name} patch={patch} label={t('people.name')} />
           <ArchiveButton archived={person.archived} patch={patch} context="person" />
