@@ -5,6 +5,8 @@
 node_modules/
 /frontend/dist/
 /frontend/dev-dist/
+/frontend/test-results/
+/frontend/playwright-report/
 
 # Environment (never commit secrets)
 .env
