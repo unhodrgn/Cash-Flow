@@ -30,7 +30,10 @@
     "cancel": "Hủy",
     "dataTitle": "Dữ liệu",
     "exportJson": "Xuất bản sao lưu JSON",
-    "exportCsv": "Xuất bảng tính CSV"
+    "exportCsv": "Xuất bảng tính CSV",
+    "importJson": "Nhập bản sao lưu JSON",
+    "importButton": "Nhập",
+    "importDone": "Nhập hoàn tất: đã thêm {{imported}}, bỏ qua {{skipped}}."
   },
   "notFound": {
     "title": "Không tìm thấy trang"
@@ -52,6 +55,9 @@
   "errors": {
     "invalid_credentials": "Email hoặc mật khẩu không đúng",
     "wrong_password": "Mật khẩu không đúng",
+    "invalid_body": "Tệp này không phải bản sao lưu JSON hợp lệ.",
+    "payload_too_large": "Tệp này quá lớn.",
+    "import_conflict": "Một số bản ghi trong tệp này xung đột với dữ liệu hiện có.",
     "invite_invalid": "Mã mời không hợp lệ hoặc đã hết hạn",
     "invite_required": "Cần có mã mời để tạo tài khoản",
     "email_in_use": "Email này đã được dùng. Hãy đăng nhập rồi liên kết trong Cài đặt.",

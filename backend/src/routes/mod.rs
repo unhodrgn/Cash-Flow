@@ -6,6 +6,7 @@ pub(crate) mod entries;
 pub(crate) mod export;
 mod extract;
 pub(crate) mod health;
+pub(crate) mod import;
 pub(crate) mod me;
 pub(crate) mod oauth;
 pub(crate) mod rates;
@@ -62,6 +63,12 @@ pub fn router() -> Router<AppState> {
         .route("/reports/balance-sheet", get(reports::balance_sheet))
         .route("/export/json", get(export::export_json))
         .route("/export/csv", get(export::export_csv))
+        .route(
+            "/import",
+            post(import::import_json).layer(axum::extract::DefaultBodyLimit::max(
+                import::IMPORT_BODY_LIMIT,
+            )),
+        )
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))

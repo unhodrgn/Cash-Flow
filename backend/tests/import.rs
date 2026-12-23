@@ -1,0 +1,432 @@
+mod common;
+
+use axum::{
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use cashflow_api::{AppState, app};
+use common::{User, event, krw, lunch, money, send, state};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+async fn post_import_raw(
+    state: &AppState,
+    raw: String,
+    cookie: Option<&str>,
+    csrf: bool,
+) -> (StatusCode, Value) {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/import")
+        .header(header::CONTENT_TYPE, "application/json");
+    if csrf {
+        req = req.header("x-requested-with", "cashflow");
+    }
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, format!("cashflow_session={c}"));
+    }
+    let res = app(state.clone())
+        .oneshot(req.body(Body::from(raw)).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn set_profile(user: &User, name: &str, base_currency: &str, timezone: &str) {
+    let (st, _) = user
+        .call(
+            "PATCH",
+            "/api/v1/me",
+            Some(json!({
+                "display_name": name,
+                "base_currency": base_currency,
+                "timezone": timezone,
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
+    let state = state(&pool).await;
+    sqlx::query(
+        "INSERT INTO fx_rates (rate_date, currency, per_usd, source) VALUES
+            ('2026-01-01', 'KRW', 1300, 'exchange_rate_api'),
+            ('2026-01-01', 'VND', 25000, 'exchange_rate_api'),
+            ('2026-01-01', 'CNY', 6.5, 'exchange_rate_api'),
+            ('2026-01-31', 'KRW', 1350, 'exchange_rate_api'),
+            ('2026-01-31', 'VND', 26000, 'exchange_rate_api'),
+            ('2026-01-31', 'CNY', 6.75, 'exchange_rate_api')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let a = User::new(&state, &pool, "a@x.com").await;
+    set_profile(&a, "OldName", "KRW", "Asia/Seoul").await;
+
+    let krw_bank = a
+        .create(
+            "/api/v1/accounts",
+            json!({
+                "name": "Woori", "kind": "bank", "currency": "KRW", "opened_on": "2026-01-01",
+                "opening_balance": krw(1_000_000)
+            }),
+        )
+        .await;
+    let cny_bank = a
+        .create(
+            "/api/v1/accounts",
+            json!({
+                "name": "Alipay", "kind": "bank", "currency": "CNY", "opened_on": "2026-01-01",
+                "opening_balance": money(200_000, "CNY")
+            }),
+        )
+        .await;
+    let card = a.account("Card", "credit_card", "KRW", "2026-01-01").await;
+    let parent_cat = a
+        .create(
+            "/api/v1/categories",
+            json!({ "kind": "expense", "name": "Pets" }),
+        )
+        .await;
+    a.create(
+        "/api/v1/categories",
+        json!({ "kind": "expense", "name": "Cat food", "parent_key": parent_cat }),
+    )
+    .await;
+    let minh = a.person("Minh").await;
+
+    a.saved(event(
+        "expense",
+        json!({ "from": krw_bank, "category": "food", "amount": krw(15_000), "occurred_on": "2026-01-10" }),
+    ))
+    .await;
+    a.saved(event(
+        "shared_expense",
+        json!({
+            "from": krw_bank,
+            "category": "food",
+            "amount": krw(60_000),
+            "others": [{ "counterparty_id": minh, "amount": krw(30_000) }],
+            "occurred_on": "2026-01-12",
+        }),
+    ))
+    .await;
+    let card_buy = a
+        .saved(event(
+            "expense",
+            json!({ "from": card, "category": "food", "amount": krw(40_000), "occurred_on": "2026-01-15" }),
+        ))
+        .await;
+    a.saved(event(
+        "refund",
+        json!({ "to": card, "refund_of": card_buy["id"], "amount": krw(10_000), "occurred_on": "2026-01-20" }),
+    ))
+    .await;
+    a.saved(event(
+        "exchange",
+        json!({
+            "from": cny_bank, "to": krw_bank,
+            "from_amount": money(100_000, "CNY"), "to_amount": krw(190_000),
+            "fee": money(1_000, "CNY"), "occurred_on": "2026-01-18",
+        }),
+    ))
+    .await;
+    let voided = a
+        .saved(event(
+            "expense",
+            json!({ "from": krw_bank, "category": "food", "amount": krw(9_999), "occurred_on": "2026-01-22" }),
+        ))
+        .await;
+    assert_eq!(a.void(&voided["id"]).await.0, StatusCode::OK);
+    assert_eq!(
+        a.call(
+            "PUT",
+            "/api/v1/rates/own",
+            Some(json!({ "date": "2026-01-31", "from": "CNY", "to": "KRW", "rate": "195" })),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    let cf_before = a
+        .get("/api/v1/reports/cash-flow?from=2026-01-01&to=2026-01-31")
+        .await;
+    let spend_before = a
+        .get("/api/v1/reports/consumption?from=2026-01-01&to=2026-01-31")
+        .await;
+    let bs_before = a.get("/api/v1/reports/balance-sheet?on=2026-01-31").await;
+    let exported = a.get("/api/v1/export/json").await;
+
+    // Delete A and sign up a fresh account A2 with a different display name.
+    let (st, _) = a
+        .call(
+            "DELETE",
+            "/api/v1/me",
+            Some(json!({ "password": "correct horse battery" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let a2 = User::new(&state, &pool, "a2@x.com").await;
+    set_profile(&a2, "NewName", "KRW", "Asia/Seoul").await;
+
+    let (st, summary) = a2
+        .call("POST", "/api/v1/import", Some(exported.clone()))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{summary}");
+    for key in [
+        "categories",
+        "counterparties",
+        "accounts",
+        "entries",
+        "fx_overrides",
+    ] {
+        assert!(
+            summary[key]["imported"].as_u64().unwrap() > 0,
+            "{key}: {summary}"
+        );
+        assert_eq!(summary[key]["skipped"], 0, "{key}: {summary}");
+    }
+
+    assert_eq!(
+        a2.get("/api/v1/reports/cash-flow?from=2026-01-01&to=2026-01-31")
+            .await,
+        cf_before
+    );
+    assert_eq!(
+        a2.get("/api/v1/reports/consumption?from=2026-01-01&to=2026-01-31")
+            .await,
+        spend_before
+    );
+    assert_eq!(
+        a2.get("/api/v1/reports/balance-sheet?on=2026-01-31").await,
+        bs_before
+    );
+    // Settings are never overwritten by import.
+    assert_eq!(a2.get("/api/v1/me").await["display_name"], "NewName");
+
+    // Re-importing the same file skips everything and leaves reports identical.
+    let (st, second) = a2.call("POST", "/api/v1/import", Some(exported)).await;
+    assert_eq!(st, StatusCode::OK, "{second}");
+    for key in [
+        "categories",
+        "counterparties",
+        "accounts",
+        "entries",
+        "fx_overrides",
+    ] {
+        assert_eq!(second[key]["imported"], 0, "{key}: {second}");
+        assert_eq!(
+            second[key]["skipped"], summary[key]["imported"],
+            "{key}: {second}"
+        );
+    }
+    assert_eq!(
+        a2.get("/api/v1/reports/cash-flow?from=2026-01-01&to=2026-01-31")
+            .await,
+        cf_before
+    );
+}
+
+#[sqlx::test]
+async fn unbalanced_entry_rolls_back_everything(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let bank_id = Uuid::new_v4();
+    let payload = json!({
+        "version": 1,
+        "exported_at": "2026-03-01T00:00:00Z",
+        "settings": { "display_name": "A", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+        "categories": [{ "key": "c_pets", "kind": "expense", "parent_key": null, "name": "Pets", "archived": false }],
+        "counterparties": [{ "id": Uuid::new_v4(), "name": "Minh", "note": null, "archived": false }],
+        "accounts": [{
+            "id": bank_id, "name": "Woori", "kind": "bank", "category_key": null, "parent_id": null,
+            "currency": "KRW", "is_cash": true, "counterparty_id": null, "opened_on": "2026-01-01",
+            "archived": false, "sort_order": 0
+        }],
+        "entries": [{
+            "id": Uuid::new_v4(), "occurred_on": "2026-03-01", "event_type": "expense",
+            "description": "Bad", "status": "confirmed",
+            "postings": [
+                { "id": Uuid::new_v4(), "account_id": bank_id, "amount_minor": -5000, "currency": "KRW" },
+                { "id": Uuid::new_v4(), "account_id": bank_id, "amount_minor": 4999, "currency": "KRW" }
+            ],
+            "links": []
+        }],
+        "fx_overrides": []
+    });
+
+    let (st, err) = a.call("POST", "/api/v1/import", Some(payload)).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(err["error"]["code"], "validation");
+    assert_eq!(a.get("/api/v1/accounts").await, json!([]));
+    assert_eq!(a.get("/api/v1/counterparties").await, json!([]));
+
+    // Valid balance referencing a missing account UUID also rolls back everything.
+    let missing_acc = Uuid::new_v4();
+    let payload2 = json!({
+        "version": 1,
+        "exported_at": "2026-03-01T00:00:00Z",
+        "settings": { "display_name": "A", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+        "categories": [{ "key": "c_pets", "kind": "expense", "parent_key": null, "name": "Pets", "archived": false }],
+        "counterparties": [{ "id": Uuid::new_v4(), "name": "Minh", "note": null, "archived": false }],
+        "accounts": [{
+            "id": bank_id, "name": "Woori", "kind": "bank", "category_key": null, "parent_id": null,
+            "currency": "KRW", "is_cash": true, "counterparty_id": null, "opened_on": "2026-01-01",
+            "archived": false, "sort_order": 0
+        }],
+        "entries": [{
+            "id": Uuid::new_v4(), "occurred_on": "2026-03-01", "event_type": "expense",
+            "description": "Missing account", "status": "confirmed",
+            "postings": [
+                { "id": Uuid::new_v4(), "account_id": bank_id, "amount_minor": -5000, "currency": "KRW" },
+                { "id": Uuid::new_v4(), "account_id": missing_acc, "amount_minor": 5000, "currency": "KRW" }
+            ],
+            "links": []
+        }],
+        "fx_overrides": []
+    });
+    let (st, err) = a.call("POST", "/api/v1/import", Some(payload2)).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(err["error"]["code"], "validation");
+    assert_eq!(a.get("/api/v1/accounts").await, json!([]));
+    assert_eq!(a.get("/api/v1/counterparties").await, json!([]));
+}
+
+#[sqlx::test]
+async fn maps_existing_category_accounts_by_natural_key(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let bank = a.bank().await;
+    a.saved(event(
+        "expense",
+        json!({ "from": bank, "category": "food", "amount": krw(10_000), "occurred_on": "2026-01-05" }),
+    ))
+    .await;
+    let exported = a.get("/api/v1/export/json").await;
+    let (st, _) = a
+        .call(
+            "DELETE",
+            "/api/v1/me",
+            Some(json!({ "password": "correct horse battery" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    // A2 records a KRW food expense FIRST, auto-creating Expense:food KRW under a different UUID.
+    let a2 = User::new(&state, &pool, "a2@x.com").await;
+    set_profile(&a2, "A2", "KRW", "Asia/Seoul").await;
+    let new_bank = a2.account("NewBank", "bank", "KRW", "2026-01-01").await;
+    a2.saved(event(
+        "expense",
+        json!({ "from": new_bank, "category": "food", "amount": krw(20_000), "occurred_on": "2026-01-06" }),
+    ))
+    .await;
+
+    let (st, summary) = a2.call("POST", "/api/v1/import", Some(exported)).await;
+    assert_eq!(st, StatusCode::OK, "{summary}");
+    assert_eq!(summary["entries"]["imported"], 1);
+    // Both `food` and its parent `living` category accounts already existed in A2.
+    assert_eq!(summary["accounts"]["skipped"], 2);
+
+    let spend = a2
+        .get("/api/v1/reports/consumption?from=2026-01-01&to=2026-01-31")
+        .await;
+    assert_eq!(spend["currencies"][0]["total"]["amount_minor"], 30_000);
+}
+
+#[sqlx::test]
+async fn foreign_user_uuid_collision_returns_generic_409(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let b = User::new(&state, &pool, "b@x.com").await;
+    let bank = a.bank().await;
+    a.saved(lunch(&bank, krw(5_000))).await;
+    let exported = a.get("/api/v1/export/json").await;
+
+    let (st, err) = b.call("POST", "/api/v1/import", Some(exported)).await;
+    assert_eq!(st, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["error"]["code"], "import_conflict");
+    assert_eq!(b.get("/api/v1/accounts").await, json!([]));
+    assert_eq!(a.balance(&bank).await, -5_000);
+}
+
+#[sqlx::test]
+async fn conflicting_open_account_name_returns_409(pool: PgPool) {
+    let state = state(&pool).await;
+    let b = User::new(&state, &pool, "b@x.com").await;
+    b.account("Woori", "bank", "KRW", "2026-01-01").await;
+
+    let payload = json!({
+        "version": 1,
+        "exported_at": "2026-03-01T00:00:00Z",
+        "settings": { "display_name": "B", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+        "categories": [],
+        "counterparties": [],
+        "accounts": [{
+            "id": Uuid::new_v4(), "name": "Woori", "kind": "bank", "category_key": null, "parent_id": null,
+            "currency": "KRW", "is_cash": true, "counterparty_id": null, "opened_on": "2026-01-01",
+            "archived": false, "sort_order": 0
+        }],
+        "entries": [],
+        "fx_overrides": []
+    });
+    let (st, err) = b.call("POST", "/api/v1/import", Some(payload)).await;
+    assert_eq!(st, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["error"]["code"], "import_conflict");
+}
+
+#[sqlx::test]
+async fn unsupported_version_unknown_fields_and_auth_guards(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+
+    let bad_version = json!({
+        "version": 99,
+        "exported_at": "2026-03-01T00:00:00Z",
+        "settings": { "display_name": "A", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+        "categories": [], "counterparties": [], "accounts": [], "entries": [], "fx_overrides": []
+    });
+    let (st, err) = a.call("POST", "/api/v1/import", Some(bad_version)).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(err["error"]["fields"]["version"], "invalid");
+
+    let unknown = json!({
+        "version": 1,
+        "exported_at": "2026-03-01T00:00:00Z",
+        "settings": { "display_name": "A", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+        "categories": [], "counterparties": [], "accounts": [], "entries": [], "fx_overrides": [],
+        "fx_rates": []
+    });
+    let (st, err) = a.call("POST", "/api/v1/import", Some(unknown)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["code"], "invalid_body");
+
+    let (st, _, err) = send(&state, "POST", "/api/v1/import", Some(json!({})), None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(err["error"]["code"], "unauthenticated");
+
+    let (st, err) = post_import_raw(&state, "{}".into(), Some(&a.cookie), false).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(err["error"]["code"], "csrf_header_missing");
+
+    // > 2 MB body succeeds (route-specific 10 MB limit overrides Axum's 2 MB default).
+    let padded = format!(
+        r#"{{"version":1,"exported_at":"2026-03-01T00:00:00Z","settings":{{"display_name":"A","locale":"en","base_currency":"KRW","timezone":"UTC"}},"categories":[],"counterparties":[],"accounts":[],"entries":[],"fx_overrides":[]{} }}"#,
+        " ".repeat(2_500_000)
+    );
+    let (st, _) = post_import_raw(&state, padded, Some(&a.cookie), true).await;
+    assert_eq!(st, StatusCode::OK);
+}

@@ -30,7 +30,10 @@
     "cancel": "Cancel",
     "dataTitle": "Data",
     "exportJson": "Export JSON backup",
-    "exportCsv": "Export CSV spreadsheet"
+    "exportCsv": "Export CSV spreadsheet",
+    "importJson": "Import JSON backup",
+    "importButton": "Import",
+    "importDone": "Import complete: {{imported}} imported, {{skipped}} skipped."
   },
   "notFound": {
     "title": "Page not found"
@@ -52,6 +55,9 @@
   "errors": {
     "invalid_credentials": "Incorrect email or password",
     "wrong_password": "Incorrect password",
+    "invalid_body": "This file isn't a valid JSON backup.",
+    "payload_too_large": "This file is too large.",
+    "import_conflict": "Some records in this file conflict with existing data.",
     "invite_invalid": "This invite code is invalid or has expired",
     "invite_required": "You need an invite code to create an account",
     "email_in_use": "This email is already in use. Log in, then link it in Settings.",

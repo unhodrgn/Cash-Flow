@@ -6,6 +6,7 @@ pub mod entries;
 pub mod export;
 pub mod fx;
 pub mod identities;
+pub mod import;
 pub mod invites;
 pub mod reports;
 pub mod sessions;

@@ -1,7 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::routes::{
-    accounts, auth, categories, counterparties, entries, export, health, me, oauth, rates, reports,
+    accounts, auth, categories, counterparties, entries, export, health, import, me, oauth, rates,
+    reports,
 };
 
 #[derive(OpenApi)]
@@ -41,6 +42,7 @@ use crate::routes::{
         reports::balance_sheet,
         export::export_json,
         export::export_csv,
+        import::import_json,
         auth::signup,
         auth::login,
         auth::logout,

@@ -1,8 +1,13 @@
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api/client'
 import { errorKey } from '@/lib/api/errors'
+import type { components } from '@/lib/api/schema'
+
+type ImportSummary = components['schemas']['ImportSummary']
 
 function filenameFrom(header: string | null, fallback: string) {
   const match = header?.match(/filename="([^"]+)"/)
@@ -23,10 +28,29 @@ function triggerDownload(blob: Blob, filename: string) {
   }
 }
 
+function sumCounts(summary: ImportSummary) {
+  const parts = [
+    summary.categories,
+    summary.counterparties,
+    summary.accounts,
+    summary.entries,
+    summary.fx_overrides,
+  ]
+  return {
+    imported: parts.reduce((acc, p) => acc + p.imported, 0),
+    skipped: parts.reduce((acc, p) => acc + p.skipped, 0),
+  }
+}
+
 export function ExportSection() {
   const { t } = useTranslation()
-  const [busy, setBusy] = useState<'json' | 'csv'>()
+  const queryClient = useQueryClient()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState<'json' | 'csv' | 'import'>()
   const [error, setError] = useState<string>()
+  const [importError, setImportError] = useState<string>()
+  const [file, setFile] = useState<File | null>(null)
+  const [summary, setSummary] = useState<{ imported: number; skipped: number }>()
 
   async function download(kind: 'json' | 'csv') {
     setBusy(kind)
@@ -47,6 +71,39 @@ export function ExportSection() {
     }
   }
 
+  async function submitImport(e: React.SyntheticEvent) {
+    e.preventDefault()
+    if (!file) return
+    setBusy('import')
+    setImportError(undefined)
+    setSummary(undefined)
+    try {
+      let parsed: unknown
+      try {
+        const text = typeof file.text === 'function' ? await file.text() : await new Response(file).text()
+        parsed = JSON.parse(text)
+      } catch {
+        setImportError('errors.invalid_body')
+        return
+      }
+      const { data, error } = await api.POST('/api/v1/import', {
+        body: parsed as components['schemas']['ExportDocument'],
+      })
+      if (!data) {
+        setImportError(errorKey(error))
+        return
+      }
+      setSummary(sumCounts(data))
+      setFile(null)
+      if (fileRef.current) fileRef.current.value = ''
+      await queryClient.invalidateQueries({ queryKey: ['ledger'] })
+    } catch {
+      setImportError('errors.unknown')
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
   return (
     <section className="flex flex-col gap-3 border-t pt-6">
       <h2 className="font-medium">{t('settings.dataTitle')}</h2>
@@ -59,6 +116,26 @@ export function ExportSection() {
         </Button>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
+      <form onSubmit={submitImport} className="flex flex-col gap-2 border-t pt-4">
+        <Label htmlFor="import-json-file">{t('settings.importJson')}</Label>
+        <input
+          ref={fileRef}
+          id="import-json-file"
+          type="file"
+          accept="application/json,.json"
+          className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1 file:text-sm file:font-medium"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null)
+            setImportError(undefined)
+            setSummary(undefined)
+          }}
+        />
+        <Button type="submit" variant="outline" disabled={busy !== undefined || !file}>
+          {t('settings.importButton')}
+        </Button>
+        {importError && <p role="alert" className="text-sm text-destructive">{t(importError)}</p>}
+        {summary && <p role="status" className="text-sm">{t('settings.importDone', summary)}</p>}
+      </form>
     </section>
   )
 }

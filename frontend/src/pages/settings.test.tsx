@@ -342,3 +342,52 @@ it('export failure shows error message', async () => {
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.getByText('Something went wrong. Please try again.')).toBeTruthy()
 })
+
+it('imports json backup and shows imported and skipped counts', async () => {
+  const bodies: unknown[] = []
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'GET /api/v1/me') return json(200, me)
+    if (key === 'POST /api/v1/import') {
+      bodies.push(await req.json())
+      return json(200, {
+        categories: { imported: 1, skipped: 0 },
+        counterparties: { imported: 1, skipped: 0 },
+        accounts: { imported: 2, skipped: 1 },
+        entries: { imported: 3, skipped: 2 },
+        fx_overrides: { imported: 0, skipped: 0 },
+      })
+    }
+    return json(404, { error: { code: 'not_found', message: '' } })
+  })
+  renderAt('/settings')
+  const file = new File([JSON.stringify({ version: 1 })], 'backup.json', { type: 'application/json' })
+  fireEvent.change(await screen.findByLabelText('Import JSON backup'), { target: { files: [file] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+  expect(await screen.findByText('Import complete: 7 imported, 3 skipped.')).toBeTruthy()
+  expect(bodies).toEqual([{ version: 1 }])
+})
+
+it('invalid json file shows error without calling api', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings')
+  const file = new File(['{not json'], 'broken.json', { type: 'application/json' })
+  fireEvent.change(await screen.findByLabelText('Import JSON backup'), { target: { files: [file] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByText("This file isn't a valid JSON backup.")).toBeTruthy()
+  expect(calls()).not.toContain('POST /api/v1/import')
+})
+
+it('import conflict shows error message', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'POST /api/v1/import': () => json(409, { error: { code: 'import_conflict', message: '' } }),
+  })
+  renderAt('/settings')
+  const file = new File([JSON.stringify({ version: 1 })], 'backup.json', { type: 'application/json' })
+  fireEvent.change(await screen.findByLabelText('Import JSON backup'), { target: { files: [file] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByText('Some records in this file conflict with existing data.')).toBeTruthy()
+})

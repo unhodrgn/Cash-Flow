@@ -30,7 +30,10 @@
     "cancel": "取消",
     "dataTitle": "数据",
     "exportJson": "导出 JSON 备份",
-    "exportCsv": "导出 CSV 表格"
+    "exportCsv": "导出 CSV 表格",
+    "importJson": "导入 JSON 备份",
+    "importButton": "导入",
+    "importDone": "导入完成：已导入 {{imported}} 条，跳过 {{skipped}} 条。"
   },
   "notFound": {
     "title": "页面未找到"
@@ -52,6 +55,9 @@
   "errors": {
     "invalid_credentials": "邮箱或密码不正确",
     "wrong_password": "密码不正确",
+    "invalid_body": "此文件不是有效的 JSON 备份。",
+    "payload_too_large": "文件过大。",
+    "import_conflict": "此文件中的部分记录与现有数据冲突。",
     "invite_invalid": "邀请码无效或已过期",
     "invite_required": "创建账户需要邀请码",
     "email_in_use": "该邮箱已被使用。请先登录，再在设置中关联。",
