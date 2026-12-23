@@ -1,0 +1,203 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id,\n                  b.name,\n                  b.category_key,\n                  b.account_id,\n                  b.amount_minor,\n                  b.currency::text AS \"currency!\",\n                  b.frequency,\n                  b.due_day,\n                  b.next_due_on,\n                  b.remind_days_before,\n                  b.active,\n                  b.note,\n                  lo.due_on AS \"last_due_on?\",\n                  lo.status AS \"last_status?\",\n                  lo.entry_id AS \"last_entry_id?\",\n                  lo.acted_at AS \"last_acted_at?\"\n           FROM recurring_bills b\n           LEFT JOIN LATERAL (\n               SELECT bo.due_on, bo.status, bo.entry_id, bo.acted_at\n               FROM bill_occurrences bo\n               LEFT JOIN entries e ON e.id = bo.entry_id\n               WHERE bo.bill_id = b.id\n                 AND (bo.entry_id IS NULL OR e.status <> 'void')\n               ORDER BY bo.due_on DESC, bo.acted_at DESC\n               LIMIT 1\n           ) lo ON true\n           WHERE $1::uuid IS NULL OR b.id = $1\n           ORDER BY b.active DESC, b.next_due_on ASC, b.name ASC, b.id ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "category_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "category_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "frequency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "frequency"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "due_day",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "due_day"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "next_due_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "next_due_on"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "remind_days_before",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "remind_days_before"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "active",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "active"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "last_due_on?",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "bill_occurrences",
+            "name": "due_on"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "last_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bill_occurrences",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "last_entry_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bill_occurrences",
+            "name": "entry_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "last_acted_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bill_occurrences",
+            "name": "acted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "b10451d46445e68f03faea1cedc4498a0820da26feafef92e71d2b91e147e58a"
+}

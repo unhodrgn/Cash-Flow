@@ -1,5 +1,6 @@
 pub(crate) mod accounts;
 pub(crate) mod auth;
+pub(crate) mod bills;
 pub(crate) mod budgets;
 pub(crate) mod categories;
 pub(crate) mod counterparties;
@@ -17,7 +18,7 @@ pub use extract::{ApiJson, ApiPath, ApiQuery};
 
 use axum::{
     Json, Router,
-    routing::{delete, get, patch, post},
+    routing::{delete, get, patch, post, put},
 };
 
 use crate::{ApiError, AppState};
@@ -39,6 +40,10 @@ pub fn router() -> Router<AppState> {
             "/me",
             get(me::get_me).patch(me::patch_me).delete(me::delete_me),
         )
+        .route("/bills", get(bills::list).post(bills::create))
+        .route("/bills/{id}", put(bills::update).delete(bills::delete))
+        .route("/bills/{id}/pay", post(bills::pay))
+        .route("/bills/{id}/skip", post(bills::skip))
         .route(
             "/budgets",
             get(budgets::get)

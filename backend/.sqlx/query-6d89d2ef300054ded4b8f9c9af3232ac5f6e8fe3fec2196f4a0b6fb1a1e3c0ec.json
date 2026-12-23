@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM recurring_bills WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6d89d2ef300054ded4b8f9c9af3232ac5f6e8fe3fec2196f4a0b6fb1a1e3c0ec"
+}

@@ -1,5 +1,6 @@
 //! The ledger rules: one event in, one balanced entry out. No I/O, clock or randomness.
 
+pub mod bills;
 pub mod budgets;
 pub mod categories;
 pub mod events;

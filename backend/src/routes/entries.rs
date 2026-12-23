@@ -381,7 +381,7 @@ async fn edit(
 }
 
 /// Checks a request and builds its entry. `before` is the entry it replaces.
-async fn checked<'a>(
+pub(crate) async fn checked<'a>(
     tx: &mut PgConnection,
     user_id: Uuid,
     before: Option<&EntryView>,

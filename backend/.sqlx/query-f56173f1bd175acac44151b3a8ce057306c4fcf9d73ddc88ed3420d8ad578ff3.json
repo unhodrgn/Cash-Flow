@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurring_bills\n         SET name = $2,\n             category_key = $3,\n             account_id = $4,\n             amount_minor = $5,\n             currency = $6,\n             frequency = $7,\n             due_day = $8,\n             next_due_on = $9,\n             remind_days_before = $10,\n             active = $11,\n             note = $12\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Bpchar",
+        "Text",
+        "Int2",
+        "Date",
+        "Int2",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f56173f1bd175acac44151b3a8ce057306c4fcf9d73ddc88ed3420d8ad578ff3"
+}
