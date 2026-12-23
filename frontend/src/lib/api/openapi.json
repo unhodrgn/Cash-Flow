@@ -1737,6 +1737,86 @@
         }
       }
     },
+    "/api/v1/export/csv": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "operationId": "export_csv",
+        "responses": {
+          "200": {
+            "description": "Read-only entries spreadsheet in CSV format",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/export/json": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "operationId": "export_json",
+        "responses": {
+          "200": {
+            "description": "Full ledger backup in JSON format (excludes fx_rates and secrets)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -3859,6 +3939,332 @@
           }
         ],
         "description": "Amounts are positive, except an adjustment's."
+      },
+      "ExportAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "currency",
+          "is_cash",
+          "archived",
+          "sort_order"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "category_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counterparty_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_cash": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opened_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sort_order": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportCategory": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportCounterparty": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportDocument": {
+        "type": "object",
+        "required": [
+          "version",
+          "exported_at",
+          "settings",
+          "categories",
+          "counterparties",
+          "accounts",
+          "entries",
+          "fx_overrides"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportAccount"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportCategory"
+            }
+          },
+          "counterparties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportCounterparty"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportEntry"
+            }
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fx_overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportFxOverride"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ExportSettings"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurred_on",
+          "event_type",
+          "description",
+          "status",
+          "postings",
+          "links"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportEntryLink"
+            }
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "postings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportPosting"
+            }
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportEntryLink": {
+        "type": "object",
+        "required": [
+          "to_entry_id",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "to_entry_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportFxOverride": {
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "from",
+          "to",
+          "rate"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rate": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportPosting": {
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportSettings": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "locale",
+          "base_currency",
+          "timezone"
+        ],
+        "properties": {
+          "base_currency": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Group": {
         "type": "string",

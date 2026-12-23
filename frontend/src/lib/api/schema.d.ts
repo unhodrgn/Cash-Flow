@@ -260,6 +260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/export/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_json"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -772,6 +804,90 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @enum {string} */
             type: "adjustment";
+        };
+        ExportAccount: {
+            archived: boolean;
+            category_key?: string | null;
+            /** Format: uuid */
+            counterparty_id?: string | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            is_cash: boolean;
+            kind: string;
+            name?: string | null;
+            /** Format: date */
+            opened_on?: string | null;
+            /** Format: uuid */
+            parent_id?: string | null;
+            /** Format: int32 */
+            sort_order: number;
+        };
+        ExportCategory: {
+            archived: boolean;
+            key: string;
+            kind: string;
+            name?: string | null;
+            parent_key?: string | null;
+        };
+        ExportCounterparty: {
+            archived: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            note?: string | null;
+        };
+        ExportDocument: {
+            accounts: components["schemas"]["ExportAccount"][];
+            categories: components["schemas"]["ExportCategory"][];
+            counterparties: components["schemas"]["ExportCounterparty"][];
+            entries: components["schemas"]["ExportEntry"][];
+            /** Format: date-time */
+            exported_at: string;
+            fx_overrides: components["schemas"]["ExportFxOverride"][];
+            settings: components["schemas"]["ExportSettings"];
+            /** Format: int32 */
+            version: number;
+        };
+        ExportEntry: {
+            description: string;
+            event_type: string;
+            /** Format: uuid */
+            id: string;
+            links: components["schemas"]["ExportEntryLink"][];
+            /** Format: date */
+            occurred_on: string;
+            postings: components["schemas"]["ExportPosting"][];
+            status: string;
+        };
+        ExportEntryLink: {
+            kind: string;
+            /** Format: uuid */
+            to_entry_id: string;
+        };
+        ExportFxOverride: {
+            /** Format: date */
+            date: string;
+            from: string;
+            /** Format: uuid */
+            id: string;
+            rate: string;
+            to: string;
+        };
+        ExportPosting: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+        };
+        ExportSettings: {
+            base_currency: string;
+            display_name: string;
+            locale: string;
+            timezone: string;
         };
         /**
          * @description The groups of the balance sheet in its order: up to `OtherAssets` assets, then liabilities.
@@ -2289,6 +2405,82 @@ export interface operations {
             };
             /** @description account_opening, has_refunds, archived */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_csv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read-only entries spreadsheet in CSV format */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_json: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full ledger backup in JSON format (excludes fx_rates and secrets) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDocument"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -263,3 +263,82 @@ it('cancel closes delete confirmation', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('button', { name: 'Delete my account permanently' })).toBeNull()
 })
+
+it('exports json backup and triggers download', async () => {
+  const createUrl = vi.fn<(blob: Blob) => string>(() => 'blob:test-json')
+  const revokeUrl = vi.fn()
+  const prevCreate = URL.createObjectURL
+  const prevRevoke = URL.revokeObjectURL
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createUrl })
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeUrl })
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    serve({
+      'GET /api/v1/me': () => json(200, me),
+      'GET /api/v1/export/json': () =>
+        new Response('{"version":1}', {
+          status: 200,
+          headers: {
+            'content-type': 'application/json',
+            'content-disposition': 'attachment; filename="cashflow-export-2026-12-24.json"',
+          },
+        }),
+    })
+    renderAt('/settings')
+    fireEvent.click(await screen.findByRole('button', { name: 'Export JSON backup' }))
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1))
+    expect(calls()).toContain('GET /api/v1/export/json')
+    expect(createUrl).toHaveBeenCalledTimes(1)
+    expect(createUrl.mock.calls[0]?.[0]).toBeInstanceOf(Blob)
+    expect(revokeUrl).toHaveBeenCalledWith('blob:test-json')
+  } finally {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: prevCreate })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: prevRevoke })
+    clickSpy.mockRestore()
+  }
+})
+
+it('exports csv spreadsheet and triggers download', async () => {
+  const createUrl = vi.fn<(blob: Blob) => string>(() => 'blob:test-csv')
+  const revokeUrl = vi.fn()
+  const prevCreate = URL.createObjectURL
+  const prevRevoke = URL.revokeObjectURL
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createUrl })
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeUrl })
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    serve({
+      'GET /api/v1/me': () => json(200, me),
+      'GET /api/v1/export/csv': () =>
+        new Response('\uFEFFdate,entry_id\r\n', {
+          status: 200,
+          headers: {
+            'content-type': 'text/csv; charset=utf-8',
+            'content-disposition': 'attachment; filename="cashflow-entries-2026-12-24.csv"',
+          },
+        }),
+    })
+    renderAt('/settings')
+    fireEvent.click(await screen.findByRole('button', { name: 'Export CSV spreadsheet' }))
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1))
+    expect(calls()).toContain('GET /api/v1/export/csv')
+    expect(createUrl).toHaveBeenCalledTimes(1)
+    expect(createUrl.mock.calls[0]?.[0]).toBeInstanceOf(Blob)
+    expect(revokeUrl).toHaveBeenCalledWith('blob:test-csv')
+  } finally {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: prevCreate })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: prevRevoke })
+    clickSpy.mockRestore()
+  }
+})
+
+it('export failure shows error message', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'GET /api/v1/export/json': () => json(500, { error: { code: 'internal', message: '' } }),
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Export JSON backup' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByText('Something went wrong. Please try again.')).toBeTruthy()
+})

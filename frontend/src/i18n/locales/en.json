@@ -27,7 +27,10 @@
     "deleteWarning": "Permanently deletes your account and all of your data. This can't be undone.",
     "deleteConfirmLabel": "Type DELETE to confirm",
     "deleteConfirmButton": "Delete my account permanently",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "dataTitle": "Data",
+    "exportJson": "Export JSON backup",
+    "exportCsv": "Export CSV spreadsheet"
   },
   "notFound": {
     "title": "Page not found"

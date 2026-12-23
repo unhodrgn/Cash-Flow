@@ -27,7 +27,10 @@
     "deleteWarning": "계정과 모든 데이터가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "deleteConfirmLabel": "확인을 위해 DELETE를 입력하세요",
     "deleteConfirmButton": "내 계정 영구 삭제",
-    "cancel": "취소"
+    "cancel": "취소",
+    "dataTitle": "데이터",
+    "exportJson": "JSON 백업 내보내기",
+    "exportCsv": "CSV 스프레드시트 내보내기"
   },
   "notFound": {
     "title": "페이지를 찾을 수 없음"

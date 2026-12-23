@@ -27,7 +27,10 @@
     "deleteWarning": "Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu của bạn. Thao tác này không thể hoàn tác.",
     "deleteConfirmLabel": "Nhập DELETE để xác nhận",
     "deleteConfirmButton": "Xóa vĩnh viễn tài khoản của tôi",
-    "cancel": "Hủy"
+    "cancel": "Hủy",
+    "dataTitle": "Dữ liệu",
+    "exportJson": "Xuất bản sao lưu JSON",
+    "exportCsv": "Xuất bảng tính CSV"
   },
   "notFound": {
     "title": "Không tìm thấy trang"

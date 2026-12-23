@@ -3,6 +3,7 @@ pub mod audit;
 pub mod categories;
 pub mod counterparties;
 pub mod entries;
+pub mod export;
 pub mod fx;
 pub mod identities;
 pub mod invites;

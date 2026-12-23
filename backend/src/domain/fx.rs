@@ -7,7 +7,7 @@ use super::{MAX_AMOUNT_MINOR, Money};
 /// The currencies in the order of the screens, with their decimals, as in the table `currencies`.
 pub const CURRENCIES: [(&str, u32); 4] = [("KRW", 0), ("VND", 0), ("CNY", 2), ("USD", 2)];
 
-fn minor_unit(currency: &str) -> Option<u32> {
+pub(crate) fn minor_unit(currency: &str) -> Option<u32> {
     CURRENCIES
         .iter()
         .find(|(code, _)| *code == currency)

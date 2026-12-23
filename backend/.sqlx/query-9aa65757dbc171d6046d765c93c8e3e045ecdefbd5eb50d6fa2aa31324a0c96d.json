@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.occurred_on,\n                  e.id AS entry_id,\n                  e.event_type,\n                  e.status,\n                  e.description,\n                  COALESCE(a.name, uc.name, c.name, a.category_key, '') AS \"account!\",\n                  a.kind AS account_kind,\n                  a.category_key,\n                  c.name AS \"counterparty?\",\n                  p.currency::text AS \"currency!\",\n                  p.amount_minor\n           FROM postings p\n           JOIN entries e ON e.id = p.entry_id AND e.user_id = p.user_id\n           JOIN accounts a ON a.id = p.account_id AND a.user_id = p.user_id\n           LEFT JOIN counterparties c ON c.id = a.counterparty_id AND c.user_id = a.user_id\n           LEFT JOIN user_categories uc\n             ON uc.user_id = a.user_id AND uc.key = a.category_key AND uc.kind = a.kind\n           WHERE e.status <> 'void'\n           ORDER BY e.occurred_on, e.created_at, e.id, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "occurred_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "occurred_on"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entry_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "event_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "account!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "account_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "category_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "category_key"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "counterparty?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counterparties",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "postings",
+            "name": "amount_minor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      true,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "9aa65757dbc171d6046d765c93c8e3e045ecdefbd5eb50d6fa2aa31324a0c96d"
+}

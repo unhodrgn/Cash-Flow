@@ -27,7 +27,10 @@
     "deleteWarning": "永久删除你的账户及全部数据。此操作无法撤销。",
     "deleteConfirmLabel": "输入 DELETE 以确认",
     "deleteConfirmButton": "永久删除我的账户",
-    "cancel": "取消"
+    "cancel": "取消",
+    "dataTitle": "数据",
+    "exportJson": "导出 JSON 备份",
+    "exportCsv": "导出 CSV 表格"
   },
   "notFound": {
     "title": "页面未找到"

@@ -3,6 +3,7 @@ pub(crate) mod auth;
 pub(crate) mod categories;
 pub(crate) mod counterparties;
 pub(crate) mod entries;
+pub(crate) mod export;
 mod extract;
 pub(crate) mod health;
 pub(crate) mod me;
@@ -59,6 +60,8 @@ pub fn router() -> Router<AppState> {
         .route("/reports/cash-flow", get(reports::cash_flow))
         .route("/reports/consumption", get(reports::consumption))
         .route("/reports/balance-sheet", get(reports::balance_sheet))
+        .route("/export/json", get(export::export_json))
+        .route("/export/csv", get(export::export_csv))
         .route("/auth/signup", post(auth::signup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
