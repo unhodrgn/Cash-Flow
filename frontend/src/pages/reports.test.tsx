@@ -216,6 +216,8 @@ it('the menu leads to the reports and says how they count', async () => {
   await screen.findByRole('table')
   expect(within(menu).getByRole('link', { name: 'Reports' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByText(/A card purchase counts here when you pay the card/)).toBeTruthy()
+  // Why a month can open with more than the one before it closed with.
+  expect(screen.getByText(/An account opened on the 1st is already in the opening cash of that month/)).toBeTruthy()
 })
 
 const krw = (amount_minor: number) => ({ amount_minor, currency: 'KRW' })

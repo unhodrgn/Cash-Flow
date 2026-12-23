@@ -273,7 +273,7 @@
     "net": "Dòng tiền thuần",
     "closing": "Tiền mặt cuối kỳ",
     "noCash": "Chưa có tài khoản nào được tính vào tiền mặt của bạn. Hãy thêm một tài khoản:",
-    "cashFlowNote": "Khoản mua bằng thẻ được tính ở đây khi bạn trả nợ thẻ, không phải khi mua. Tiền chuyển giữa các tài khoản tiền mặt của bạn không được tính.",
+    "cashFlowNote": "Khoản mua bằng thẻ được tính ở đây khi bạn trả nợ thẻ, không phải khi mua. Tiền chuyển giữa các tài khoản tiền mặt của bạn không được tính. Tài khoản mở vào ngày 1 được tính luôn vào tiền mặt đầu kỳ của tháng đó, nên số này có thể khác tiền mặt cuối kỳ của tháng trước.",
     "spending": "Chi tiêu",
     "netWorth": "Tài sản ròng",
     "inside": "Chi tiết: {{name}}",

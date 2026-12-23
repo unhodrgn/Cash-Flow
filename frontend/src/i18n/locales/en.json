@@ -273,7 +273,7 @@
     "net": "Net cash flow",
     "closing": "Closing cash",
     "noCash": "None of your accounts counts as your cash yet. Add one here:",
-    "cashFlowNote": "A card purchase counts here when you pay the card, not when you buy. Money moved between your own cash accounts doesn't count.",
+    "cashFlowNote": "A card purchase counts here when you pay the card, not when you buy. Money moved between your own cash accounts doesn't count. An account opened on the 1st is already in the opening cash of that month, so it can differ from the closing cash of the month before.",
     "spending": "Spending",
     "netWorth": "Net worth",
     "inside": "Inside {{name}}",
