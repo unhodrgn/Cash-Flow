@@ -272,6 +272,15 @@ it('exports json backup and triggers download', async () => {
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createUrl })
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeUrl })
   const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const origSetTimeout = window.setTimeout
+  let revokeTimer: (() => void) | undefined
+  const timeoutSpy = vi.spyOn(window, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+    if (ms === 1000 && typeof fn === 'function') {
+      revokeTimer = fn as () => void
+      return 0 as unknown as ReturnType<typeof window.setTimeout>
+    }
+    return origSetTimeout(fn, ms, ...args)
+  }) as typeof window.setTimeout)
   try {
     serve({
       'GET /api/v1/me': () => json(200, me),
@@ -290,11 +299,15 @@ it('exports json backup and triggers download', async () => {
     expect(calls()).toContain('GET /api/v1/export/json')
     expect(createUrl).toHaveBeenCalledTimes(1)
     expect(createUrl.mock.calls[0]?.[0]).toBeInstanceOf(Blob)
+    expect(revokeUrl).not.toHaveBeenCalled()
+    expect(revokeTimer).toBeDefined()
+    revokeTimer!()
     expect(revokeUrl).toHaveBeenCalledWith('blob:test-json')
   } finally {
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: prevCreate })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: prevRevoke })
     clickSpy.mockRestore()
+    timeoutSpy.mockRestore()
   }
 })
 
@@ -306,6 +319,15 @@ it('exports csv spreadsheet and triggers download', async () => {
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createUrl })
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeUrl })
   const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const origSetTimeout = window.setTimeout
+  let revokeTimer: (() => void) | undefined
+  const timeoutSpy = vi.spyOn(window, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+    if (ms === 1000 && typeof fn === 'function') {
+      revokeTimer = fn as () => void
+      return 0 as unknown as ReturnType<typeof window.setTimeout>
+    }
+    return origSetTimeout(fn, ms, ...args)
+  }) as typeof window.setTimeout)
   try {
     serve({
       'GET /api/v1/me': () => json(200, me),
@@ -324,11 +346,15 @@ it('exports csv spreadsheet and triggers download', async () => {
     expect(calls()).toContain('GET /api/v1/export/csv')
     expect(createUrl).toHaveBeenCalledTimes(1)
     expect(createUrl.mock.calls[0]?.[0]).toBeInstanceOf(Blob)
+    expect(revokeUrl).not.toHaveBeenCalled()
+    expect(revokeTimer).toBeDefined()
+    revokeTimer!()
     expect(revokeUrl).toHaveBeenCalledWith('blob:test-csv')
   } finally {
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: prevCreate })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: prevRevoke })
     clickSpy.mockRestore()
+    timeoutSpy.mockRestore()
   }
 })
 

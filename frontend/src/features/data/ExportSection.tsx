@@ -16,16 +16,14 @@ function filenameFrom(header: string | null, fallback: string) {
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Defer revocation so Safari / iOS WebKit finishes reading the blob URL.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function sumCounts(summary: ImportSummary) {

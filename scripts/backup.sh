@@ -10,18 +10,17 @@
 #   BACKUP_DIR=./backups
 #   BACKUP_REMOTE=oci:cashflow-backups   (uploads with rclone if set)
 #   KEEP_DAYS=14
-#   POSTGRES_USER=cashflow
-#   POSTGRES_DB=cashflow
 #   COMPOSE_FILE=docker-compose.prod.yml
+#   ENV_FILE=.env.prod                   (passed to docker compose when it exists)
+#   COMPOSE_PROJECT_NAME=<project>       (optional docker compose -p override)
 #   DB_CONTAINER=<name>                  (uses docker exec instead of docker compose exec)
 set -euo pipefail
 umask 077
 
-POSTGRES_USER="${POSTGRES_USER:-cashflow}"
-POSTGRES_DB="${POSTGRES_DB:-cashflow}"
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+ENV_FILE="${ENV_FILE:-.env.prod}"
 
 if [[ -n "${AGE_RECIPIENT:-}" && -n "${GPG_RECIPIENT:-}" ]]; then
   echo "error: set only one of AGE_RECIPIENT or GPG_RECIPIENT" >&2
@@ -49,9 +48,16 @@ trap cleanup EXIT
 
 db_dump() {
   if [[ -n "${DB_CONTAINER:-}" ]]; then
-    docker exec -i "$DB_CONTAINER" pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner
+    docker exec -i "$DB_CONTAINER" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner'
   else
-    docker compose -f "$COMPOSE_FILE" exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner
+    local compose_args=(-f "$COMPOSE_FILE")
+    if [[ -n "${COMPOSE_PROJECT_NAME:-}" ]]; then
+      compose_args+=(-p "$COMPOSE_PROJECT_NAME")
+    fi
+    if [[ -f "$ENV_FILE" ]]; then
+      compose_args+=(--env-file "$ENV_FILE")
+    fi
+    docker compose "${compose_args[@]}" exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner'
   fi
 }
 

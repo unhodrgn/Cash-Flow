@@ -118,6 +118,8 @@ it('service worker skips /api/*, non-GET, cross-origin, and navigations, and cac
     new Request('https://app.example/assets/app.js', { method: 'POST' }),
     new Request('https://other.example/assets/app.js'),
     new Request('https://app.example/'),
+    new Request('https://app.example/manifest.webmanifest'),
+    new Request('https://app.example/icons/icon-192.png'),
   ]
   for (const request of skippedUrls) {
     const respondWith = vi.fn()

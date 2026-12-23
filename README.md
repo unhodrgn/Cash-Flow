@@ -115,7 +115,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec backend crea
 
 ## Encrypted backups and restore
 
-`scripts/backup.sh` runs `pg_dump --format=custom --no-owner` (preserving RLS policies and role grants) and pipes directly into `age` (recommended) or `gpg`. It refuses to run unencrypted, keeps local copies for `KEEP_DAYS` (default 14), and uploads with `rclone` if `BACKUP_REMOTE` is set.
+`scripts/backup.sh` runs `pg_dump --format=custom --no-owner` (preserving RLS policies and role grants) and pipes directly into `age` (recommended) or `gpg`. It passes `--env-file .env.prod` (override via `ENV_FILE`) to Docker Compose, refuses to run unencrypted, keeps local copies for `KEEP_DAYS` (default 14), and uploads with `rclone` if `BACKUP_REMOTE` is set.
 
 Example nightly cron job (03:15 UTC):
 
@@ -123,10 +123,12 @@ Example nightly cron job (03:15 UTC):
 15 3 * * * cd /srv/cashflow && AGE_RECIPIENT=age1... BACKUP_DIR=/var/backups/cashflow BACKUP_REMOTE=oci:cashflow-backups ./scripts/backup.sh >> /var/log/cashflow-backup.log 2>&1
 ```
 
-To restore (streams decrypted data directly into `pg_restore` without writing plaintext to disk; test periodically on a throwaway database):
+To restore (stop `backend` first so no pool connections hold locks; streams decrypted data directly into `pg_restore` without writing plaintext to disk; test periodically on a throwaway database):
 
 ```sh
+docker compose -f docker-compose.prod.yml --env-file .env.prod stop backend
 CONFIRM_RESTORE=yes AGE_IDENTITY=/path/to/age-key.txt ./scripts/restore.sh /var/backups/cashflow/cashflow-YYYYMMDDTHHMMSSZ.dump.age
+docker compose -f docker-compose.prod.yml --env-file .env.prod start backend
 ```
 
 For GPG-encrypted backups, set `GPG_RECIPIENT=...` when backing up and omit `AGE_IDENTITY` when restoring.
