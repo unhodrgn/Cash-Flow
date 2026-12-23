@@ -1,15 +1,21 @@
-use axum::{Json, extract::State};
+use std::collections::BTreeMap;
+
+use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
 use time::Date;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
     auth::session::CurrentUser,
-    db::{self, fx::RateView},
-    domain::fx::CURRENCIES,
-    error::{ErrorBody, InternalError},
-    routes::ApiQuery,
+    db::{
+        self,
+        fx::{OwnRate, RateView},
+    },
+    domain::fx::{CURRENCIES, parse_rate},
+    error::{ErrorBody, InternalError, JsonBodyErrors},
+    routes::{ApiJson, ApiPath, ApiQuery, accounts::date_problem},
 };
 
 #[derive(Deserialize, IntoParams)]
@@ -48,4 +54,106 @@ pub async fn list(
         }
     }
     Ok(Json(rates))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "own_rates",
+    path = "/api/v1/rates/own",
+    responses(
+        (status = 200, description = "The user's own rates, newest first", body = Vec<OwnRate>),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn list_own(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Vec<OwnRate>>, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    Ok(Json(db::fx::list_own(&mut tx).await?))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaveOwnRate {
+    date: Date,
+    from: String,
+    to: String,
+    /// 1 `from` = `rate` `to`, as a plain decimal string.
+    #[schema(example = "190.5")]
+    rate: String,
+}
+
+#[utoipa::path(
+    put,
+    operation_id = "save_own_rate",
+    path = "/api/v1/rates/own",
+    request_body = SaveOwnRate,
+    responses(
+        JsonBodyErrors,
+        InternalError,
+        (status = 200, description = "The saved rate", body = OwnRate),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 422, description = "validation", body = ErrorBody),
+    )
+)]
+pub async fn save_own(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiJson(req): ApiJson<SaveOwnRate>,
+) -> Result<Json<OwnRate>, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    let mut fields = BTreeMap::new();
+    let today = db::users::today(&mut tx, user.id).await?;
+    if let Some(reason) = date_problem(req.date, today) {
+        fields.insert("date", reason);
+    }
+    if req.from.contains('\0') || !db::users::currency_exists(&mut tx, &req.from).await? {
+        fields.insert("from", "invalid");
+    }
+    if req.to.contains('\0') || !db::users::currency_exists(&mut tx, &req.to).await? {
+        fields.insert("to", "invalid");
+    }
+    if !fields.contains_key("from") && !fields.contains_key("to") && req.from == req.to {
+        fields.insert("to", "same_currency");
+    }
+    let rate = match parse_rate(&req.rate) {
+        Ok(rate) => Some(rate),
+        Err(reason) => {
+            fields.insert("rate", reason);
+            None
+        }
+    };
+    let Some(rate) = rate.filter(|_| fields.is_empty()) else {
+        return Err(ApiError::validation(fields));
+    };
+    let saved = db::fx::save_own(&mut tx, user.id, req.date, &req.from, &req.to, rate).await?;
+    tx.commit().await?;
+    Ok(Json(saved))
+}
+
+#[utoipa::path(
+    delete,
+    operation_id = "delete_own_rate",
+    path = "/api/v1/rates/own/{id}",
+    params(("id" = Uuid, Path)),
+    responses(
+        InternalError,
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+    )
+)]
+pub async fn delete_own(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    if !db::fx::delete_own(&mut tx, id).await? {
+        return Err(ApiError::not_found());
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }

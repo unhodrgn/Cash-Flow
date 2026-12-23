@@ -306,3 +306,248 @@ async fn stored_rates_do_not_change(owner: PgPool) {
         assert!(err.to_string().contains("permission denied"), "{sql} {err}");
     }
 }
+
+const OWN_RATES: &str = "/api/v1/rates/own";
+
+#[sqlx::test]
+async fn own_rate_is_saved_and_replaced(owner: PgPool) {
+    let state = state(&owner).await;
+    let a = User::new(&state, &owner, "a@x.com").await;
+    base_currency(&a, "KRW").await;
+    assert_eq!(a.get(OWN_RATES).await, json!([]));
+
+    let (status, first) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "190.5"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["date"], "2026-12-20");
+    assert_eq!(first["from"], "CNY");
+    assert_eq!(first["to"], "KRW");
+    assert_eq!(first["rate"], "190.5");
+
+    let (status, second) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-23", "from": "USD", "to": "KRW", "rate": "1350"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(a.get(OWN_RATES).await, json!([second, first]));
+
+    // Replacing the same date and pair in the reverse direction overwrites the row.
+    let (status, replaced) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-20", "from": "KRW", "to": "CNY", "rate": "0.005"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    assert_eq!(replaced["from"], "KRW");
+    assert_eq!(replaced["to"], "CNY");
+    assert_eq!(replaced["rate"], "0.005");
+
+    let list = a.get(OWN_RATES).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list, json!([second, replaced]));
+
+    assert_eq!(
+        a.get("/api/v1/rates?on=2026-12-20").await,
+        json!([
+            {"from": "CNY", "to": "KRW", "rate": "200", "date": "2026-12-20", "source": "user"},
+            {"from": "USD", "to": "KRW", "rate": "1350", "date": "2026-12-23", "source": "user"},
+        ])
+    );
+}
+
+#[sqlx::test]
+async fn own_rate_errors(owner: PgPool) {
+    let state = state(&owner).await;
+    let a = User::new(&state, &owner, "a@x.com").await;
+
+    // Unknown field -> 400 invalid_body.
+    let (status, res) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "190", "extra": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{res}");
+    assert_eq!(res["error"]["code"], "invalid_body");
+
+    let cases = [
+        (
+            json!({"date": "2099-01-01", "from": "CNY", "to": "KRW", "rate": "190"}),
+            json!({"date": "in_future"}),
+        ),
+        (
+            json!({"date": "1899-12-31", "from": "CNY", "to": "KRW", "rate": "190"}),
+            json!({"date": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "JPY", "to": "KRW", "rate": "190"}),
+            json!({"from": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "EUR", "rate": "190"}),
+            json!({"to": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CN\0", "to": "KRW", "rate": "190"}),
+            json!({"from": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "KRW", "to": "KRW", "rate": "1"}),
+            json!({"to": "same_currency"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "1e3"}),
+            json!({"rate": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "1,5"}),
+            json!({"rate": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": ""}),
+            json!({"rate": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "abc"}),
+            json!({"rate": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "1.2.3"}),
+            json!({"rate": "invalid"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "0"}),
+            json!({"rate": "not_positive"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "-5"}),
+            json!({"rate": "not_positive"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "1000000001"}),
+            json!({"rate": "too_large"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "1000000000.01"}),
+            json!({"rate": "too_large"}),
+        ),
+        (
+            json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "0.00000000001"}),
+            json!({"rate": "too_large"}),
+        ),
+    ];
+    for (body, fields) in cases {
+        let (status, res) = a.call("PUT", OWN_RATES, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {res}");
+        assert_eq!(res["error"]["code"], "validation", "{body}");
+        assert_eq!(res["error"]["fields"], fields, "{body}");
+    }
+
+    // Unauthenticated access -> 401.
+    let (status, _, _) = send(&state, "GET", OWN_RATES, None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = send(
+        &state,
+        "PUT",
+        OWN_RATES,
+        Some(json!({"date": "2026-12-20", "from": "CNY", "to": "KRW", "rate": "190"})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = send(
+        &state,
+        "DELETE",
+        "/api/v1/rates/own/00000000-0000-0000-0000-000000000000",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn delete_own_rate(owner: PgPool) {
+    let state = state(&owner).await;
+    let a = User::new(&state, &owner, "a@x.com").await;
+    let b = User::new(&state, &owner, "b@x.com").await;
+    base_currency(&a, "KRW").await;
+    daily(&owner, DAY, ["1400", "26000", "7"]).await;
+
+    let (status, saved) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-23", "from": "CNY", "to": "KRW", "rate": "195.5"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let id = saved["id"].as_str().unwrap();
+    let delete_path = format!("{OWN_RATES}/{id}");
+
+    let shown = a.get(RATES).await;
+    let cny = shown
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["from"] == "CNY")
+        .unwrap();
+    assert_eq!(cny["source"], "user");
+    assert_eq!(cny["rate"], "195.5");
+
+    // User B cannot delete A's own rate.
+    common::assert_not_found(b.call("DELETE", &delete_path, None).await);
+    assert_eq!(a.get(OWN_RATES).await.as_array().unwrap().len(), 1);
+
+    // Malformed UUID -> 404.
+    common::assert_not_found(a.call("DELETE", "/api/v1/rates/own/not-a-uuid", None).await);
+
+    let (status, _) = a.call("DELETE", &delete_path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(a.get(OWN_RATES).await, json!([]));
+
+    // Falls back to the daily rate.
+    let shown = a.get(RATES).await;
+    let cny = shown
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["from"] == "CNY")
+        .unwrap();
+    assert_eq!(cny["source"], "exchange_rate_api");
+    assert_eq!(cny["rate"], "200");
+
+    // Deleting again -> 404.
+    common::assert_not_found(a.call("DELETE", &delete_path, None).await);
+}
+
+#[sqlx::test]
+async fn own_rates_are_isolated(owner: PgPool) {
+    let state = state(&owner).await;
+    let a = User::new(&state, &owner, "a@x.com").await;
+    let b = User::new(&state, &owner, "b@x.com").await;
+    base_currency(&a, "KRW").await;
+    base_currency(&b, "KRW").await;
+
+    let (status, saved) = a
+        .call(
+            "PUT",
+            OWN_RATES,
+            Some(json!({"date": "2026-12-23", "from": "CNY", "to": "KRW", "rate": "195.5"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(b.get(OWN_RATES).await, json!([]));
+    assert_eq!(b.get(RATES).await, json!([]));
+}

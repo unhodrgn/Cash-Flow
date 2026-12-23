@@ -134,6 +134,9 @@ export default function SettingsPage() {
         <Link to="/categories" className={buttonVariants({ variant: 'outline' })}>
           {t('categoriesPage.title')}
         </Link>
+        <Link to="/rates" className={buttonVariants({ variant: 'outline' })}>
+          {t('rates.title')}
+        </Link>
         <Button variant="outline" onClick={() => void logoutAll().catch(() => {})}>
           {t('auth.logoutAll')}
         </Button>

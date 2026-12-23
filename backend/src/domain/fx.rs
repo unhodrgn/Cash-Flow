@@ -29,6 +29,43 @@ pub fn convert(amount: &Money, to: &str, rate: Decimal) -> Option<Money> {
     })
 }
 
+/// A plain positive decimal for a user's own rate: at most 10^9 and at most 10 decimals.
+pub fn parse_rate(text: &str) -> Result<Decimal, &'static str> {
+    let (negative, unsigned) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (whole, frac) = match unsigned.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (unsigned, None),
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || frac.is_some_and(|f| !digits(f)) {
+        return Err("invalid");
+    }
+    let zero =
+        whole.bytes().all(|b| b == b'0') && frac.is_none_or(|f| f.bytes().all(|b| b == b'0'));
+    if negative || zero {
+        return Err("not_positive");
+    }
+    if frac.is_some_and(|f| f.len() > 10) {
+        return Err("too_large");
+    }
+    let trimmed = whole.trim_start_matches('0');
+    if trimmed.len() > 10 {
+        return Err("too_large");
+    }
+    let normalized = match frac {
+        Some(f) => format!("{}.{f}", if trimmed.is_empty() { "0" } else { trimmed }),
+        None => trimmed.into(),
+    };
+    let rate = Decimal::from_str_exact(&normalized).map_err(|_| "too_large")?;
+    if rate > Decimal::from(1_000_000_000_u64) {
+        return Err("too_large");
+    }
+    Ok(rate)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +116,36 @@ mod tests {
         check(-max, "KRW", "1.1", "VND", None);
         check(max, "USD", "26071.876599", "VND", None);
         check(max, "USD", "79228162514264337593543950335", "VND", None);
+    }
+
+    #[test]
+    fn parse_rate_accepts_plain_positive_decimals() {
+        let dec = |s: &str| s.parse::<Decimal>().unwrap();
+        assert_eq!(parse_rate("190"), Ok(dec("190")));
+        assert_eq!(parse_rate("190.5"), Ok(dec("190.5")));
+        assert_eq!(parse_rate("0.0000000001"), Ok(dec("0.0000000001")));
+        assert_eq!(parse_rate("1000000000"), Ok(dec("1000000000")));
+        assert_eq!(parse_rate("000000000000000000000000000001"), Ok(dec("1")));
+    }
+
+    #[test]
+    fn parse_rate_rejects_bad_values() {
+        for s in ["0", "0.0", "-5", "-0.1", "-0"] {
+            assert_eq!(parse_rate(s), Err("not_positive"), "{s}");
+        }
+        for s in [
+            "1000000001",
+            "1000000000.1",
+            "999999999999999999999999999999",
+            "0.00000000001",
+            "1.12345678901",
+        ] {
+            assert_eq!(parse_rate(s), Err("too_large"), "{s}");
+        }
+        for s in [
+            "", "abc", "1e3", "-1e3", "+5", "1,5", " 5", "1.2.3", ".5", "5.", "1_000",
+        ] {
+            assert_eq!(parse_rate(s), Err("invalid"), "{s}");
+        }
     }
 }

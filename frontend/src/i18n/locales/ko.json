@@ -88,7 +88,8 @@
     "not_refundable": "환불할 수 없는 기록입니다",
     "not_allowed": "허용되지 않습니다",
     "too_many": "너무 많습니다",
-    "archived": "보관된 항목입니다"
+    "archived": "보관된 항목입니다",
+    "unclear_rate": "1337 또는 199.26처럼 명확하게 입력하세요"
   },
   "nav": {
     "label": "주 메뉴",
@@ -311,5 +312,21 @@
       "transfer_out": "현금 외 계좌로 이체",
       "adjustment_out": "잔액 조정 (감소)"
     }
+  },
+  "rates": {
+    "title": "환율",
+    "today": "오늘의 환율",
+    "noneYet": "아직 환율이 없습니다",
+    "noEarlier": "이전 환율이 없습니다",
+    "source": {
+      "exchange_rate_api": "Exchange Rate API",
+      "user": "직접 입력"
+    },
+    "addOwn": "직접 환율 입력",
+    "ownTitle": "내가 입력한 환율",
+    "currency": "통화",
+    "date": "날짜",
+    "pairRate": "1 {{from}} = … {{to}}",
+    "confirmDelete": "이 환율을 삭제할까요?"
   }
 }

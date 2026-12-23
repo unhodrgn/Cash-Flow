@@ -88,7 +88,8 @@
     "not_refundable": "Bản ghi này không thể hoàn tiền",
     "not_allowed": "Không được phép",
     "too_many": "Quá nhiều",
-    "archived": "Mục này đã lưu trữ"
+    "archived": "Mục này đã lưu trữ",
+    "unclear_rate": "Hãy nhập số rõ ràng như 1337 hoặc 199.26"
   },
   "nav": {
     "label": "Menu chính",
@@ -311,5 +312,21 @@
       "transfer_out": "Sang tài khoản ngoài tiền mặt",
       "adjustment_out": "Điều chỉnh giảm số dư"
     }
+  },
+  "rates": {
+    "title": "Tỷ giá",
+    "today": "Tỷ giá hôm nay",
+    "noneYet": "Chưa có tỷ giá nào",
+    "noEarlier": "không có tỷ giá sớm hơn",
+    "source": {
+      "exchange_rate_api": "Exchange Rate API",
+      "user": "tỷ giá của bạn"
+    },
+    "addOwn": "Tự nhập tỷ giá",
+    "ownTitle": "Tỷ giá bạn đã nhập",
+    "currency": "Tiền tệ",
+    "date": "Ngày",
+    "pairRate": "1 {{from}} = … {{to}}",
+    "confirmDelete": "Xóa tỷ giá này?"
   }
 }

@@ -88,7 +88,8 @@
     "not_refundable": "This entry can't be refunded",
     "not_allowed": "Not allowed",
     "too_many": "Too many",
-    "archived": "This is archived"
+    "archived": "This is archived",
+    "unclear_rate": "Write a plain number like 1337 or 199.26"
   },
   "nav": {
     "label": "Main menu",
@@ -311,5 +312,21 @@
       "transfer_out": "To my accounts outside cash",
       "adjustment_out": "Balance adjusted down"
     }
+  },
+  "rates": {
+    "title": "Exchange rates",
+    "today": "Today's rates",
+    "noneYet": "No exchange rates yet",
+    "noEarlier": "there is no earlier rate",
+    "source": {
+      "exchange_rate_api": "Exchange Rate API",
+      "user": "your rate"
+    },
+    "addOwn": "Set your own rate",
+    "ownTitle": "Your own rates",
+    "currency": "Currency",
+    "date": "Date",
+    "pairRate": "1 {{from}} = … {{to}}",
+    "confirmDelete": "Delete this rate?"
   }
 }

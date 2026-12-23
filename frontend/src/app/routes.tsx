@@ -13,6 +13,7 @@ import NewEntryPage from '@/pages/NewEntryPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PeoplePage from '@/pages/PeoplePage'
 import PersonPage from '@/pages/PersonPage'
+import RatesPage from '@/pages/RatesPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SignupPage from '@/pages/SignupPage'
 import SpendingPage from '@/pages/SpendingPage'
@@ -101,6 +102,14 @@ export const routes = [
         element: (
           <RequireAuth>
             <CategoriesPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'rates',
+        element: (
+          <RequireAuth>
+            <RatesPage />
           </RequireAuth>
         ),
       },

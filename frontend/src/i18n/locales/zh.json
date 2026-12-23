@@ -88,7 +88,8 @@
     "not_refundable": "这条记录不能退款",
     "not_allowed": "不允许",
     "too_many": "太多",
-    "archived": "此项已归档"
+    "archived": "此项已归档",
+    "unclear_rate": "请像 1337 或 199.26 这样清楚地输入"
   },
   "nav": {
     "label": "主菜单",
@@ -311,5 +312,21 @@
       "transfer_out": "转到现金以外的账户",
       "adjustment_out": "余额调减"
     }
+  },
+  "rates": {
+    "title": "汇率",
+    "today": "今日汇率",
+    "noneYet": "暂无汇率",
+    "noEarlier": "没有更早的汇率",
+    "source": {
+      "exchange_rate_api": "Exchange Rate API",
+      "user": "自定义汇率"
+    },
+    "addOwn": "设置自定义汇率",
+    "ownTitle": "我的自定义汇率",
+    "currency": "货币",
+    "date": "日期",
+    "pairRate": "1 {{from}} = … {{to}}",
+    "confirmDelete": "删除这条汇率吗？"
   }
 }

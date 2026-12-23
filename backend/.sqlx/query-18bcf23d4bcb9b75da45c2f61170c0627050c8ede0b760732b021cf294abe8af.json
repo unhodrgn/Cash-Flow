@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fx_overrides (user_id, rate_date, base, quote, rate)\n           VALUES ($1, $2, $3, $4, $5)\n           ON CONFLICT (user_id, rate_date, least(base, quote), greatest(base, quote))\n           DO UPDATE SET base = EXCLUDED.base, quote = EXCLUDED.quote, rate = EXCLUDED.rate, created_at = now()\n           RETURNING id, rate_date AS date, base::text AS \"from!\", quote::text AS \"to!\", rate",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "fx_overrides",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "fx_overrides",
+            "name": "rate_date"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "from!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "to!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "rate",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "fx_overrides",
+            "name": "rate"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Bpchar",
+        "Bpchar",
+        "Numeric"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "18bcf23d4bcb9b75da45c2f61170c0627050c8ede0b760732b021cf294abe8af"
+}
