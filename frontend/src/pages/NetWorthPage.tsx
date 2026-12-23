@@ -39,8 +39,8 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
       <ReportTabs />
       <Field label={t('people.date')} type="date" max={today} value={typed} onChange={(e) => change(e.target.value)} error={typed > today ? 'in_future' : undefined} />
       <Notes message={isError ? t(data ? 'errors.stale' : 'errors.unknown') : undefined} />
-      {data?.length === 0 && <p className="text-muted-foreground">{t('reports.noBalances')}</p>}
-      {data?.map((sheet) => <BalanceTable key={sheet.currency} sheet={sheet} on={on} />)}
+      {data?.currencies.length === 0 && <p className="text-muted-foreground">{t('reports.noBalances')}</p>}
+      {data?.currencies.map((sheet) => <BalanceTable key={sheet.currency} sheet={sheet} on={on} />)}
     </div>
   )
 }

@@ -33,13 +33,13 @@ fn income(to: &Value, amount: i64) -> Value {
 #[sqlx::test]
 async fn cash_flow_of_an_empty_ledger(pool: PgPool) {
     let u = User::new(&state(&pool).await, &pool, "a@x.com").await;
-    assert_eq!(cash_flow(&u, JAN).await, json!([]));
+    assert_eq!(cash_flow(&u, JAN).await["currencies"], json!([]));
     // Not managed cash.
     u.account("card", "credit_card", "USD", "2026-01-01").await;
     u.bank().await;
     let nothing = krw(0);
     assert_eq!(
-        cash_flow(&u, JAN).await,
+        cash_flow(&u, JAN).await["currencies"],
         json!([{
             "currency": "KRW", "opening": nothing, "accounts_added": nothing, "inflow": nothing,
             "outflow": nothing, "net": nothing, "closing": nothing, "rows": [],
@@ -66,7 +66,7 @@ async fn rows_are_in_table_order(pool: PgPool) {
     let lent = json!({"from": bank, "counterparty_id": person, "amount": krw(900)});
     u.saved(event("lend", lent)).await;
 
-    let report = &cash_flow(&u, MAR).await[0];
+    let report = &cash_flow(&u, MAR).await["currencies"][0];
     let row = |row: &str, key: Option<&str>, amount: i64| json!({"row": row, "category_key": key, "amount": krw(amount)});
     // Money in, then money out; expenses by their top-level category, the largest first.
     assert_eq!(
@@ -94,7 +94,7 @@ async fn months_carry_over(pool: PgPool) {
 
     let mut got = Vec::new();
     for month in [JAN, FEB, MAR] {
-        let report = &cash_flow(&u, month).await[0];
+        let report = &cash_flow(&u, month).await["currencies"][0];
         got.push(
             ["opening", "accounts_added", "net", "closing"]
                 .map(|field| report[field]["amount_minor"].as_i64().unwrap()),
@@ -147,7 +147,7 @@ async fn base_currency_first(pool: PgPool) {
             .await;
         assert_eq!(status, StatusCode::OK);
         let report = cash_flow(&u, JAN).await;
-        let got: Vec<&Value> = report
+        let got: Vec<&Value> = report["currencies"]
             .as_array()
             .unwrap()
             .iter()
@@ -187,7 +187,7 @@ async fn bad_periods(pool: PgPool) {
     }
     // One day is a period.
     assert_eq!(
-        cash_flow(&u, "from=2026-01-01&to=2026-01-01").await,
+        cash_flow(&u, "from=2026-01-01&to=2026-01-01").await["currencies"],
         json!([])
     );
 }
@@ -250,7 +250,7 @@ fn lines<'a>(report: &'a Value, group: &str) -> Vec<(&'a str, i64)> {
 #[sqlx::test]
 async fn living_is_counted_once(pool: PgPool) {
     let u = User::new(&state(&pool).await, &pool, "a@x.com").await;
-    assert_eq!(consumption(&u, MAR).await, json!([]));
+    assert_eq!(consumption(&u, MAR).await["currencies"], json!([]));
     let bank = u.bank().await;
     for (key, amount) in [
         ("living", 1000),
@@ -265,7 +265,7 @@ async fn living_is_counted_once(pool: PgPool) {
     }
     // Largest first, then by key; also the children.
     assert_eq!(
-        consumption(&u, MAR).await,
+        consumption(&u, MAR).await["currencies"],
         json!([{
             "currency": "KRW",
             "total": krw(16080),
@@ -291,11 +291,11 @@ async fn own_child_category(pool: PgPool) {
     let water = water["key"].as_str().unwrap();
     u.saved(spend(&bank, water, 70)).await;
     assert_eq!(
-        consumption(&u, MAR).await[0]["categories"],
+        consumption(&u, MAR).await["currencies"][0]["categories"],
         json!([category("rent", 0, &[(water, 70)])])
     );
     // The cash-flow table has it under its parent too.
-    let row = &cash_flow(&u, MAR).await[0]["rows"][0];
+    let row = &cash_flow(&u, MAR).await["currencies"][0]["rows"][0];
     assert_eq!(row["category_key"], "rent");
 }
 
@@ -314,18 +314,21 @@ async fn refund_in_a_later_month_is_negative(pool: PgPool) {
     };
     u.saved(dated("2026-02-03", back(20))).await;
     u.saved(dated("2026-02-04", spend(&bank, "rent", 5))).await;
-    let feb = &consumption(&u, FEB).await[0];
+    let feb = &consumption(&u, FEB).await["currencies"][0];
     assert_eq!(feb["total"], krw(-15));
     let clothing = category("living", 0, &[("clothing", -20)]);
     assert_eq!(
         feb["categories"],
         json!([category("rent", 5, &[]), clothing])
     );
-    assert_eq!(consumption(&u, JAN).await[0]["total"], krw(50));
+    assert_eq!(
+        consumption(&u, JAN).await["currencies"][0]["total"],
+        krw(50)
+    );
 
     // Bought and given back in full in one month: the category stays, at 0.
     u.saved(dated("2026-01-21", back(50))).await;
-    let jan = &consumption(&u, JAN).await[0];
+    let jan = &consumption(&u, JAN).await["currencies"][0];
     assert_eq!(jan["total"], krw(0));
     assert_eq!(
         jan["categories"],
@@ -347,7 +350,7 @@ async fn person_with_debts_both_ways(pool: PgPool) {
     };
     u.saved(only("lend", "to", 50_000)).await;
     u.saved(only("borrow", "from", 20_000)).await;
-    let sheet = &balance_sheet(&u, "2026-03-31").await[0];
+    let sheet = &balance_sheet(&u, "2026-03-31").await["currencies"][0];
     // Decision 0003, Q11.
     assert_eq!(
         sheet["groups"][1],
@@ -360,7 +363,7 @@ async fn person_with_debts_both_ways(pool: PgPool) {
     assert_eq!(sheet["liabilities"], krw(0));
 
     u.saved(only("borrow", "from", 45_000)).await;
-    let sheet = &balance_sheet(&u, "2026-03-31").await[0];
+    let sheet = &balance_sheet(&u, "2026-03-31").await["currencies"][0];
     assert_eq!(lines(sheet, "receivables"), []);
     assert_eq!(lines(sheet, "payables"), [("Huy", 15_000)]);
     // 15,000 in the bank, all of it owed.
@@ -374,11 +377,11 @@ async fn overpaid_card_stays_in_cards(pool: PgPool) {
     let bank = u.bank().await;
     let card = u.account("card", "credit_card", "KRW", "2026-01-01").await;
     u.saved(spend(&card, "food", 10_000)).await;
-    let before = balance_sheet(&u, "2026-03-31").await;
+    let before = balance_sheet(&u, "2026-03-31").await["currencies"].clone();
     assert_eq!(lines(&before[0], "cards"), [("card", 10_000)]);
     let pay = json!({"card": card, "from": bank, "amount": krw(15_000)});
     u.saved(event("card_payment", pay)).await;
-    let after = balance_sheet(&u, "2026-03-31").await;
+    let after = balance_sheet(&u, "2026-03-31").await["currencies"].clone();
     // Decision 0003, Q24: the card and the overdrawn bank keep their groups.
     assert_eq!(lines(&after[0], "cards"), [("card", -5_000)]);
     assert_eq!(lines(&after[0], "cash"), [("bank", -15_000)]);
@@ -389,7 +392,10 @@ async fn overpaid_card_stays_in_cards(pool: PgPool) {
 #[sqlx::test]
 async fn balance_sheet_in_the_past(pool: PgPool) {
     let u = User::new(&state(&pool).await, &pool, "a@x.com").await;
-    assert_eq!(balance_sheet(&u, "2026-03-31").await, json!([]));
+    assert_eq!(
+        balance_sheet(&u, "2026-03-31").await["currencies"],
+        json!([])
+    );
     let old = cash(&u, "old", krw(300), "2026-01-01").await;
     cash(&u, "new", krw(500), "2026-02-01").await;
     u.saved(dated("2026-02-10", spend(&old, "food", 300))).await;
@@ -403,12 +409,15 @@ async fn balance_sheet_in_the_past(pool: PgPool) {
         ("2026-02-10", vec![("new", 500)]),
     ] {
         assert_eq!(
-            lines(&balance_sheet(&u, on).await[0], "cash"),
+            lines(&balance_sheet(&u, on).await["currencies"][0], "cash"),
             expected,
             "{on}"
         );
     }
-    assert_eq!(balance_sheet(&u, "2025-12-31").await, json!([]));
+    assert_eq!(
+        balance_sheet(&u, "2025-12-31").await["currencies"],
+        json!([])
+    );
 }
 
 #[sqlx::test]
@@ -437,7 +446,7 @@ async fn groups_and_currencies_stay_apart(pool: PgPool) {
     u.saved(owes("owed_by_me", &u.person("Huy").await, krw(64)))
         .await;
 
-    let sheet = balance_sheet(&u, "2026-03-31").await;
+    let sheet = balance_sheet(&u, "2026-03-31").await["currencies"].clone();
     let currencies: Vec<&Value> = sheet
         .as_array()
         .unwrap()
@@ -472,7 +481,231 @@ async fn groups_and_currencies_stay_apart(pool: PgPool) {
     );
     assert_eq!(sheet[1]["net_worth"], krw(60 - 67));
 
-    let spent = consumption(&u, MAR).await;
+    let spent = consumption(&u, MAR).await["currencies"].clone();
     assert_eq!(spent.as_array().unwrap().len(), 1);
     assert_eq!(spent[0]["total"], money(250, "USD"));
+}
+
+async fn base_currency(user: &User, code: &str) {
+    let (status, res) = user
+        .call("PATCH", "/api/v1/me", Some(json!({"base_currency": code})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+}
+
+async fn own_rate(user: &User, date: &str, from: &str, rate: &str, to: &str) {
+    let body = json!({"date": date, "from": from, "to": to, "rate": rate});
+    let (status, res) = user.call("PUT", "/api/v1/rates/own", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+}
+
+/// The canonical Task 3 ledger: base KRW, 1,000,000 KRW and 2,000.00 CNY opened 2026-01-01,
+/// exchange 1,000.00 CNY -> 190,000 KRW with fee 10.00 CNY on 2026-01-10.
+async fn fx_ledger(
+    pool: &PgPool,
+    cny_is_cash: bool,
+    rates: &[(&str, &str)],
+) -> (User, Value, Value) {
+    let u = User::new(&state(pool).await, pool, "a@x.com").await;
+    base_currency(&u, "KRW").await;
+    let krw_bank = cash(&u, "krw", krw(1_000_000), "2026-01-01").await;
+    let cny_body = json!({
+        "name": "cny", "kind": "bank", "currency": "CNY", "is_cash": cny_is_cash,
+        "opened_on": "2026-01-01", "opening_balance": money(200_000, "CNY"),
+    });
+    let cny_bank = u.create("/api/v1/accounts", cny_body).await;
+    let swap = dated(
+        "2026-01-10",
+        event(
+            "exchange",
+            json!({
+                "from": cny_bank, "from_amount": money(100_000, "CNY"),
+                "to": krw_bank, "to_amount": krw(190_000), "fee": money(1_000, "CNY"),
+            }),
+        ),
+    );
+    u.saved(swap).await;
+    for &(date, rate) in rates {
+        own_rate(&u, date, "CNY", rate, "KRW").await;
+    }
+    (u, krw_bank, cny_bank)
+}
+
+#[sqlx::test]
+async fn converted_cash_flow(pool: PgPool) {
+    let (u, _, _) = fx_ledger(&pool, true, &[("2025-12-31", "190"), ("2026-01-31", "200")]).await;
+    let report = cash_flow(&u, JAN).await;
+    let c = &report["converted"];
+    assert_eq!(c["opening"], krw(1_380_000));
+    assert_eq!(c["accounts_added"], krw(0));
+    assert_eq!(c["inflow"], krw(0));
+    assert_eq!(c["outflow"], krw(2_000));
+    assert_eq!(c["net"], krw(-2_000));
+    assert_eq!(c["fx_effect"], krw(10_000));
+    assert_eq!(c["closing"], krw(1_388_000));
+    // Per-currency tables stay unchanged (decision 0003, Q7).
+    let currencies = report["currencies"].as_array().unwrap();
+    assert_eq!(currencies[0]["currency"], "KRW");
+    assert_eq!(currencies[0]["inflow"], krw(190_000));
+    assert_eq!(currencies[1]["currency"], "CNY");
+    assert_eq!(currencies[1]["outflow"], money(101_000, "CNY"));
+}
+
+#[sqlx::test]
+async fn no_rate_change_no_effect(pool: PgPool) {
+    let (u, _, _) = fx_ledger(&pool, true, &[("2025-12-31", "190"), ("2026-01-31", "190")]).await;
+    let c = &cash_flow(&u, JAN).await["converted"];
+    assert_eq!(c["opening"], krw(1_380_000));
+    assert_eq!(c["inflow"], krw(0));
+    assert_eq!(c["outflow"], krw(1_900));
+    assert_eq!(c["net"], krw(-1_900));
+    assert_eq!(c["fx_effect"], krw(0));
+    assert_eq!(c["closing"], krw(1_378_100));
+}
+
+#[sqlx::test]
+async fn exchange_from_outside_cash_is_money_in(pool: PgPool) {
+    let (u, _, _) = fx_ledger(
+        &pool,
+        false,
+        &[("2025-12-31", "190"), ("2026-01-31", "200")],
+    )
+    .await;
+    // A 0-balance managed-cash CNY account ensures CNY is in `currencies` and conversion runs.
+    cash(&u, "cny wallet", money(0, "CNY"), "2026-01-01").await;
+    let c = &cash_flow(&u, JAN).await["converted"];
+    assert_eq!(c["opening"], krw(1_000_000));
+    assert_eq!(c["inflow"], krw(190_000));
+    assert_eq!(c["outflow"], krw(0));
+    assert_eq!(c["net"], krw(190_000));
+    assert_eq!(c["fx_effect"], krw(0));
+    assert_eq!(c["closing"], krw(1_190_000));
+}
+
+#[sqlx::test]
+async fn converted_months_carry_over(pool: PgPool) {
+    let (u, _, _) = fx_ledger(
+        &pool,
+        true,
+        &[
+            ("2025-12-31", "190"),
+            ("2026-01-31", "200"),
+            ("2026-02-10", "210"),
+        ],
+    )
+    .await;
+    let jan = cash_flow(&u, JAN).await;
+    let feb = cash_flow(&u, FEB).await;
+    assert_eq!(feb["converted"]["opening"], jan["converted"]["closing"]);
+    assert_eq!(feb["converted"]["opening"], krw(1_388_000));
+    assert_eq!(feb["converted"]["closing"], krw(1_397_900));
+    assert_eq!(feb["converted"]["fx_effect"], krw(9_900));
+}
+
+#[sqlx::test]
+async fn converted_consumption(pool: PgPool) {
+    let (u, _, _) = fx_ledger(&pool, true, &[("2025-12-31", "190"), ("2026-01-31", "200")]).await;
+    let spent = consumption(&u, JAN).await;
+    // Only CNY was spent in (the fee), and it still converts to KRW.
+    assert_eq!(spent["currencies"].as_array().unwrap().len(), 1);
+    assert_eq!(spent["currencies"][0]["currency"], "CNY");
+    assert_eq!(spent["converted"]["total"], krw(2_000));
+}
+
+#[sqlx::test]
+async fn converted_balance_sheet(pool: PgPool) {
+    let (u, _, _) = fx_ledger(&pool, true, &[("2025-12-31", "190"), ("2026-01-31", "200")]).await;
+    let sheet = balance_sheet(&u, "2026-01-31").await;
+    assert_eq!(sheet["converted"]["assets"], krw(1_388_000));
+    assert_eq!(sheet["converted"]["liabilities"], krw(0));
+    assert_eq!(sheet["converted"]["net_worth"], krw(1_388_000));
+
+    let card = json!({
+        "name": "cny card", "kind": "credit_card", "currency": "CNY",
+        "opened_on": "2026-01-01", "opening_balance": money(5_000, "CNY"),
+    });
+    u.create("/api/v1/accounts", card).await;
+    let sheet = balance_sheet(&u, "2026-01-31").await;
+    assert_eq!(sheet["converted"]["assets"], krw(1_388_000));
+    assert_eq!(sheet["converted"]["liabilities"], krw(10_000));
+    assert_eq!(sheet["converted"]["net_worth"], krw(1_378_000));
+}
+
+#[sqlx::test]
+async fn base_currency_only_is_not_converted(pool: PgPool) {
+    let u = User::new(&state(&pool).await, &pool, "a@x.com").await;
+    base_currency(&u, "KRW").await;
+    own_rate(&u, "2026-01-31", "CNY", "200", "KRW").await;
+    assert_eq!(cash_flow(&u, JAN).await["converted"], Value::Null);
+    assert_eq!(consumption(&u, JAN).await["converted"], Value::Null);
+    assert_eq!(
+        balance_sheet(&u, "2026-01-31").await["converted"],
+        Value::Null
+    );
+
+    let bank = cash(&u, "krw", krw(10_000), "2026-01-01").await;
+    u.saved(dated("2026-01-05", spend(&bank, "food", 1_000)))
+        .await;
+    assert_eq!(cash_flow(&u, JAN).await["converted"], Value::Null);
+    assert_eq!(consumption(&u, JAN).await["converted"], Value::Null);
+    assert_eq!(
+        balance_sheet(&u, "2026-01-31").await["converted"],
+        Value::Null
+    );
+}
+
+#[sqlx::test]
+async fn a_missing_rate_hides_only_the_total(pool: PgPool) {
+    let (u, _, _) = fx_ledger(&pool, true, &[]).await;
+    for report in [
+        cash_flow(&u, JAN).await,
+        consumption(&u, JAN).await,
+        balance_sheet(&u, "2026-01-31").await,
+    ] {
+        assert!(!report["currencies"].as_array().unwrap().is_empty());
+        assert_eq!(report["converted"], Value::Null);
+    }
+
+    // Overflow (> 10^15) also hides only `converted`.
+    let huge = cash(&u, "usd", money(1_000_000_000_000_000, "USD"), "2026-01-01").await;
+    assert!(huge.is_string());
+    own_rate(&u, "2026-01-31", "CNY", "200", "KRW").await;
+    own_rate(&u, "2026-01-31", "USD", "1000", "KRW").await;
+    let sheet = balance_sheet(&u, "2026-01-31").await;
+    assert!(!sheet["currencies"].as_array().unwrap().is_empty());
+    assert_eq!(sheet["converted"], Value::Null);
+}
+
+#[sqlx::test]
+async fn converted_names_its_rates(pool: PgPool) {
+    let (u, _, _) = fx_ledger(&pool, true, &[("2025-12-31", "190"), ("2026-01-31", "200")]).await;
+    let expected = json!([{
+        "from": "CNY", "to": "KRW", "rate": "200", "date": "2026-01-31", "source": "user",
+    }]);
+    for report in [
+        cash_flow(&u, JAN).await,
+        consumption(&u, JAN).await,
+        balance_sheet(&u, "2026-01-31").await,
+    ] {
+        assert_eq!(report["converted"]["rates"], expected);
+    }
+
+    // A daily rate from `fx_rates` reports `exchange_rate_api`.
+    let mut conn = pool.acquire().await.unwrap();
+    let rates = [
+        ("KRW", "1400".parse().unwrap()),
+        ("VND", "26000".parse().unwrap()),
+        ("CNY", "7".parse().unwrap()),
+    ];
+    cashflow_api::db::fx::store(&mut conn, time::macros::date!(2026 - 02 - 01), &rates)
+        .await
+        .unwrap();
+    let sheet = balance_sheet(&u, "2026-02-01").await;
+    assert_eq!(
+        sheet["converted"]["rates"],
+        json!([{
+            "from": "CNY", "to": "KRW", "rate": "200",
+            "date": "2026-02-01", "source": "exchange_rate_api",
+        }])
+    );
 }

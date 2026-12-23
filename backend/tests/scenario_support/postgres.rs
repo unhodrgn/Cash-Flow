@@ -369,7 +369,7 @@ async fn check_reports(api: &Session, scenario: &Scenario, rows: &[Row]) {
         let at = format!("{}: {from}..{to}", scenario.file);
         let uri = format!("/api/v1/reports/cash-flow?from={from}&to={to}");
         let reports = api.get(&uri).await;
-        let reports = reports.as_array().unwrap();
+        let reports = reports["currencies"].as_array().unwrap();
         let shown: BTreeSet<&str> = reports
             .iter()
             .map(|r| r["currency"].as_str().unwrap())
@@ -420,7 +420,7 @@ fn amount(money: &Value, currency: &str) -> i64 {
 /// A report by currency; none may be there twice.
 async fn by_currency(api: &Session, uri: &str) -> BTreeMap<String, Value> {
     let reports = api.get(uri).await;
-    let reports = reports.as_array().unwrap();
+    let reports = reports["currencies"].as_array().unwrap();
     let map: BTreeMap<String, Value> = reports
         .iter()
         .map(|r| (r["currency"].as_str().unwrap().into(), r.clone()))

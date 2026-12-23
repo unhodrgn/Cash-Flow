@@ -21,7 +21,7 @@ function CashFlow({ me }: { me: components['schemas']['Me'] }) {
   const { data: categories, isError } = useCategories()
   const data = categories && flows.data
   const failed = flows.isError || isError
-  const currencies = data?.at(-1)?.map((flow) => flow.currency)
+  const currencies = data?.at(-1)?.currencies.map((flow) => flow.currency)
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
@@ -32,7 +32,7 @@ function CashFlow({ me }: { me: components['schemas']['Me'] }) {
         <p>{t('reports.noCash')} <Link to="/accounts" className="underline">{t('nav.accounts')}</Link></p>
       )}
       {data && currencies?.map((currency) => (
-        <CashFlowTable key={currency} currency={currency} months={months} flows={data.map((flow) => flow.find((f) => f.currency === currency))} current={current} categories={categories} />
+        <CashFlowTable key={currency} currency={currency} months={months} flows={data.map((report) => report.currencies.find((f) => f.currency === currency))} current={current} categories={categories} />
       ))}
       {!!currencies?.length && <p className="text-sm text-muted-foreground">{t('reports.cashFlowNote')}</p>}
     </div>

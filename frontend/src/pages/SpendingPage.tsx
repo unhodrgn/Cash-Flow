@@ -21,7 +21,7 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
   const spent = useConsumption(range)
   const compared = useConsumption(before)
   const { data: categories, isError } = useCategories()
-  const data = categories && spent.data
+  const data = categories && spent.data?.currencies
 
   function message() {
     if (!data) return spent.isError || isError ? t('errors.unknown') : undefined
@@ -43,7 +43,7 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
           <h2 className="font-medium">{c.currency}</h2>
           <div className="tabular-nums">
             <p className="font-medium">{total({ from: range.from, to: range.to < today ? range.to : today }, c.total.amount_minor, c.currency)}</p>
-            {compared.data && <p className="text-muted-foreground">{total(before, compared.data.find((b) => b.currency === c.currency)?.total.amount_minor ?? 0, c.currency)}</p>}
+            {compared.data && <p className="text-muted-foreground">{total(before, compared.data.currencies.find((b) => b.currency === c.currency)?.total.amount_minor ?? 0, c.currency)}</p>}
           </div>
           <CategoryBars consumption={c} range={range} categories={categories!} />
         </section>

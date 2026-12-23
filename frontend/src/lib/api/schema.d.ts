@@ -431,6 +431,10 @@ export interface components {
             liabilities: components["schemas"]["Money"];
             net_worth: components["schemas"]["Money"];
         };
+        BalanceSheetReport: {
+            converted?: components["schemas"]["ConvertedBalance"] | null;
+            currencies: components["schemas"]["BalanceSheet"][];
+        };
         /** @description The managed cash of one currency in a period: `closing` = `opening` + `accounts_added` + `net`. */
         CashFlow: {
             /** @description The opening balances dated later in the period. */
@@ -443,6 +447,10 @@ export interface components {
             opening: components["schemas"]["Money"];
             outflow: components["schemas"]["Money"];
             rows: components["schemas"]["CashFlowRow"][];
+        };
+        CashFlowReport: {
+            converted?: components["schemas"]["ConvertedCashFlow"] | null;
+            currencies: components["schemas"]["CashFlow"][];
         };
         CashFlowRow: {
             /** @description Always above 0; the row says if the money came in or went out. */
@@ -484,6 +492,30 @@ export interface components {
             /** @description Top-level ones only, the largest first; their totals add up to `total`. */
             categories: components["schemas"]["CategoryTotal"][];
             currency: string;
+            total: components["schemas"]["Money"];
+        };
+        ConsumptionReport: {
+            converted?: components["schemas"]["ConvertedTotal"] | null;
+            currencies: components["schemas"]["Consumption"][];
+        };
+        ConvertedBalance: {
+            assets: components["schemas"]["Money"];
+            liabilities: components["schemas"]["Money"];
+            net_worth: components["schemas"]["Money"];
+            rates: components["schemas"]["RateView"][];
+        };
+        ConvertedCashFlow: {
+            accounts_added: components["schemas"]["Money"];
+            closing: components["schemas"]["Money"];
+            fx_effect: components["schemas"]["Money"];
+            inflow: components["schemas"]["Money"];
+            net: components["schemas"]["Money"];
+            opening: components["schemas"]["Money"];
+            outflow: components["schemas"]["Money"];
+            rates: components["schemas"]["RateView"][];
+        };
+        ConvertedTotal: {
+            rates: components["schemas"]["RateView"][];
             total: components["schemas"]["Money"];
         };
         Counterparty: {
@@ -2630,13 +2662,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per currency with a balance, the base currency first */
+            /** @description Per currency with a balance, the base currency first, plus a converted summary */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BalanceSheet"][];
+                    "application/json": components["schemas"]["BalanceSheetReport"];
                 };
             };
             /** @description invalid_query */
@@ -2680,13 +2712,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per currency with managed cash, the base currency first */
+            /** @description Per currency with managed cash, the base currency first, plus a converted summary */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CashFlow"][];
+                    "application/json": components["schemas"]["CashFlowReport"];
                 };
             };
             /** @description invalid_query */
@@ -2730,13 +2762,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per currency spent in, the base currency first */
+            /** @description Per currency spent in, the base currency first, plus a converted total */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Consumption"][];
+                    "application/json": components["schemas"]["ConsumptionReport"];
                 };
             };
             /** @description invalid_query */

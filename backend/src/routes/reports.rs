@@ -8,7 +8,7 @@ use crate::{
     auth::session::CurrentUser,
     db::{
         self,
-        reports::{BalanceSheet, CashFlow, Consumption},
+        reports::{BalanceSheetReport, CashFlowReport, ConsumptionReport},
     },
     error::{ErrorBody, InternalError},
     routes::ApiQuery,
@@ -38,7 +38,7 @@ impl Period {
     path = "/api/v1/reports/cash-flow",
     params(Period),
     responses(
-        (status = 200, description = "Per currency with managed cash, the base currency first", body = Vec<CashFlow>),
+        (status = 200, description = "Per currency with managed cash, the base currency first, plus a converted summary", body = CashFlowReport),
         (status = 400, description = "invalid_query", body = ErrorBody),
         (status = 401, description = "Not signed in", body = ErrorBody),
         InternalError,
@@ -48,7 +48,7 @@ pub async fn cash_flow(
     State(state): State<AppState>,
     user: CurrentUser,
     ApiQuery(period): ApiQuery<Period>,
-) -> Result<Json<Vec<CashFlow>>, ApiError> {
+) -> Result<Json<CashFlowReport>, ApiError> {
     let (from, to) = period.checked()?;
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     Ok(Json(
@@ -62,7 +62,7 @@ pub async fn cash_flow(
     path = "/api/v1/reports/consumption",
     params(Period),
     responses(
-        (status = 200, description = "Per currency spent in, the base currency first", body = Vec<Consumption>),
+        (status = 200, description = "Per currency spent in, the base currency first, plus a converted total", body = ConsumptionReport),
         (status = 400, description = "invalid_query", body = ErrorBody),
         (status = 401, description = "Not signed in", body = ErrorBody),
         InternalError,
@@ -72,7 +72,7 @@ pub async fn consumption(
     State(state): State<AppState>,
     user: CurrentUser,
     ApiQuery(period): ApiQuery<Period>,
-) -> Result<Json<Vec<Consumption>>, ApiError> {
+) -> Result<Json<ConsumptionReport>, ApiError> {
     let (from, to) = period.checked()?;
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     Ok(Json(
@@ -94,7 +94,7 @@ pub struct BalanceDate {
     path = "/api/v1/reports/balance-sheet",
     params(BalanceDate),
     responses(
-        (status = 200, description = "Per currency with a balance, the base currency first", body = Vec<BalanceSheet>),
+        (status = 200, description = "Per currency with a balance, the base currency first, plus a converted summary", body = BalanceSheetReport),
         (status = 400, description = "invalid_query", body = ErrorBody),
         (status = 401, description = "Not signed in", body = ErrorBody),
         InternalError,
@@ -104,7 +104,7 @@ pub async fn balance_sheet(
     State(state): State<AppState>,
     user: CurrentUser,
     ApiQuery(date): ApiQuery<BalanceDate>,
-) -> Result<Json<Vec<BalanceSheet>>, ApiError> {
+) -> Result<Json<BalanceSheetReport>, ApiError> {
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     Ok(Json(
         db::reports::balance_sheet(&mut tx, user.id, date.on).await?,

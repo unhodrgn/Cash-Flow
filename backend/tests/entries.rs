@@ -1191,7 +1191,7 @@ async fn counted_amounts_add_up_to_the_report(pool: PgPool) {
 
     let mut figures = Vec::new();
     let cash_flow = ann.get(&format!("/api/v1/reports/cash-flow?{MARCH}")).await;
-    for report in cash_flow.as_array().unwrap() {
+    for report in cash_flow["currencies"].as_array().unwrap() {
         for row in report["rows"].as_array().unwrap() {
             let mut query = format!("cash_row={}", row["row"].as_str().unwrap());
             if let Some(key) = row["category_key"].as_str() {
@@ -1203,7 +1203,7 @@ async fn counted_amounts_add_up_to_the_report(pool: PgPool) {
     let consumption = ann
         .get(&format!("/api/v1/reports/consumption?{MARCH}"))
         .await;
-    for report in consumption.as_array().unwrap() {
+    for report in consumption["currencies"].as_array().unwrap() {
         for category in report["categories"].as_array().unwrap() {
             let children = category["children"].as_array().unwrap();
             for c in std::iter::once(category).chain(children) {

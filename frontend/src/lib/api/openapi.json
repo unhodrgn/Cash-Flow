@@ -2175,14 +2175,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Per currency with a balance, the base currency first",
+            "description": "Per currency with a balance, the base currency first, plus a converted summary",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BalanceSheet"
-                  }
+                  "$ref": "#/components/schemas/BalanceSheetReport"
                 }
               }
             }
@@ -2248,14 +2245,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Per currency with managed cash, the base currency first",
+            "description": "Per currency with managed cash, the base currency first, plus a converted summary",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CashFlow"
-                  }
+                  "$ref": "#/components/schemas/CashFlowReport"
                 }
               }
             }
@@ -2321,14 +2315,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Per currency spent in, the base currency first",
+            "description": "Per currency spent in, the base currency first, plus a converted total",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Consumption"
-                  }
+                  "$ref": "#/components/schemas/ConsumptionReport"
                 }
               }
             }
@@ -2492,6 +2483,30 @@
           }
         }
       },
+      "BalanceSheetReport": {
+        "type": "object",
+        "required": [
+          "currencies"
+        ],
+        "properties": {
+          "converted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConvertedBalance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheet"
+            }
+          }
+        }
+      },
       "CashFlow": {
         "type": "object",
         "description": "The managed cash of one currency in a period: `closing` = `opening` + `accounts_added` + `net`.",
@@ -2533,6 +2548,31 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CashFlowRow"
+            }
+          }
+        }
+      },
+      "CashFlowReport": {
+        "type": "object",
+        "required": [
+          "currencies"
+        ],
+        "properties": {
+          "converted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConvertedCashFlow",
+                "description": "Present only when at least one foreign currency is listed and every needed rate exists."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashFlow"
             }
           }
         }
@@ -2677,6 +2717,116 @@
           },
           "currency": {
             "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "ConsumptionReport": {
+        "type": "object",
+        "required": [
+          "currencies"
+        ],
+        "properties": {
+          "converted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConvertedTotal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Consumption"
+            }
+          }
+        }
+      },
+      "ConvertedBalance": {
+        "type": "object",
+        "required": [
+          "assets",
+          "liabilities",
+          "net_worth",
+          "rates"
+        ],
+        "properties": {
+          "assets": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "liabilities": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net_worth": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateView"
+            }
+          }
+        }
+      },
+      "ConvertedCashFlow": {
+        "type": "object",
+        "required": [
+          "opening",
+          "accounts_added",
+          "inflow",
+          "outflow",
+          "net",
+          "fx_effect",
+          "closing",
+          "rates"
+        ],
+        "properties": {
+          "accounts_added": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "closing": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "fx_effect": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "inflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "outflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateView"
+            }
+          }
+        }
+      },
+      "ConvertedTotal": {
+        "type": "object",
+        "required": [
+          "total",
+          "rates"
+        ],
+        "properties": {
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateView"
+            }
           },
           "total": {
             "$ref": "#/components/schemas/Money"

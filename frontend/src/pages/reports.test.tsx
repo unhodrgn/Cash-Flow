@@ -38,7 +38,7 @@ function start(months: Months, over: Parameters<typeof serve>[0] = {}) {
     'GET /api/v1/categories': () => json(200, categories),
     [CASH_FLOW]: (_, req) => {
       const answer = months[new URL(req.url).searchParams.get('from')!.slice(0, 7)] ?? [flow(0)]
-      return answer instanceof Response ? answer.clone() : json(200, answer)
+      return answer instanceof Response ? answer.clone() : json(200, { currencies: answer, converted: null })
     },
     ...over,
   })
@@ -190,7 +190,7 @@ it('saved data stays when a reload fails', async () => {
 })
 
 it('no cash account', async () => {
-  start({}, { [CASH_FLOW]: () => json(200, []), 'GET /api/v1/accounts': () => json(200, [account({ is_cash: false })]) })
+  start({}, { [CASH_FLOW]: () => json(200, { currencies: [], converted: null }), 'GET /api/v1/accounts': () => json(200, [account({ is_cash: false })]) })
   renderAt('/reports')
   expect(await screen.findByText(/^None of your accounts counts as your cash yet/)).toBeTruthy()
   expect(within(screen.getByRole('main')).getByRole('link', { name: 'Accounts' }).getAttribute('href')).toBe('/accounts')
@@ -239,7 +239,7 @@ function startSpending(ranges: Record<string, Answer>, over: Parameters<typeof s
     [CONSUMPTION]: (_, req) => {
       const q = new URL(req.url).searchParams
       const answer = ranges[`${q.get('from')}..${q.get('to')}`] ?? []
-      return answer instanceof Response ? answer.clone() : json(200, answer)
+      return answer instanceof Response ? answer.clone() : json(200, { currencies: answer, converted: null })
     },
     ...over,
   })
@@ -363,7 +363,7 @@ const endOfJanuary: Schemas['BalanceSheet'] = {
 const startNetWorth = (sheets: Record<string, Schemas['BalanceSheet'][] | Response>) =>
   start({}, { [BALANCE_SHEET]: (_, req) => {
     const answer = sheets[new URL(req.url).searchParams.get('on')!] ?? []
-    return answer instanceof Response ? answer.clone() : json(200, answer)
+    return answer instanceof Response ? answer.clone() : json(200, { currencies: answer, converted: null })
   } })
 const lines = async () => (await screen.findByRole('table'), screen.getAllByRole('row').map((tr) => tr.textContent))
 
@@ -433,7 +433,7 @@ it('net worth that does not load is an error; saved figures stay', async () => {
 })
 
 it('the tabs lead to each report', async () => {
-  startSpending({ [DECEMBER]: [spent([['rent', 100]])] }, { [BALANCE_SHEET]: () => json(200, [endOfJanuary]) })
+  startSpending({ [DECEMBER]: [spent([['rent', 100]])] }, { [BALANCE_SHEET]: () => json(200, { currencies: [endOfJanuary], converted: null }) })
   renderAt('/reports')
   const tabs = within(await screen.findByRole('navigation', { name: 'Reports' }))
   fireEvent.click(tabs.getByRole('link', { name: 'Spending' }))
@@ -449,7 +449,7 @@ it('a save refreshes the reports', async () => {
   const lunch = () => entry({ type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'rent', amount: krw(amount) }, { id: 'lunch', description: 'Lunch', postings: [{ account_id: 'a1', amount: krw(-amount) }, { account_id: 'x', category_key: 'rent', amount: krw(amount) }] })
   startSpending({}, {
     'GET /api/v1/accounts': () => json(200, [account()]),
-    [CONSUMPTION]: () => json(200, [spent([['rent', amount]])]),
+    [CONSUMPTION]: () => json(200, { currencies: [spent([['rent', amount]])], converted: null }),
     'GET /api/v1/entries': () => json(200, { items: [{ ...lunch(), counted: krw(amount) }] }),
     'GET /api/v1/entries/lunch': () => json(200, lunch()),
     'PUT /api/v1/entries/lunch': (body) => {
