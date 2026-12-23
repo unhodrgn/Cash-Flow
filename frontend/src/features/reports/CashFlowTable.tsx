@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { formatMoney } from '@/features/ledger/money'
 import { nameOfCategory } from '@/features/ledger/names'
+import { RateLine } from '@/features/rates/RateLine'
 import type { components } from '@/lib/api/schema'
 import { cn } from '@/lib/utils'
 import { cashRows, isCashRow } from './cashRows'
@@ -110,5 +111,78 @@ export function CashFlowTable({ currency, months, flows, current, categories }: 
         </table>
       </div>
     </section>
+  )
+}
+
+type ConvertedProps = {
+  currency: string
+  titleId: string
+  months: string[]
+  converted: (Schemas['ConvertedCashFlow'] | null)[]
+  today: string
+  current: string
+}
+
+/** Six months of converted cash flow in the user's base currency, without links. */
+export function ConvertedCashFlowTable({ currency, titleId, months, converted, today, current }: ConvertedProps) {
+  const { t, i18n } = useTranslation()
+  const box = useRef<HTMLDivElement>(null)
+  const last = months.at(-1)
+  useEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth
+  }, [last])
+
+  const money = (amount: Schemas['Money'], signed?: boolean) => formatMoney(amount, i18n.language, signed)
+  const foreignOf = (rate: Schemas['RateView']) => (rate.from === currency ? rate.to : rate.from)
+  const rateCurrencies = [...new Set(converted.toReversed().flatMap((c) => c?.rates.map(foreignOf) ?? []))]
+  const line = (key: string, name: string, cell: (c: Schemas['ConvertedCashFlow'], month: string) => ReactNode, { strong = false, subtle = false } = {}) => (
+    <tr key={key} className={cn('border-t', strong && 'font-medium')}>
+      <th scope="row" className={cn('sticky left-0 w-32 min-w-32 bg-background py-2 pr-2 text-left break-keep wrap-anywhere sm:w-44', strong ? 'font-medium' : 'font-normal')}>{name}</th>
+      {converted.map((c, i) => (
+        <td key={months[i]} className={cn('py-2 pl-4 text-right whitespace-nowrap tabular-nums', subtle && 'text-xs text-muted-foreground')}>
+          {(c && cell(c, months[i])) ?? '–'}
+        </td>
+      ))}
+    </tr>
+  )
+
+  return (
+    <div ref={box} role="region" aria-labelledby={titleId} tabIndex={0} className="scroll-pl-36 overflow-x-auto">
+      <table aria-labelledby={titleId} className="w-full text-sm">
+        <thead>
+          <tr>
+            <td className="sticky left-0 bg-background" />
+            {months.map((month) => (
+              <th key={month} scope="col" className="pb-2 pl-4 text-right align-bottom font-medium whitespace-nowrap">
+                {monthName(month, i18n.language)}
+                {month === current && <span className="block text-xs font-normal text-muted-foreground">{t('reports.toToday')}</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {line('opening', t('reports.opening'), (c) => money(c.opening), { strong: true })}
+          {converted.some((c) => c?.accounts_added.amount_minor) &&
+            line('added', t('reports.accountsAdded'), (c) => (c.accounts_added.amount_minor ? money(c.accounts_added) : undefined))}
+          {line('inflow', t('reports.moneyIn'), (c) => money(c.inflow))}
+          {line('outflow', t('reports.moneyOut'), (c) => money(c.outflow))}
+          {line('net', t('reports.net'), (c) => money(c.net, true), { strong: true })}
+          {line('fx_effect', t('reports.fxEffect'), (c) => money(c.fx_effect, true))}
+          {line('closing', t('reports.closing'), (c) => money(c.closing), { strong: true })}
+        </tbody>
+        {rateCurrencies.length > 0 && (
+          <tbody>
+            {rateCurrencies.map((other) =>
+              line(`rate-${other}`, t('reports.rateOf', { currency: other }), (c, month) => {
+                const found = c.rates.find((r) => foreignOf(r) === other)
+                if (!found) return undefined
+                const to = rangeOf(month).to
+                return <RateLine rate={found} on={to < today ? to : today} />
+              }, { subtle: true }),
+            )}
+          </tbody>
+        )}
+      </table>
+    </div>
   )
 }

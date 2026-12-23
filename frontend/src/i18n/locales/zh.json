@@ -311,7 +311,12 @@
       "exchange_out": "兑换流出",
       "transfer_out": "转到现金以外的账户",
       "adjustment_out": "余额调减"
-    }
+    },
+    "totalInCurrency": "折合 {{currency}} 总计",
+    "fxEffect": "汇率变动影响",
+    "rateOf": "{{currency}} 汇率",
+    "convertedCashFlowNote": "本人现金账户之间的换汇不计入流入或流出，与汇率的差额计入汇率变动影响。",
+    "noRateYet": "暂无可用汇率"
   },
   "rates": {
     "title": "汇率",

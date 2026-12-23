@@ -29,7 +29,7 @@ function flow(opening: number, rows: Row[] = [], { currency = 'KRW', added = 0 }
 /** Spec §9. */
 const january = flow(1000000, [['income', 1500000, 'salary'], ['collected', 20000], ['expense', 350000, 'rent'], ['card_payment', 60000], ['lent', 30000]])
 
-type Months = Record<string, Schemas['CashFlow'][] | Response>
+type Months = Record<string, Schemas['CashFlow'][] | Schemas['CashFlowReport'] | Response>
 
 /** Answers each month from `months`, any other with an empty table. */
 function start(months: Months, over: Parameters<typeof serve>[0] = {}) {
@@ -38,7 +38,8 @@ function start(months: Months, over: Parameters<typeof serve>[0] = {}) {
     'GET /api/v1/categories': () => json(200, categories),
     [CASH_FLOW]: (_, req) => {
       const answer = months[new URL(req.url).searchParams.get('from')!.slice(0, 7)] ?? [flow(0)]
-      return answer instanceof Response ? answer.clone() : json(200, { currencies: answer, converted: null })
+      if (answer instanceof Response) return answer.clone()
+      return json(200, Array.isArray(answer) ? { currencies: answer, converted: null } : answer)
     },
     ...over,
   })
@@ -230,7 +231,7 @@ function spent(list: [string, number, Record<string, number>?][]): Schemas['Cons
   return { currency: 'KRW', total: krw(categories.reduce((sum, c) => sum + c.total.amount_minor, 0)), categories }
 }
 
-type Answer = Schemas['Consumption'][] | Response
+type Answer = Schemas['Consumption'][] | Schemas['ConsumptionReport'] | Response
 
 /** Answers the ranges `from..to` in `ranges`, any other with no spending. */
 function startSpending(ranges: Record<string, Answer>, over: Parameters<typeof serve>[0] = {}) {
@@ -239,7 +240,8 @@ function startSpending(ranges: Record<string, Answer>, over: Parameters<typeof s
     [CONSUMPTION]: (_, req) => {
       const q = new URL(req.url).searchParams
       const answer = ranges[`${q.get('from')}..${q.get('to')}`] ?? []
-      return answer instanceof Response ? answer.clone() : json(200, { currencies: answer, converted: null })
+      if (answer instanceof Response) return answer.clone()
+      return json(200, Array.isArray(answer) ? { currencies: answer, converted: null } : answer)
     },
     ...over,
   })
@@ -360,10 +362,11 @@ const endOfJanuary: Schemas['BalanceSheet'] = {
 }
 
 /** Answers each date from `sheets`, any other with nothing. */
-const startNetWorth = (sheets: Record<string, Schemas['BalanceSheet'][] | Response>) =>
+const startNetWorth = (sheets: Record<string, Schemas['BalanceSheet'][] | Schemas['BalanceSheetReport'] | Response>) =>
   start({}, { [BALANCE_SHEET]: (_, req) => {
     const answer = sheets[new URL(req.url).searchParams.get('on')!] ?? []
-    return answer instanceof Response ? answer.clone() : json(200, { currencies: answer, converted: null })
+    if (answer instanceof Response) return answer.clone()
+    return json(200, Array.isArray(answer) ? { currencies: answer, converted: null } : answer)
   } })
 const lines = async () => (await screen.findByRole('table'), screen.getAllByRole('row').map((tr) => tr.textContent))
 
@@ -467,4 +470,256 @@ it('a save refreshes the reports', async () => {
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Reports' }))
   fireEvent.click(await screen.findByRole('link', { name: 'Spending' }))
   expect(await within(await item('Rent')).findByRole('link', { name: '₩9,000' })).toBeTruthy()
+})
+
+const rate = (from: string, to: string, value: string, date: string, source: Schemas['RateSource'] = 'user'): Schemas['RateView'] => ({
+  from, to, rate: value, date, source,
+})
+
+const cnyFlow = flow(200000, [['exchange_out', 100000], ['expense', 1000, 'fees_interest']], { currency: 'CNY' })
+const cnySpent = (amount: number): Schemas['Consumption'] => ({
+  currency: 'CNY',
+  total: { amount_minor: amount, currency: 'CNY' },
+  categories: [{ key: 'fees_interest', own: { amount_minor: amount, currency: 'CNY' }, total: { amount_minor: amount, currency: 'CNY' }, children: [] }],
+})
+const cnySheet: Schemas['BalanceSheet'] = {
+  currency: 'CNY',
+  assets: { amount_minor: 99000, currency: 'CNY' },
+  liabilities: { amount_minor: 5000, currency: 'CNY' },
+  net_worth: { amount_minor: 94000, currency: 'CNY' },
+  groups: [],
+}
+
+it('converted cash flow', async () => {
+  const janReport: Schemas['CashFlowReport'] = {
+    currencies: [flow(1000000, [['exchange_in', 190000]]), cnyFlow],
+    converted: {
+      opening: krw(1380000),
+      accounts_added: krw(0),
+      inflow: krw(0),
+      outflow: krw(2000),
+      net: krw(-2000),
+      fx_effect: krw(10000),
+      closing: krw(1388000),
+      rates: [rate('CNY', 'KRW', '200', '2026-01-31')],
+    },
+  }
+  const decReport: Schemas['CashFlowReport'] = {
+    currencies: [flow(1000000), flow(200000, [], { currency: 'CNY' })],
+    converted: {
+      opening: krw(1375000),
+      accounts_added: krw(5000),
+      inflow: krw(0),
+      outflow: krw(0),
+      net: krw(0),
+      fx_effect: krw(0),
+      closing: krw(1380000),
+      rates: [rate('CNY', 'KRW', '190', '2025-12-31')],
+    },
+  }
+  start({ '2025-12': decReport, '2026-01': janReport })
+  renderAt('/reports?month=2026-01')
+
+  const table = (await screen.findAllByRole('table'))[0]
+  expect(table.getAttribute('aria-labelledby')).toBe(screen.getByRole('heading', { name: 'Total in KRW' }).id)
+  const last = (name: string) => within(within(table).getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').at(-1)?.textContent
+  expect(last('Opening cash')).toBe('₩1,380,000')
+  expect(last('Accounts added')).toBe('–')
+  expect(last('Money in')).toBe('₩0')
+  expect(last('Money out')).toBe('₩2,000')
+  expect(last('Net cash flow')).toBe('-₩2,000')
+  expect(last('Effect of exchange rates')).toBe('+₩10,000')
+  expect(last('Closing cash')).toBe('₩1,388,000')
+  expect(last('CNY rate')).toBe('1 CNY = 200 KRW · Jan 31, 2026 · your rate')
+  expect(within(table).queryAllByRole('link')).toHaveLength(0)
+  expect(screen.getByText(/Exchanges between your own cash accounts/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+})
+
+it('converted spending', async () => {
+  startSpending({
+    [DECEMBER]: {
+      currencies: [cnySpent(1000)],
+      converted: { total: krw(2000), rates: [rate('CNY', 'KRW', '200', '2026-12-23')] },
+    },
+    '2026-11-01..2026-11-23': {
+      currencies: [cnySpent(1000)],
+      converted: { total: krw(1900), rates: [rate('CNY', 'KRW', '190', '2026-11-23')] },
+    },
+  })
+  renderAt('/reports/spending')
+  const totalHeading = await screen.findByRole('heading', { name: 'Total in KRW' })
+  const cnyHeading = screen.getByRole('heading', { name: 'CNY' })
+  expect(totalHeading.compareDocumentPosition(cnyHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByText('Dec 1, 2026 – Dec 23, 2026: ₩2,000')).toBeTruthy()
+  expect(screen.getByText('Nov 1, 2026 – Nov 23, 2026: ₩1,900')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 200 KRW · Dec 23, 2026 · your rate')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 190 KRW · Nov 23, 2026 · your rate')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+})
+
+it('converted net worth', async () => {
+  startNetWorth({
+    '2026-01-31': {
+      currencies: [endOfJanuary, cnySheet],
+      converted: {
+        assets: krw(1388000),
+        liabilities: krw(10000),
+        net_worth: krw(1378000),
+        rates: [rate('CNY', 'KRW', '200', '2026-01-31')],
+      },
+    },
+  })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  const tables = await screen.findAllByRole('table')
+  expect(tables[0].getAttribute('aria-labelledby')).toBe(screen.getByRole('heading', { name: 'Total in KRW' }).id)
+  expect(within(tables[0]).getAllByRole('row').map((tr) => tr.textContent)).toEqual([
+    'Total assets₩1,388,000',
+    'Total debts₩10,000',
+    'Net worth₩1,378,000',
+  ])
+  expect(screen.getByText('1 CNY = 200 KRW · Jan 31, 2026 · your rate')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+})
+
+it('every total names its rates', async () => {
+  const apiRate = rate('CNY', 'KRW', '200', '2026-01-31', 'exchange_rate_api')
+  start({
+    '2026-01': {
+      currencies: [flow(1000000), cnyFlow],
+      converted: { opening: krw(0), accounts_added: krw(0), inflow: krw(0), outflow: krw(0), net: krw(0), fx_effect: krw(0), closing: krw(0), rates: [apiRate] },
+    },
+  })
+  renderAt('/reports?month=2026-01')
+  expect(await screen.findByText('1 CNY = 200 KRW · Jan 31, 2026 · Exchange Rate API')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Rates By Exchange Rate API' }).getAttribute('href')).toBe('https://www.exchangerate-api.com')
+
+  // User-only rates do not show the provider link.
+  startNetWorth({
+    '2026-01-31': {
+      currencies: [endOfJanuary, cnySheet],
+      converted: { assets: krw(10), liabilities: krw(0), net_worth: krw(10), rates: [rate('CNY', 'KRW', '200', '2026-01-31', 'user')] },
+    },
+  })
+  const { unmount } = await import('@testing-library/react').then((m) => ({ unmount: m.cleanup }))
+  unmount()
+  renderAt('/reports/net-worth?on=2026-01-31')
+  expect(await screen.findByText('1 CNY = 200 KRW · Jan 31, 2026 · your rate')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Rates By Exchange Rate API' })).toBeNull()
+
+  unmount()
+  startSpending({
+    [DECEMBER]: { currencies: [cnySpent(1000)], converted: { total: krw(2000), rates: [rate('CNY', 'KRW', '200', '2026-12-23', 'exchange_rate_api')] } },
+  })
+  renderAt('/reports/spending')
+  expect(await screen.findByText('1 CNY = 200 KRW · Dec 23, 2026 · Exchange Rate API')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Rates By Exchange Rate API' })).toBeTruthy()
+
+  unmount()
+  startNetWorth({
+    '2026-01-31': { currencies: [endOfJanuary, cnySheet], converted: { assets: krw(10), liabilities: krw(0), net_worth: krw(10), rates: [apiRate] } },
+  })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  expect(await screen.findByText('1 CNY = 200 KRW · Jan 31, 2026 · Exchange Rate API')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Rates By Exchange Rate API' })).toBeTruthy()
+})
+
+it('a later rate says so', async () => {
+  const futureRate = rate('CNY', 'KRW', '200', '2026-12-23', 'exchange_rate_api')
+  const { cleanup } = await import('@testing-library/react')
+
+  start({
+    '2026-01': {
+      currencies: [flow(1000000), cnyFlow],
+      converted: { opening: krw(0), accounts_added: krw(0), inflow: krw(0), outflow: krw(0), net: krw(0), fx_effect: krw(0), closing: krw(0), rates: [futureRate] },
+    },
+  })
+  renderAt('/reports?month=2026-01')
+  expect(await screen.findByText(/there is no earlier rate/)).toBeTruthy()
+
+  cleanup()
+  startSpending({
+    '2026-11-01..2026-11-30': { currencies: [cnySpent(1000)], converted: { total: krw(2000), rates: [futureRate] } },
+  })
+  renderAt('/reports/spending?month=2026-11')
+  expect(await screen.findByText(/there is no earlier rate/)).toBeTruthy()
+
+  cleanup()
+  startNetWorth({
+    '2026-01-31': { currencies: [endOfJanuary, cnySheet], converted: { assets: krw(10), liabilities: krw(0), net_worth: krw(10), rates: [futureRate] } },
+  })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  expect(await screen.findByText(/there is no earlier rate/)).toBeTruthy()
+})
+
+it('one currency has no converted total', async () => {
+  const { cleanup } = await import('@testing-library/react')
+  start({ '2026-01': [january] })
+  renderAt('/reports?month=2026-01')
+  await screen.findByRole('table')
+  expect(screen.queryByText('Total in KRW')).toBeNull()
+  expect(screen.queryByText('There is no exchange rate yet')).toBeNull()
+
+  cleanup()
+  startSpending({ [DECEMBER]: [spent([['rent', 100]])] })
+  renderAt('/reports/spending')
+  await item('Rent')
+  expect(screen.queryByText('Total in KRW')).toBeNull()
+  expect(screen.queryByText('There is no exchange rate yet')).toBeNull()
+
+  cleanup()
+  startNetWorth({ '2026-01-31': [endOfJanuary] })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  await screen.findByRole('table')
+  expect(screen.queryByText('Total in KRW')).toBeNull()
+  expect(screen.queryByText('There is no exchange rate yet')).toBeNull()
+})
+
+it('no rate yet', async () => {
+  const { cleanup } = await import('@testing-library/react')
+  start({ '2026-01': { currencies: [flow(1000000), cnyFlow], converted: null } })
+  renderAt('/reports?month=2026-01')
+  expect(await screen.findByText('There is no exchange rate yet')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Total in KRW' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+  expect(screen.getByRole('table', { name: 'CNY' })).toBeTruthy()
+
+  cleanup()
+  startSpending({ [DECEMBER]: { currencies: [cnySpent(1000)], converted: null } })
+  renderAt('/reports/spending')
+  expect(await screen.findByText('There is no exchange rate yet')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'CNY' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+
+  cleanup()
+  startNetWorth({ '2026-01-31': { currencies: [endOfJanuary, cnySheet], converted: null } })
+  renderAt('/reports/net-worth?on=2026-01-31')
+  expect(await screen.findByText('There is no exchange rate yet')).toBeTruthy()
+  expect(screen.getByRole('table', { name: 'CNY · Jan 31, 2026' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
+})
+
+it('a month without a rate shows a dash', async () => {
+  start({
+    '2026-01': {
+      currencies: [flow(1000000), cnyFlow],
+      converted: {
+        opening: krw(1380000),
+        accounts_added: krw(0),
+        inflow: krw(0),
+        outflow: krw(2000),
+        net: krw(-2000),
+        fx_effect: krw(10000),
+        closing: krw(1388000),
+        rates: [rate('CNY', 'KRW', '200', '2026-01-31')],
+      },
+    },
+  })
+  renderAt('/reports?month=2026-01')
+  const table = (await screen.findAllByRole('table'))[0]
+  const row = (name: string) => within(within(table).getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((td) => td.textContent)
+  expect(row('Opening cash')).toEqual(['–', '–', '–', '–', '–', '₩1,380,000'])
+  expect(row('Closing cash')).toEqual(['–', '–', '–', '–', '–', '₩1,388,000'])
+  expect(row('Effect of exchange rates')).toEqual(['–', '–', '–', '–', '–', '+₩10,000'])
+  expect(row('CNY rate')).toEqual(['–', '–', '–', '–', '–', '1 CNY = 200 KRW · Jan 31, 2026 · your rate'])
 })

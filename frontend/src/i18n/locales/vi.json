@@ -311,7 +311,12 @@
       "exchange_out": "Đổi tiền: chi ra",
       "transfer_out": "Sang tài khoản ngoài tiền mặt",
       "adjustment_out": "Điều chỉnh giảm số dư"
-    }
+    },
+    "totalInCurrency": "Tổng quy đổi ({{currency}})",
+    "fxEffect": "Chênh lệch tỷ giá",
+    "rateOf": "Tỷ giá {{currency}}",
+    "convertedCashFlowNote": "Giao dịch đổi tiền giữa các tài khoản tiền mặt của chính bạn không tính vào tiền vào hay tiền ra; chênh lệch so với tỷ giá nằm ở dòng chênh lệch tỷ giá.",
+    "noRateYet": "Chưa có tỷ giá để quy đổi"
   },
   "rates": {
     "title": "Tỷ giá",

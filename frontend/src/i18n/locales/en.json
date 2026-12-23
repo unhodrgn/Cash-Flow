@@ -311,7 +311,12 @@
       "exchange_out": "Exchanged out",
       "transfer_out": "To my accounts outside cash",
       "adjustment_out": "Balance adjusted down"
-    }
+    },
+    "totalInCurrency": "Total in {{currency}}",
+    "fxEffect": "Effect of exchange rates",
+    "rateOf": "{{currency}} rate",
+    "convertedCashFlowNote": "Exchanges between your own cash accounts aren't counted in money in or money out; any difference against the rate is in the effect of exchange rates.",
+    "noRateYet": "There is no exchange rate yet"
   },
   "rates": {
     "title": "Exchange rates",

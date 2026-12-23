@@ -4,15 +4,17 @@ import { useSearchParams } from 'react-router'
 import { Field } from '@/features/auth/Field'
 import { useMe } from '@/features/auth/useMe'
 import { isDate, todayIn } from '@/features/ledger/date'
+import { formatMoney } from '@/features/ledger/money'
 import { Notes } from '@/features/ledger/Notes'
 import { BalanceTable } from '@/features/reports/BalanceTable'
+import { Converted } from '@/features/reports/Converted'
 import { ReportTabs } from '@/features/reports/ReportTabs'
 import { useBalanceSheet } from '@/features/reports/useReports'
 import type { components } from '@/lib/api/schema'
 
 /** What the user owned and owed at the end of a day; the address keeps the day. */
 function NetWorth({ me }: { me: components['schemas']['Me'] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const today = todayIn(me.timezone)
   // While a year is typed, the field holds years like 0020.
@@ -27,6 +29,7 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
     setTyped(on)
   }
   const { data, isError } = useBalanceSheet(on)
+  const hasForeign = !!data?.currencies.some((s) => s.currency !== me.base_currency)
 
   function change(text: string) {
     setTyped(text)
@@ -40,6 +43,32 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
       <Field label={t('people.date')} type="date" max={today} value={typed} onChange={(e) => change(e.target.value)} error={typed > today ? 'in_future' : undefined} />
       <Notes message={isError ? t(data ? 'errors.stale' : 'errors.unknown') : undefined} />
       {data?.currencies.length === 0 && <p className="text-muted-foreground">{t('reports.noBalances')}</p>}
+      {data && hasForeign && (
+        data.converted ? (
+          <Converted title={t('reports.totalInCurrency', { currency: me.base_currency })} rates={data.converted.rates.map((rate) => ({ rate, on }))}>
+            {(titleId) => (
+              <table aria-labelledby={titleId} className="w-full text-sm">
+                <tbody>
+                  <tr className="border-t font-medium">
+                    <th scope="row" className="py-2 pr-3 text-left font-medium">{t('reports.assets')}</th>
+                    <td className="py-2 text-right whitespace-nowrap tabular-nums">{formatMoney(data.converted!.assets, i18n.language)}</td>
+                  </tr>
+                  <tr className="border-t font-medium">
+                    <th scope="row" className="py-2 pr-3 text-left font-medium">{t('reports.debts')}</th>
+                    <td className="py-2 text-right whitespace-nowrap tabular-nums">{formatMoney(data.converted!.liabilities, i18n.language)}</td>
+                  </tr>
+                  <tr className="border-t font-medium">
+                    <th scope="row" className="py-2 pr-3 text-left text-base font-medium">{t('reports.netWorth')}</th>
+                    <td className="py-2 text-right text-base whitespace-nowrap tabular-nums">{formatMoney(data.converted!.net_worth, i18n.language)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </Converted>
+        ) : (
+          <Converted title={t('reports.totalInCurrency', { currency: me.base_currency })} rates={null} />
+        )
+      )}
       {data?.currencies.map((sheet) => <BalanceTable key={sheet.currency} sheet={sheet} on={on} />)}
     </div>
   )

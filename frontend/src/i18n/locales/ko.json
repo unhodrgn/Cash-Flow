@@ -311,7 +311,12 @@
       "exchange_out": "환전으로 나간 돈",
       "transfer_out": "현금 외 계좌로 이체",
       "adjustment_out": "잔액 조정 (감소)"
-    }
+    },
+    "totalInCurrency": "{{currency}} 합계",
+    "fxEffect": "환율 변동 영향",
+    "rateOf": "{{currency}} 환율",
+    "convertedCashFlowNote": "내 현금 계좌 간의 환전은 들어온 돈과 나간 돈에 포함되지 않으며, 환율과의 차이는 환율 변동 영향에 반영됩니다.",
+    "noRateYet": "아직 환율이 없습니다"
   },
   "rates": {
     "title": "환율",
