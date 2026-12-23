@@ -22,7 +22,12 @@
     "link": "Liên kết",
     "linked": "Đã liên kết",
     "linkedNow": "Đã liên kết {{provider}}",
-    "welcome": "Chào mừng! Hãy kiểm tra ngôn ngữ, tiền tệ và múi giờ."
+    "welcome": "Chào mừng! Hãy kiểm tra ngôn ngữ, tiền tệ và múi giờ.",
+    "deleteAccount": "Xóa tài khoản",
+    "deleteWarning": "Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu của bạn. Thao tác này không thể hoàn tác.",
+    "deleteConfirmLabel": "Nhập DELETE để xác nhận",
+    "deleteConfirmButton": "Xóa vĩnh viễn tài khoản của tôi",
+    "cancel": "Hủy"
   },
   "notFound": {
     "title": "Không tìm thấy trang"
@@ -43,6 +48,7 @@
   },
   "errors": {
     "invalid_credentials": "Email hoặc mật khẩu không đúng",
+    "wrong_password": "Mật khẩu không đúng",
     "invite_invalid": "Mã mời không hợp lệ hoặc đã hết hạn",
     "invite_required": "Cần có mã mời để tạo tài khoản",
     "email_in_use": "Email này đã được dùng. Hãy đăng nhập rồi liên kết trong Cài đặt.",

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT delete_user_account($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "delete_user_account",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "21657d5856a808c31dd262b2f22e20549478a16e2fd20f82cdb0319e57f17f0e"
+}

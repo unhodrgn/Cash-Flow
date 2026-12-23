@@ -197,3 +197,69 @@ it('settings links to privacy', async () => {
   renderAt('/settings')
   expect((await screen.findByRole('link', { name: 'Privacy notice' })).getAttribute('href')).toBe('/privacy')
 })
+
+it('password user deletes account and clears cache', async () => {
+  const bodies: unknown[] = []
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'GET /api/v1/me') return json(200, me)
+    if (key === 'DELETE /api/v1/me') {
+      bodies.push(await req.json())
+      return new Response(null, { status: 204 })
+    }
+    return json(404, { error: { code: 'not_found', message: '' } })
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse battery' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Delete my account permanently' }))
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(bodies).toEqual([{ password: 'correct horse battery' }])
+})
+
+it('wrong password shows error and stays on settings', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'DELETE /api/v1/me': () => json(403, { error: { code: 'wrong_password', message: '' } }),
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Delete my account permanently' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByText('Incorrect password')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
+})
+
+it('oauth user must type DELETE to delete account', async () => {
+  const bodies: unknown[] = []
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'GET /api/v1/me') return json(200, { ...me, has_password: false, identities: ['google'] })
+    if (key === 'DELETE /api/v1/me') {
+      bodies.push(await req.json())
+      return new Response(null, { status: 204 })
+    }
+    return json(404, { error: { code: 'not_found', message: '' } })
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+  const confirmBtn = screen.getByRole('button', { name: 'Delete my account permanently' }) as HTMLButtonElement
+  expect(confirmBtn.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), { target: { value: 'delete' } })
+  expect(confirmBtn.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), { target: { value: 'DELETE' } })
+  expect(confirmBtn.disabled).toBe(false)
+  fireEvent.click(confirmBtn)
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(bodies).toEqual([{ confirm: 'DELETE' }])
+})
+
+it('cancel closes delete confirmation', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+  expect(screen.getByRole('button', { name: 'Delete my account permanently' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('button', { name: 'Delete my account permanently' })).toBeNull()
+})

@@ -56,8 +56,29 @@ pub(crate) fn check_signup_ip(
         .map_err(ApiError::rate_limited)
 }
 
+/// 20 account deletions per IP and 5 per user per 15 minutes; returns the per-user key to reset on success.
+pub(crate) fn check_delete_rate_limit(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Peer,
+    user_id: uuid::Uuid,
+) -> Result<String, ApiError> {
+    let now = Instant::now();
+    let ip_key = format!("delete-ip:{}", ip(state, headers, peer));
+    state
+        .rate_limiter
+        .check(&ip_key, 20, QUARTER_HOUR, now)
+        .map_err(ApiError::rate_limited)?;
+    let user_key = format!("delete-user:{user_id}");
+    state
+        .rate_limiter
+        .check(&user_key, 5, QUARTER_HOUR, now)
+        .map_err(ApiError::rate_limited)?;
+    Ok(user_key)
+}
+
 /// Argon2 is CPU-bound; keep it off the async workers, at most one call per permit.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     state: &AppState,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {

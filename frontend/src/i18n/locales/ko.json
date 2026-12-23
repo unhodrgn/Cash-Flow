@@ -22,7 +22,12 @@
     "link": "연결",
     "linked": "연결됨",
     "linkedNow": "{{provider}} 계정이 연결되었습니다",
-    "welcome": "환영합니다! 언어, 통화, 시간대를 확인하세요."
+    "welcome": "환영합니다! 언어, 통화, 시간대를 확인하세요.",
+    "deleteAccount": "계정 삭제",
+    "deleteWarning": "계정과 모든 데이터가 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "deleteConfirmLabel": "확인을 위해 DELETE를 입력하세요",
+    "deleteConfirmButton": "내 계정 영구 삭제",
+    "cancel": "취소"
   },
   "notFound": {
     "title": "페이지를 찾을 수 없음"
@@ -43,6 +48,7 @@
   },
   "errors": {
     "invalid_credentials": "이메일 또는 비밀번호가 올바르지 않습니다",
+    "wrong_password": "비밀번호가 올바르지 않습니다",
     "invite_invalid": "초대 코드가 유효하지 않거나 만료되었습니다",
     "invite_required": "계정을 만들려면 초대 코드가 필요합니다",
     "email_in_use": "이미 사용 중인 이메일입니다. 로그인한 후 설정에서 연결하세요.",

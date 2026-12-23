@@ -134,3 +134,25 @@ pub async fn today(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Date> {
     .fetch_one(tx)
     .await
 }
+
+/// `None` if the user is gone/deleted; `Some(None)` for an OAuth-only account.
+pub async fn password_hash(
+    tx: &mut PgConnection,
+    id: Uuid,
+) -> sqlx::Result<Option<Option<String>>> {
+    let row = sqlx::query!(
+        "SELECT password_hash FROM users WHERE id = $1 AND deleted_at IS NULL",
+        id,
+    )
+    .fetch_optional(tx)
+    .await?;
+    Ok(row.map(|r| r.password_hash))
+}
+
+/// Permanently deletes `user_id` and every row they own. Must run inside `user_tx(pool, user_id)`.
+pub async fn delete_account(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query_scalar!("SELECT delete_user_account($1)", user_id)
+        .fetch_one(tx)
+        .await?;
+    Ok(())
+}

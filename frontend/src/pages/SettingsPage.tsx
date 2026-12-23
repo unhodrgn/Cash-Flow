@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { DeleteAccountSection } from '@/features/auth/DeleteAccountSection'
 import { Field } from '@/features/auth/Field'
 import { oauthStartUrl } from '@/features/auth/oauthUrl'
 import { SelectField } from '@/features/auth/SelectField'
@@ -143,6 +144,7 @@ export default function SettingsPage() {
         <Button variant="outline" onClick={() => void logoutAll().catch(() => {})}>
           {t('auth.logoutAll')}
         </Button>
+        <DeleteAccountSection me={me} />
       </CardContent>
     </Card>
   )

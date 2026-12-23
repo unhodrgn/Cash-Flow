@@ -22,7 +22,12 @@
     "link": "Link",
     "linked": "Linked",
     "linkedNow": "{{provider}} is now linked",
-    "welcome": "Welcome! Please check your language, currency and time zone."
+    "welcome": "Welcome! Please check your language, currency and time zone.",
+    "deleteAccount": "Delete account",
+    "deleteWarning": "Permanently deletes your account and all of your data. This can't be undone.",
+    "deleteConfirmLabel": "Type DELETE to confirm",
+    "deleteConfirmButton": "Delete my account permanently",
+    "cancel": "Cancel"
   },
   "notFound": {
     "title": "Page not found"
@@ -43,6 +48,7 @@
   },
   "errors": {
     "invalid_credentials": "Incorrect email or password",
+    "wrong_password": "Incorrect password",
     "invite_invalid": "This invite code is invalid or has expired",
     "invite_required": "You need an invite code to create an account",
     "email_in_use": "This email is already in use. Log in, then link it in Settings.",

@@ -15,6 +15,7 @@ use crate::routes::{
         health::health,
         me::get_me,
         me::patch_me,
+        me::delete_me,
         accounts::create,
         accounts::list,
         accounts::update,

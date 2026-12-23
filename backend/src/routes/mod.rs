@@ -32,7 +32,10 @@ pub(crate) fn name_in_use(e: sqlx::Error) -> ApiError {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
-        .route("/me", get(me::get_me).patch(me::patch_me))
+        .route(
+            "/me",
+            get(me::get_me).patch(me::patch_me).delete(me::delete_me),
+        )
         .route("/accounts", get(accounts::list).post(accounts::create))
         .route("/accounts/{id}", patch(accounts::update))
         .route("/entries", get(entries::list).post(entries::create))

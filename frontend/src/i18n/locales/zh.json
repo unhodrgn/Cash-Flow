@@ -22,7 +22,12 @@
     "link": "关联",
     "linked": "已关联",
     "linkedNow": "已关联 {{provider}}",
-    "welcome": "欢迎！请确认语言、货币和时区。"
+    "welcome": "欢迎！请确认语言、货币和时区。",
+    "deleteAccount": "删除账户",
+    "deleteWarning": "永久删除你的账户及全部数据。此操作无法撤销。",
+    "deleteConfirmLabel": "输入 DELETE 以确认",
+    "deleteConfirmButton": "永久删除我的账户",
+    "cancel": "取消"
   },
   "notFound": {
     "title": "页面未找到"
@@ -43,6 +48,7 @@
   },
   "errors": {
     "invalid_credentials": "邮箱或密码不正确",
+    "wrong_password": "密码不正确",
     "invite_invalid": "邀请码无效或已过期",
     "invite_required": "创建账户需要邀请码",
     "email_in_use": "该邮箱已被使用。请先登录，再在设置中关联。",
