@@ -14,6 +14,17 @@ frontend/   PWA (created in step 1 task 3)
 scripts/    helper scripts
 ```
 
+## Run the whole app
+
+With only Docker (Compose included), from the repository root:
+
+```sh
+docker compose up -d --build --wait          # database, API and frontend; the first build takes a few minutes
+docker compose exec backend create_invite    # prints a sign-up link; sign-up is invite-only
+```
+
+The app is on <http://localhost:5173>. Run the first command again after a code change. `docker compose down` stops everything and keeps the data, which is the same database that local development uses.
+
 ## Local development
 
 Requirements:
@@ -30,6 +41,8 @@ cp .env.example .env
 docker compose up -d db
 docker compose ps
 ```
+
+If the whole app is running, stop its other parts first, because `pnpm dev` uses the same port: `docker compose stop frontend backend`.
 
 Run and test the backend (from `backend/`, with the database running):
 

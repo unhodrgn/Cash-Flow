@@ -1,4 +1,6 @@
-# Local development database only. Credentials here are not used in production.
+# The whole app on this computer: docker compose up -d --build --wait, then http://localhost:5173
+# Only the database, for development: docker compose up -d db
+# Credentials here are not used in production.
 services:
   db:
     image: postgres:18
@@ -15,10 +17,61 @@ services:
       # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cashflow -d cashflow"]
+      # Over TCP: the first start runs a temporary server that answers only on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cashflow -d cashflow"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Gives the API's role its login, then exits. The first migration keeps a role that exists.
+  db-role:
+    image: postgres:18
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: cashflow
+    # The image declares a volume here; without this each new container would leave one behind.
+    tmpfs: /var/lib/postgresql
+    command:
+      - psql
+      - --host=db
+      - --username=cashflow
+      - --set=ON_ERROR_STOP=1
+      - --command=DO $$$$ BEGIN CREATE ROLE cashflow_app; EXCEPTION WHEN duplicate_object THEN NULL; END $$$$
+      - --command=ALTER ROLE cashflow_app LOGIN PASSWORD 'cashflow_app'
+
+  backend:
+    build: ./backend
+    depends_on:
+      db-role:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://cashflow:cashflow@db:5432/cashflow
+      APP_DATABASE_URL: postgres://cashflow_app:cashflow_app@db:5432/cashflow
+      APP_BIND_ADDR: 0.0.0.0:8080
+      APP_FRONTEND_ORIGIN: http://localhost:5173
+      APP_TRUST_PROXY: "true"
+      RUST_LOG: info
+      # From .env, if there is one
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+
+  # Caddy: serves the built app and passes /api on to the backend
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:5173"
+    healthcheck:
+      # Through the backend to the database
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:5173/api/v1/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
 
 volumes:
   pgdata:

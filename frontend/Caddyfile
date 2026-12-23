@@ -1,0 +1,12 @@
+# The app and its API on one origin (the session cookie needs that).
+:5173 {
+	encode
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+	handle {
+		root /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
