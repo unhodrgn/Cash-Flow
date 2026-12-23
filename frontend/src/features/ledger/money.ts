@@ -27,8 +27,9 @@ export function amountText(minor: number, currency: string): string {
   return minor < 0 ? `-${text}` : text
 }
 
-export function formatMoney({ amount_minor, currency }: Money, locale: string): string {
+/** The amount for reading; `signed` also writes the sign of one above 0. */
+export function formatMoney({ amount_minor, currency }: Money, locale: string, signed = false): string {
   // A decimal string, so the amount never becomes a float.
   const amount = amountText(amount_minor, currency) as Intl.StringNumericLiteral
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount)
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, signDisplay: signed ? 'exceptZero' : 'auto' }).format(amount)
 }

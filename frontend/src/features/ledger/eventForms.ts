@@ -98,14 +98,15 @@ function fieldsFor(draft: Draft, accounts: Account[], purchase?: Entry): FieldSp
     .map((f) => (f.input === 'category' ? { ...f, required: true } : f))
 }
 
-export type Lists = { accounts: Account[]; people: Schemas['Counterparty'][]; categories: Schemas['Category'][]; purchases: Entry[] }
+export type Lists = { accounts: Account[]; people: Schemas['Counterparty'][]; categories: Schemas['Category'][]; purchases: Entry[]; ownCategory?: string }
 
-/** The categories to choose from. Without one an entry is "to confirm", so `uncategorised` is no choice. */
-export const categoriesFor = (field: CategoryField, categories: Schemas['Category'][]) =>
-  categories.filter((c) => c.kind === field.kind && !c.archived && c.key !== 'uncategorised')
+/** The categories to choose from: the open ones, and `own`, which the entry already has. Without one an entry is
+ * "to confirm", so `uncategorised` is no choice. */
+export const categoriesFor = ({ kind }: Pick<CategoryField, 'kind'>, categories: Schemas['Category'][], own?: string) =>
+  categories.filter((c) => c.kind === kind && (!c.archived || c.key === own) && c.key !== 'uncategorised')
 
 /** The draft without what its inputs do not offer (any more), so what is sent is what is shown; and those inputs. */
-export function offered(typed: Draft, { accounts, people, categories, purchases }: Lists): { draft: Draft; fields: FieldSpec[]; purchase?: Entry } {
+export function offered(typed: Draft, { accounts, people, categories, purchases, ownCategory }: Lists): { draft: Draft; fields: FieldSpec[]; purchase?: Entry } {
   const purchase = typed.type === 'refund' ? purchases.find((p) => p.id === typed.refund_of) : undefined
   const draft = { ...typed, refund_of: purchase?.id ?? '', account: accepts(typed.type, typed.account, accounts) ? typed.account : '' }
   const isOpen = (id: string) => people.some((p) => p.id === id && !p.archived)
@@ -115,11 +116,14 @@ export function offered(typed: Draft, { accounts, people, categories, purchases 
   const second = fields.find((f) => f.input === 'account' && f.key === 'second') as AccountField | undefined
   if (!second || !accountsFor(second, draft, accounts).some((a) => a.id === draft.second)) draft.second = ''
   const category = fields.find((f) => f.input === 'category')
-  if (!category || !categoriesFor(category, categories).some((c) => c.key === draft.category)) draft.category = ''
+  if (!category || !categoriesFor(category, categories, ownCategory).some((c) => c.key === draft.category)) draft.category = ''
   const person = fields.find((f) => f.input === 'person')
   if (!isOpen(draft.person) && !(person?.loans && loansFor(draft, accounts).some((a) => a.id === draft.person))) draft.person = ''
   return { draft, fields, purchase }
 }
+
+/** Whether a refund can link to it. */
+export const isPurchase = (e: Entry) => ['expense', 'shared_expense', 'pay_for'].includes(e.type) && e.status !== 'void'
 
 /** The friends who have a part in a purchase. */
 export function friendsOf({ event }: Entry): string[] {

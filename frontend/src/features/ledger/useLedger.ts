@@ -29,7 +29,7 @@ export const useAccounts = () => useLedgerQuery('accounts', () => api.GET('/api/
 export const usePeople = () => useLedgerQuery('people', () => api.GET('/api/v1/counterparties'))
 export const useCategories = () => useLedgerQuery('categories', () => api.GET('/api/v1/categories'))
 
-type EntryFilter = { status?: 'to_confirm'; account_id?: string; counterparty_id?: string; refund_of?: string }
+export type EntryFilter = { status?: 'to_confirm'; account_id?: string; counterparty_id?: string; refund_of?: string }
 
 /** Entries, newest first, in pages of 50. */
 export function useEntries(filter: EntryFilter = {}, enabled = true) {
@@ -44,12 +44,17 @@ export function useEntries(filter: EntryFilter = {}, enabled = true) {
   })
 }
 
-/** One entry; none is loaded without an id. */
+export const useToConfirm = () => useLedgerQuery('to-confirm', () => api.GET('/api/v1/entries/to-confirm'))
+
+/** One entry, `null` if there is none with this id; none is loaded without an id. */
 export function useEntry(id?: string) {
   const { data: me } = useMe()
   return useQuery({
     queryKey: ['ledger', me?.id, 'entry', id],
-    queryFn: () => loaded('entry', api.GET('/api/v1/entries/{id}', { params: { path: { id: id! } } })),
+    queryFn: async () => {
+      const answer = await api.GET('/api/v1/entries/{id}', { params: { path: { id: id! } } })
+      return answer.response.status === 404 ? null : loaded('entry', Promise.resolve(answer))
+    },
     enabled: !!me && !!id,
     ...loading,
   })
@@ -118,6 +123,22 @@ export function useCreateEntry() {
   }
   return { create, renewKey }
 }
+
+/** A change of one entry. The answer goes into the cache, so it shows even if the reload after it fails. */
+function useEntryChange<A extends unknown[]>(id: string, change: (...args: A) => Promise<{ data?: Schemas['EntryView']; error?: unknown }>) {
+  const queryClient = useQueryClient()
+  const { data: me } = useMe()
+  return async (...args: A) => {
+    const result = await change(...args)
+    if (result.data) queryClient.setQueryData(['ledger', me?.id, 'entry', id], result.data)
+    return result
+  }
+}
+
+export const useUpdateEntry = (id: string) =>
+  useEntryChange(id, (body: Schemas['NewEntryRequest']) => api.PUT('/api/v1/entries/{id}', { params: { path: { id } }, body }))
+/** Deletes an entry for the user; it stays in the database as `void`. */
+export const useVoidEntry = (id: string) => useEntryChange(id, () => api.POST('/api/v1/entries/{id}/void', { params: { path: { id } } }))
 
 /**
  * The state of a form that writes to the ledger. `inputs` are the API fields it has an input for;

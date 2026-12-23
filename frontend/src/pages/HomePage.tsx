@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { useMe } from '@/features/auth/useMe'
 import { AccountForm } from '@/features/ledger/AccountForm'
 import { formatDate, todayIn } from '@/features/ledger/date'
-import { NewEntryForm } from '@/features/ledger/EntryForm'
+import { EntryForm } from '@/features/ledger/EntryForm'
+import { EntryList } from '@/features/ledger/EntryList'
 import { formatMoney } from '@/features/ledger/money'
-import { useAccounts } from '@/features/ledger/useLedger'
+import { useAccounts, useEntries, useToConfirm } from '@/features/ledger/useLedger'
 import type { components } from '@/lib/api/schema'
 
 type Schemas = components['schemas']
@@ -47,10 +48,23 @@ function Cash({ me, accounts }: { me: Schemas['Me']; accounts: Schemas['AccountV
   )
 }
 
+/** The entries without a category, and their total in each currency. */
+function ToConfirm() {
+  const { t, i18n } = useTranslation()
+  const { data } = useToConfirm()
+  if (!data?.count) return null
+  return (
+    <Link to="/entries?status=to_confirm" className="font-medium underline">
+      {t('entry.isToConfirm')}: {[data.count, ...data.amounts.map((m) => formatMoney(m, i18n.language))].join(' · ')}
+    </Link>
+  )
+}
+
 export default function HomePage() {
   const { t } = useTranslation()
   const { data: me } = useMe()
   const { data: accounts, isError } = useAccounts()
+  const entries = useEntries()
   if (!me) return null
   return (
     <div className="mx-auto flex max-w-sm flex-col gap-4">
@@ -60,12 +74,20 @@ export default function HomePage() {
       ) : (
         <Card>
           <CardContent>
-            <NewEntryForm />
+            <EntryForm />
           </CardContent>
         </Card>
       )}
-      {accounts && isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
+      {accounts && (isError || (entries.isError && entries.data)) && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
       {accounts && <Cash me={me} accounts={accounts} />}
+      <ToConfirm />
+      {!!entries.data?.pages[0].items.length && (
+        <section>
+          <h2 className="font-medium">{t('entry.list')}</h2>
+          <EntryList limit={5} quiet />
+          <Link to="/entries" className="underline">{t('entry.allEntries')}</Link>
+        </section>
+      )}
     </div>
   )
 }

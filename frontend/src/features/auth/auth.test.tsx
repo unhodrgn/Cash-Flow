@@ -86,8 +86,8 @@ it('login page shows oauth error', async () => {
 })
 
 const unauth = () => json(401, { error: { code: 'unauthenticated', message: '' } })
-/** The ledger lists of a new user. */
-const nothing = () => json(200, [])
+/** The ledger of a new user. */
+const nothing = (req: Request) => json(200, new URL(req.url).pathname === '/api/v1/entries' ? { items: [] } : [])
 
 it('shows an error, not the login page, when /me fails with 500', async () => {
   serve({ 'GET /api/v1/me': () => json(500, { error: { code: 'internal', message: '' } }) })
@@ -133,7 +133,7 @@ it('language switch when logged in PATCHes /me and updates the cache', async () 
       return json(200, { ...me, locale: 'vi' })
     }
     if (key === 'GET /api/v1/me') return json(200, { ...me, locale: 'en' })
-    return nothing()
+    return nothing(req)
   })
   renderAt('/')
   await screen.findByText('Hello, Minh')
@@ -147,7 +147,7 @@ it('language switch survives a failed PATCH', async () => {
   fetchMock.mockImplementation(async (req: Request) => {
     if (req.method === 'PATCH') throw new TypeError('offline')
     if (new URL(req.url).pathname === '/api/v1/me') return json(200, { ...me, locale: 'en' })
-    return nothing()
+    return nothing(req)
   })
   renderAt('/')
   await screen.findByText('Hello, Minh')
@@ -189,7 +189,7 @@ it('keeps the app when a background /me refetch fails', async () => {
     if (new URL(req.url).pathname === '/api/v1/me') {
       return fail ? json(500, { error: { code: 'internal', message: '' } }) : json(200, { ...me, locale: 'en' })
     }
-    return nothing()
+    return nothing(req)
   })
   renderAt('/')
   await screen.findByText('Hello, Minh')
@@ -214,7 +214,7 @@ it('applies the profile language when /me loads', async () => {
 it('a language picked while /me is in flight is not undone by its reply', async () => {
   let release: (() => void) | undefined
   fetchMock.mockImplementation((req: Request) => {
-    if (new URL(req.url).pathname !== '/api/v1/me') return Promise.resolve(nothing())
+    if (new URL(req.url).pathname !== '/api/v1/me') return Promise.resolve(nothing(req))
     // Held open until the test has changed the language; then answers with the old one.
     return new Promise<Response>((r) => (release = () => r(json(200, { ...me, locale: 'en' }))))
   })

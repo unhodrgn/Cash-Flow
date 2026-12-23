@@ -3,6 +3,8 @@ import { RequireAuth } from '@/features/auth/RequireAuth'
 import AccountPage from '@/pages/AccountPage'
 import AccountsPage from '@/pages/AccountsPage'
 import CategoriesPage from '@/pages/CategoriesPage'
+import EntriesPage from '@/pages/EntriesPage'
+import EntryPage from '@/pages/EntryPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
 import NewEntryPage from '@/pages/NewEntryPage'
@@ -32,6 +34,22 @@ export const routes = [
         element: (
           <RequireAuth>
             <SettingsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'entries',
+        element: (
+          <RequireAuth>
+            <EntriesPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'entries/:id',
+        element: (
+          <RequireAuth>
+            <EntryPage />
           </RequireAuth>
         ),
       },

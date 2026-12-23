@@ -1,10 +1,11 @@
-import { House, Users, Wallet } from 'lucide-react'
+import { House, ReceiptText, Users, Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useMe } from '@/features/auth/useMe'
 
 const links = [
   { to: '/', label: 'nav.home', Icon: House },
+  { to: '/entries', label: 'entry.list', Icon: ReceiptText },
   { to: '/accounts', label: 'nav.accounts', Icon: Wallet },
   { to: '/people', label: 'nav.people', Icon: Users },
 ]

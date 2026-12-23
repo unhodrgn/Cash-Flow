@@ -7,6 +7,7 @@ import { Field } from '@/features/auth/Field'
 import { useMe } from '@/features/auth/useMe'
 import { ArchiveButton } from '@/features/ledger/ArchiveButton'
 import { formatDate, todayIn } from '@/features/ledger/date'
+import { EntryList } from '@/features/ledger/EntryList'
 import { MoneyField } from '@/features/ledger/MoneyField'
 import { amountText, formatMoney, parseAmount } from '@/features/ledger/money'
 import { NameForm } from '@/features/ledger/NameForm'
@@ -124,6 +125,10 @@ export default function AccountPage() {
           <ArchiveButton archived={account.archived} patch={patch} />
         </CardContent>
       </Card>
+      <section className="mx-auto mt-6 w-full max-w-sm">
+        <h2 className="font-medium">{t('entry.list')}</h2>
+        <EntryList filter={{ account_id: account.id }} quiet={isError} />
+      </section>
     </>
   )
 }

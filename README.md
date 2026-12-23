@@ -4,6 +4,8 @@
 
 A multi-currency personal finance app for friends who live across currencies (KRW, VND, CNY, USD). Record a spending event in a few seconds on your phone, then see where your money went (consumption by category), how cash actually moved and carries over month to month (cash flow), and what you own, are owed and owe (balance sheet / net worth). The core promise: one entry, recorded once, is used correctly by every report.
 
+What works today: invite-only accounts; bank, cash, card, loan and deposit accounts in four currencies; people and categories; every kind of entry (expenses, income, transfers, shared bills, lending and borrowing, card payments, refunds, deposits, currency exchange) recorded, edited and deleted from a phone-sized screen; and a list of entries that still need a category. Reports, exchange rates and the installable app come next.
+
 ## Layout
 
 ```

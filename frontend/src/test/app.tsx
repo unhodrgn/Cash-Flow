@@ -45,14 +45,23 @@ export const entry = (event: NonNullable<EntryView['event']>, over: Partial<Entr
 
 let sent: { key: string; body: unknown; idempotencyKey: string | null }[] = []
 
-/** Answers "METHOD /path" with its handler; anything else is a 404. */
+// Most screens show entries and their names; a test that is not about them has none.
+const emptyLedger: Record<string, Handler> = {
+  'GET /api/v1/accounts': () => json(200, []),
+  'GET /api/v1/counterparties': () => json(200, []),
+  'GET /api/v1/categories': () => json(200, []),
+  'GET /api/v1/entries': () => json(200, { items: [] }),
+  'GET /api/v1/entries/to-confirm': () => json(200, { count: 0, amounts: [] }),
+}
+
+/** Answers "METHOD /path" with its handler. Without one, the ledger is empty and anything else is a 404. */
 export function serve(handlers: Record<string, Handler>) {
   fetchMock.mockImplementation(async (req: Request) => {
     const key = `${req.method} ${new URL(req.url).pathname}`
     const text = await req.clone().text()
     const body: unknown = text ? JSON.parse(text) : undefined
     sent.push({ key, body, idempotencyKey: req.headers.get('Idempotency-Key') })
-    return handlers[key]?.(body, req) ?? failure(404, 'not_found')
+    return (handlers[key] ?? emptyLedger[key])?.(body, req) ?? failure(404, 'not_found')
   })
 }
 

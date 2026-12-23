@@ -1,0 +1,102 @@
+import { useTranslation } from 'react-i18next'
+import { Link, useParams } from 'react-router'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { formatDate } from '@/features/ledger/date'
+import { EntryForm } from '@/features/ledger/EntryForm'
+import { EntryList } from '@/features/ledger/EntryList'
+import { EntrySummary } from '@/features/ledger/EntryRow'
+import { accountsOf, peopleOf, titleOf } from '@/features/ledger/entryView'
+import { isPurchase } from '@/features/ledger/eventForms'
+import { Notes } from '@/features/ledger/Notes'
+import { useAccounts, useEntries, useEntry, useLedgerForm, usePeople, useVoidEntry } from '@/features/ledger/useLedger'
+import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
+import NotFoundPage from './NotFoundPage'
+
+type Entry = components['schemas']['EntryView']
+
+function DeleteButton({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const remove = useVoidEntry(id)
+  const { save, busy, message } = useLedgerForm([])
+  return (
+    <div className="flex flex-col gap-4">
+      <Notes message={message} />
+      <Button variant="destructive" disabled={busy} onClick={() => window.confirm(t('entry.confirmDelete')) && void save(remove)}>{t('entry.delete')}</Button>
+    </div>
+  )
+}
+
+function PurchaseLink({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const { data: purchase } = useEntry(id)
+  return purchase && <Link to={`/entries/${id}`} className="underline wrap-anywhere">{t('entry.fields.refund_of')}: {titleOf(t, purchase)}</Link>
+}
+
+/** An entry that cannot be changed here, and why. */
+function ReadOnly({ entry, reason, links = [] }: { entry: Entry; reason: string; links?: { to: string; name: string }[] }) {
+  const { i18n } = useTranslation()
+  return (
+    <>
+      <p>{formatDate(entry.occurred_on, i18n.language)}</p>
+      <div className="flex items-center justify-between gap-3"><EntrySummary entry={entry} /></div>
+      <p role="status">{reason}</p>
+      {links.map(({ to, name }) => <Link key={to} to={to} className="underline wrap-anywhere">{name}</Link>)}
+    </>
+  )
+}
+
+export default function EntryPage() {
+  const { t } = useTranslation()
+  const { id = '' } = useParams()
+  const { data: entry, isError, isPending } = useEntry(id)
+  const { data: accounts, isError: noAccounts } = useAccounts()
+  const { data: people, isError: noPeople } = usePeople()
+  const purchase = !!entry && isPurchase(entry)
+  const refunds = useEntries({ refund_of: id }, purchase)
+  // Not found loads again too, and is no reason to blink.
+  if (entry === null) return <NotFoundPage />
+  if ((isError && !entry) || (noAccounts && !accounts) || (noPeople && !people)) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
+  if (isPending || !accounts || !people || (purchase && !refunds.isFetched)) return null
+
+  const hasRefunds = !!refunds.data?.pages[0].items.length
+  const own = accountsOf(entry, accounts)
+  const archived = [
+    ...own.filter((a) => a.archived).map((a) => ({ to: `/accounts/${a.id}`, name: a.name })),
+    ...people.filter((p) => p.archived && peopleOf(entry).includes(p.id)).map((p) => ({ to: `/people/${p.id}`, name: p.name })),
+  ]
+
+  function content(entry: Entry) {
+    if (entry.status === 'void') return <ReadOnly entry={entry} reason={t('errors.entry_void')} />
+    if (!entry.event) return <ReadOnly entry={entry} reason={t('errors.account_opening')} links={own.map((a) => ({ to: `/accounts/${a.id}`, name: a.name }))} />
+    if (archived.length > 0) return <ReadOnly entry={entry} reason={t('errors.archived')} links={archived} />
+    return (
+      <>
+        {/* An opening balance stays one, and a purchase with refunds keeps its type (decision 0005, 1). */}
+        <EntryForm entry={entry} keepsType={hasRefunds || entry.type === 'opening_balance'} />
+        {purchase && <Link to={`/entries/new?type=refund&refund_of=${id}`} className={cn(buttonVariants({ variant: 'outline' }))}>{t('entry.recordRefund')}</Link>}
+        <DeleteButton id={id} />
+      </>
+    )
+  }
+
+  return (
+    <Card key={id} className="mx-auto w-full max-w-sm">
+      <CardHeader>
+        <h1 className="text-lg font-medium wrap-anywhere">{titleOf(t, entry)}</h1>
+        {isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        {entry.refund_of && <PurchaseLink id={entry.refund_of} />}
+        {content(entry)}
+        {hasRefunds && (
+          <section aria-labelledby="refunds">
+            <h2 id="refunds" className="font-medium">{t('entry.refunds')}</h2>
+            <EntryList filter={{ refund_of: id }} quiet={isError} />
+          </section>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

@@ -8,6 +8,7 @@ import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
 import { ArchiveButton } from '@/features/ledger/ArchiveButton'
 import { todayIn } from '@/features/ledger/date'
+import { EntryList } from '@/features/ledger/EntryList'
 import { MoneyField } from '@/features/ledger/MoneyField'
 import { parseAmount } from '@/features/ledger/money'
 import { NameForm } from '@/features/ledger/NameForm'
@@ -93,6 +94,10 @@ export default function PersonPage() {
           <ArchiveButton archived={person.archived} patch={patch} context="person" />
         </CardContent>
       </Card>
+      <section className="mx-auto mt-6 w-full max-w-sm">
+        <h2 className="font-medium">{t('entry.list')}</h2>
+        <EntryList filter={{ counterparty_id: person.id }} quiet={isError} />
+      </section>
     </>
   )
 }

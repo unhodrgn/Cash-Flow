@@ -516,10 +516,12 @@ it('a failed save keeps the form also when the purchase of the address does not 
   const gone = () => new Promise<Response>((r) => setTimeout(() => r(failure(404, 'not_found')), 30))
   serve({ ...handlers(), [ENTRY]: () => failure(500, 'internal'), 'GET /api/v1/entries/gone': gone })
   await open('/entries/new?refund_of=gone')
+  const loads = () => calls().filter((c) => c === 'GET /api/v1/entries/gone').length
+  const before = loads()
   type('Amount', '9500')
   click('Save')
   await screen.findByRole('alert')
-  await waitFor(() => expect(calls().filter((c) => c === 'GET /api/v1/entries/gone')).toHaveLength(2))
+  await waitFor(() => expect(loads()).toBeGreaterThan(before))
   await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false))
   expect(field('Amount').value).toBe('9500')
 })
