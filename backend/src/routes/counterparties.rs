@@ -55,6 +55,7 @@ pub async fn create(
             id,
             name: name.into(),
             archived: false,
+            linked_display_name: None,
             balances: Vec::new(),
         }),
     ))

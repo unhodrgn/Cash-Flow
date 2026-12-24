@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sender_display_name AS \"sender_display_name!\",\n                  expires_at AS \"expires_at!\"\n           FROM preview_counterparty_link_invite($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sender_display_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "expires_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "b5e1194dac0182b57a2222d502801ca2b163beba7a8edf25e8002e6bfd6669cf"
+}

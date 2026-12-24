@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notifications SET read_at = now()\n         WHERE read_at IS NULL\n           AND kind IN ('split_received', 'split_updated', 'split_voided')\n           AND payload->>'proposal_id' = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f8ad46a4b7c75f0f85804f1015ca7aa2ba2a612d842c0ab1b40c8bae0c5c40dc"
+}

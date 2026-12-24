@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*)::bigint AS \"count!\"\n           FROM split_proposals\n           WHERE recipient_user_id = $1\n             AND status IN ('pending', 'sender_updated', 'sender_voided')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "41d3a685119daefb0fa93c5e1be70c30c2b03a5700155ec783033ae43b3e1a0b"
+}

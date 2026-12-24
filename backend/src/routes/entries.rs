@@ -102,6 +102,15 @@ pub async fn create(
         ..new
     };
     let id = db::entries::insert(&mut tx, user.id, &new, &entry).await?;
+    db::splits::sync_after_save(
+        &mut tx,
+        user.id,
+        id,
+        req.occurred_on,
+        &req.description,
+        &req.event,
+    )
+    .await?;
     let month = Date::from_calendar_date(req.occurred_on.year(), req.occurred_on.month(), 1)
         .expect("valid month");
     let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
@@ -293,6 +302,15 @@ pub async fn update(
             edit(&mut tx, user.id, refund, on, description, event).await?;
         }
     }
+    db::splits::sync_after_save(
+        &mut tx,
+        user.id,
+        id,
+        after.occurred_on,
+        &after.description,
+        after.event.as_ref().expect("edited entry has event"),
+    )
+    .await?;
     let month = Date::from_calendar_date(after.occurred_on.year(), after.occurred_on.month(), 1)
         .expect("valid month");
     let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
@@ -321,23 +339,34 @@ pub async fn void(
 ) -> Result<Json<EntryView>, ApiError> {
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     db::users::lock(&mut tx, user.id).await?;
-    let before = view(&mut tx, id).await?;
+    let after = void_checked(&mut tx, user.id, id).await?;
+    db::splits::sync_after_void(&mut tx, user.id, id).await?;
+    tx.commit().await?;
+    Ok(Json(after))
+}
+
+/// Validates and voids `id` inside an existing locked user transaction.
+pub(crate) async fn void_checked(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<EntryView, ApiError> {
+    let before = view(tx, id).await?;
     if before.status == "void" {
-        return Ok(Json(before));
+        return Ok(before);
     }
     if before.event.is_none() {
         return Err(ApiError::conflict("account_opening"));
     }
     // The refund money did arrive, so its entries go first (decision 0003, Q18).
-    if !db::entries::refunds(&mut tx, id).await?.is_empty() {
+    if !db::entries::refunds(tx, id).await?.is_empty() {
         return Err(ApiError::conflict("has_refunds"));
     }
-    check_open(&mut tx, id).await?;
-    db::entries::void(&mut tx, id).await?;
-    let after = view(&mut tx, id).await?;
-    db::audit::insert(&mut tx, user.id, id, "void", &before, &after).await?;
-    tx.commit().await?;
-    Ok(Json(after))
+    check_open(tx, id).await?;
+    db::entries::void(tx, id).await?;
+    let after = view(tx, id).await?;
+    db::audit::insert(tx, user_id, id, "void", &before, &after).await?;
+    Ok(after)
 }
 
 /// The category a refund of this entry takes.
@@ -367,7 +396,7 @@ async fn check_open(tx: &mut PgConnection, id: Uuid) -> Result<(), ApiError> {
 }
 
 /// Replaces a saved entry and records it, unless nothing changed. Returns the new view.
-async fn edit(
+pub(crate) async fn edit(
     tx: &mut PgConnection,
     user_id: Uuid,
     before: &EntryView,

@@ -15,6 +15,7 @@ pub(crate) mod oauth;
 pub(crate) mod parse;
 pub(crate) mod rates;
 pub(crate) mod reports;
+pub(crate) mod splits;
 
 pub use extract::{ApiJson, ApiPath, ApiQuery};
 
@@ -74,7 +75,24 @@ pub fn router() -> Router<AppState> {
             "/counterparties",
             get(counterparties::list).post(counterparties::create),
         )
+        .route(
+            "/counterparties/link-invites/{code}",
+            get(splits::preview_link_invite),
+        )
+        .route(
+            "/counterparties/link-invites/{code}/accept",
+            post(splits::accept_link_invite),
+        )
         .route("/counterparties/{id}", patch(counterparties::update))
+        .route(
+            "/counterparties/{id}/link-invite",
+            post(splits::create_link_invite),
+        )
+        .route("/counterparties/{id}/link", delete(splits::delete_link))
+        .route("/splits", get(splits::list))
+        .route("/splits/{id}/accept", post(splits::accept))
+        .route("/splits/{id}/decline", post(splits::decline))
+        .route("/splits/{id}/apply-void", post(splits::apply_void))
         .route("/notifications", get(notifications::list))
         .route(
             "/notifications/read-all",

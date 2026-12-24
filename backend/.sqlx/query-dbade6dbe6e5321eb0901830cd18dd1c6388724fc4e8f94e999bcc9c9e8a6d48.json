@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM counterparty_links\n         WHERE (user_a_id = $1 AND counterparty_a_id = $2)\n            OR (user_b_id = $1 AND counterparty_b_id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dbade6dbe6e5321eb0901830cd18dd1c6388724fc4e8f94e999bcc9c9e8a6d48"
+}

@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO split_proposals\n                     (sender_user_id, sender_entry_id, sender_counterparty_id,\n                      recipient_user_id, recipient_counterparty_id, proposed_kind,\n                      occurred_on, description, amount_minor, currency)\n                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n                 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Date",
+        "Text",
+        "Int8",
+        "Bpchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6eef05d926c120638969ac9c2692ff1107d4c963b3903ac62b2f55342959339f"
+}

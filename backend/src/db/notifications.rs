@@ -275,6 +275,24 @@ pub async fn mark_read(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<N
         .transpose()
 }
 
+/// Marks all unread split notifications referencing `proposal_id` as read.
+pub async fn mark_split_notifications_read(
+    tx: &mut PgConnection,
+    proposal_id: Uuid,
+) -> sqlx::Result<()> {
+    let pid = proposal_id.to_string();
+    sqlx::query!(
+        "UPDATE notifications SET read_at = now()
+         WHERE read_at IS NULL
+           AND kind IN ('split_received', 'split_updated', 'split_voided')
+           AND payload->>'proposal_id' = $1",
+        pid,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 pub async fn mark_all_read(tx: &mut PgConnection) -> sqlx::Result<()> {
     sqlx::query!("UPDATE notifications SET read_at = now() WHERE read_at IS NULL")
         .execute(tx)

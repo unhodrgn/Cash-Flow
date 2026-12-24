@@ -10,6 +10,8 @@ pub struct Counterparty {
     pub id: Uuid,
     pub name: String,
     pub archived: bool,
+    /// Display name of the linked Cash Flow user, when connected (never exposes email).
+    pub linked_display_name: Option<String>,
     /// Net per currency, without zeros: above 0 the person owes the user, below 0 the user owes them.
     pub balances: Vec<Money>,
 }
@@ -55,8 +57,14 @@ pub async fn get(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<Counter
 async fn find(tx: &mut PgConnection, id: Option<Uuid>) -> sqlx::Result<Vec<Counterparty>> {
     let rows = sqlx::query!(
         r#"SELECT c.id, c.name, c.archived,
+                  peer.display_name AS "linked_display_name?",
                   b.currency AS "currency?", b.amount_minor AS "amount_minor?"
            FROM counterparties c
+           LEFT JOIN counterparty_links l
+             ON (l.user_a_id = c.user_id AND l.counterparty_a_id = c.id)
+             OR (l.user_b_id = c.user_id AND l.counterparty_b_id = c.id)
+           LEFT JOIN users peer
+             ON peer.id = CASE WHEN l.user_a_id = c.user_id THEN l.user_b_id ELSE l.user_a_id END
            LEFT JOIN (
                SELECT a.counterparty_id, a.currency::text AS currency,
                       sum(p.amount_minor)::bigint AS amount_minor
@@ -77,6 +85,7 @@ async fn find(tx: &mut PgConnection, id: Option<Uuid>) -> sqlx::Result<Vec<Count
         id: rows[0].id,
         name: rows[0].name.clone(),
         archived: rows[0].archived,
+        linked_display_name: rows[0].linked_display_name.clone(),
         balances: rows
             .iter()
             .filter_map(|r| {

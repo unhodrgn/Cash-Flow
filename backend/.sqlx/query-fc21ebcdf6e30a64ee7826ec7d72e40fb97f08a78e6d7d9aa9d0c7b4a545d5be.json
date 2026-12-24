@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE split_proposals\n                 SET status = 'cancelled', updated_at = now()\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc21ebcdf6e30a64ee7826ec7d72e40fb97f08a78e6d7d9aa9d0c7b4a545d5be"
+}

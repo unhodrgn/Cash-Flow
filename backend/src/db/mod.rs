@@ -14,6 +14,7 @@ pub mod invites;
 pub mod notifications;
 pub mod reports;
 pub mod sessions;
+pub mod splits;
 pub mod users;
 
 use sqlx::{PgPool, Postgres, Transaction};

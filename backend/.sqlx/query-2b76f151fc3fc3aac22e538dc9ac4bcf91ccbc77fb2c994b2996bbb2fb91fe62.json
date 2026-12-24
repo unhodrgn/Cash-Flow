@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM counterparty_links\n               WHERE (user_a_id = $1 AND counterparty_a_id = $2)\n                  OR (user_b_id = $1 AND counterparty_b_id = $2)\n           ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2b76f151fc3fc3aac22e538dc9ac4bcf91ccbc77fb2c994b2996bbb2fb91fe62"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE split_proposals\n                 SET status = 'sender_voided', updated_at = now()\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e037ed7fefbac5bdb4b564a5e1646f1fae835c7e99e7bfe2555340fcb2714ce"
+}

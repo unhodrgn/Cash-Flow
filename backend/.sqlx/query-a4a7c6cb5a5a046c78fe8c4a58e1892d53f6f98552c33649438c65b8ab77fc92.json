@@ -1,0 +1,164 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.status, p.version, p.proposed_kind, p.occurred_on,\n                  p.description, p.amount_minor, p.currency::text AS \"currency!\",\n                  u.display_name AS \"peer_display_name!\",\n                  p.recipient_counterparty_id AS counterparty_id,\n                  p.recipient_entry_id,\n                  COALESCE(e.status = 'void', false) AS \"recipient_entry_void!\",\n                  p.updated_at\n           FROM split_proposals p\n           JOIN users u ON u.id = p.sender_user_id\n           LEFT JOIN entries e ON e.id = p.recipient_entry_id\n           WHERE p.recipient_user_id = $1\n             AND ($2::uuid IS NULL OR p.id = $2)\n           ORDER BY\n             CASE WHEN p.status IN ('pending', 'sender_updated', 'sender_voided') THEN 0 ELSE 1 END,\n             p.updated_at DESC,\n             p.id DESC\n           LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "proposed_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "proposed_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "occurred_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "occurred_on"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "peer_display_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "counterparty_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "recipient_counterparty_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "recipient_entry_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "recipient_entry_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "recipient_entry_void!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "a4a7c6cb5a5a046c78fe8c4a58e1892d53f6f98552c33649438c65b8ab77fc92"
+}

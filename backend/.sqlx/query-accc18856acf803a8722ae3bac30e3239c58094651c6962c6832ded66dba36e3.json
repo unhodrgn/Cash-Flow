@@ -1,0 +1,132 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, recipient_user_id, recipient_entry_id, proposed_kind,\n                occurred_on, description, amount_minor, currency::text AS \"currency!\",\n                status, version\n         FROM split_proposals\n         WHERE sender_user_id = $1 AND sender_entry_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "recipient_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "recipient_entry_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "recipient_entry_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "proposed_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "proposed_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "occurred_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "occurred_on"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "accc18856acf803a8722ae3bac30e3239c58094651c6962c6832ded66dba36e3"
+}
