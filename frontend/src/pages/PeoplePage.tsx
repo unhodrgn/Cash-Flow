@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Field } from '@/features/auth/Field'
 import { ListHeader } from '@/features/ledger/ListHeader'
 import { Notes } from '@/features/ledger/Notes'
 import { PersonBalances } from '@/features/ledger/PersonBalances'
 import { useLedgerForm, usePeople } from '@/features/ledger/useLedger'
+import { useSplits } from '@/features/splits/useSplits'
 import { api } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
 
 type Person = components['schemas']['Counterparty']
 
@@ -32,12 +34,20 @@ function PersonForm({ onSaved }: { onSaved: () => void }) {
 }
 
 function PersonList({ people }: { people: Person[] }) {
+  const { t } = useTranslation()
   return (
     <ul className="divide-y">
       {people.map((p) => (
         <li key={p.id}>
           <Link to={`/people/${p.id}`} className="flex flex-col py-2 hover:bg-muted">
-            <span className="wrap-anywhere">{p.name}</span>
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="wrap-anywhere">{p.name}</span>
+              {p.linked_display_name && (
+                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                  {t('people.linkedWith', { name: p.linked_display_name })}
+                </span>
+              )}
+            </span>
             <span className="flex flex-col text-sm">
               <PersonBalances balances={p.balances} />
             </span>
@@ -51,11 +61,29 @@ function PersonList({ people }: { people: Person[] }) {
 export default function PeoplePage() {
   const { t } = useTranslation()
   const { data: people, isError } = usePeople()
+  const splits = useSplits()
+  const pendingCount = splits.data?.pending_count ?? 0
   const archived = people?.filter((p) => p.archived) ?? []
 
   return (
     <div className="flex flex-col gap-6">
       <ListHeader title={t('people.title')} add={t('people.add')} Form={PersonForm} />
+      <div className="flex flex-wrap gap-2">
+        <Link to="/splits" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'gap-1.5')}>
+          <span>{t('people.sharedSplits')}</span>
+          {pendingCount > 0 && (
+            <span
+              data-testid="splits-pending-badge"
+              className="rounded-full bg-primary px-1.5 py-0.5 text-xs text-primary-foreground"
+            >
+              {pendingCount}
+            </span>
+          )}
+        </Link>
+        <Link to="/people/link" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+          {t('people.linkCodePage')}
+        </Link>
+      </div>
       {isError && <p role="alert" className="text-sm text-destructive">{t(people ? 'errors.stale' : 'errors.unknown')}</p>}
       <PersonList people={people?.filter((p) => !p.archived) ?? []} />
       {archived.length > 0 && (

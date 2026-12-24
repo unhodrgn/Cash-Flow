@@ -85,6 +85,9 @@
     "ai_not_configured": "AI receipt scanning is not enabled on this server.",
     "ai_quota_reached": "You've reached today's AI limit. Try again tomorrow or enter the details manually.",
     "ai_unavailable": "AI couldn't read this receipt right now. Please try again or enter the details manually.",
+    "link_invite_invalid": "This link invite is invalid, expired, or already used.",
+    "already_linked": "This person is already linked to a Cash Flow account.",
+    "split_invalid_state": "This shared entry has already been updated. Please refresh and try again.",
     "stale": "Couldn't load the latest numbers. These may be out of date."
   },
   "fieldErrors": {
@@ -196,7 +199,17 @@
     "amount": "Amount",
     "date": "Date",
     "openingHint": "What was owed at the start of that day, from before you began recording",
-    "addOpening": "Add opening balance"
+    "addOpening": "Add opening balance",
+    "linkedWith": "Linked with {{name}}",
+    "linkTitle": "Link Cash Flow account",
+    "linkCreate": "Create link invite",
+    "linkCopy": "Copy link",
+    "linkCopied": "Copied",
+    "linkExpires": "Expires {{date}}",
+    "unlink": "Unlink",
+    "confirmUnlink": "Confirm unlink",
+    "linkCodePage": "Enter link code",
+    "sharedSplits": "Shared splits"
   },
   "categoriesPage": {
     "title": "Categories",
@@ -367,7 +380,7 @@
     "accessTitle": "Who can access your data",
     "accessBody": "There is no end-to-end encryption. Because the database runs on our server, the administrator can technically read stored data. By policy, the administrator does not read users' ledgers and only inspects technical issues if you ask. Between users, PostgreSQL Row Level Security isolates each ledger so another user cannot read or change your data.",
     "thirdPartiesTitle": "Third parties and backups",
-    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When AI quick-entry parsing is enabled, only the sentence you type, today's date, and your open account, category, and person names are sent to the configured AI provider (never balances, past entries, email, or display name). When receipt scanning is used, the uploaded photo is sent to the configured AI provider for in-memory analysis and discarded immediately — it is never saved on the server. Encrypted database backups are stored off-server solely to restore service if something fails.",
+    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When AI quick-entry parsing is enabled, only the sentence you type, today's date, and your open account, category, and person names are sent to the configured AI provider (never balances, past entries, email, or display name). When receipt scanning is used, the uploaded photo is sent to the configured AI provider for in-memory analysis and discarded immediately — it is never saved on the server. When you explicitly link a counterparty with another Cash Flow user, only your display name and the shared entry's date, description, amount, currency, and type are shared — never balances, bank accounts, categories, email, or private entries. Encrypted database backups are stored off-server solely to restore service if something fails.",
     "controlTitle": "Your control",
     "controlBody": "Your data belongs to you. You can export your ledger and permanently delete your account along with all of its data from Settings.",
     "backToLogin": "Back to log in",
@@ -443,7 +456,10 @@
     "billOverdue": "\"{{name}}\" ({{amount}}) was due on {{date}}",
     "budgetWarning": "{{category}} reached {{percent}}% of your {{month}} budget ({{spent}} / {{budget}})",
     "budgetExceeded": "{{category}} is over your {{month}} budget by {{over}} ({{spent}} / {{budget}})",
-    "dailyReminder": "Don't forget to log your spending for {{date}}"
+    "dailyReminder": "Don't forget to log your spending for {{date}}",
+    "splitReceived": "{{sender}} shared {{kind}}: {{description}} ({{amount}})",
+    "splitUpdated": "{{sender}} updated {{kind}}: {{description}} ({{amount}})",
+    "splitVoided": "{{sender}} deleted shared entry: {{description}} ({{amount}})"
   },
   "quickParse": {
     "label": "Quick input",
@@ -463,6 +479,43 @@
       "unknown_person": "Person not found. Please choose or add them.",
       "date_in_future": "Future date was changed to today.",
       "invalid_split": "Shared amounts didn't add up; please enter friends' shares."
+    }
+  },
+  "splits": {
+    "title": "Shared splits",
+    "needsReview": "Needs review",
+    "emptyPending": "No shared entries waiting for review.",
+    "history": "History",
+    "sent": "Sent",
+    "emptyHistory": "No completed shared entries yet.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "applyUpdate": "Apply update",
+    "keepMine": "Keep mine",
+    "voidMine": "Void my copy",
+    "viewEntry": "Open entry",
+    "linkPageTitle": "Link a friend",
+    "linkCodeLabel": "Invite code",
+    "linkCheck": "Check code",
+    "linkPrompt": "{{name}} wants to link ledgers with you.",
+    "linkExisting": "Match with an existing person",
+    "linkCreateNew": "Create a new person",
+    "linkNewName": "Name in your ledger",
+    "linkConfirm": "Confirm link",
+    "kinds": {
+      "expense_paid_by_friend": "Shared bill",
+      "borrow": "Borrowed from friend",
+      "lend": "Lent to friend",
+      "collect": "Repayment received",
+      "repay": "Repayment sent"
+    },
+    "statuses": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "sender_updated": "Updated by sender",
+      "sender_voided": "Deleted by sender"
     }
   }
 }

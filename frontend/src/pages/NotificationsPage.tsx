@@ -36,6 +36,10 @@ function targetPath(payload: Payload): string {
       return `/reports/budgets?month=${encodeURIComponent(payload.month)}`
     case 'daily_reminder':
       return '/'
+    case 'split_received':
+    case 'split_updated':
+    case 'split_voided':
+      return '/splits'
   }
 }
 
@@ -104,6 +108,26 @@ export default function NotificationsPage() {
       case 'daily_reminder':
         return t('notifications.dailyReminder', {
           date: formatDate(payload.date, i18n.language),
+        })
+      case 'split_received':
+        return t('notifications.splitReceived', {
+          sender: payload.sender_name,
+          kind: t(`splits.kinds.${payload.proposed_kind}`),
+          description: payload.description || t(`splits.kinds.${payload.proposed_kind}`),
+          amount: formatMoney(payload.amount, i18n.language),
+        })
+      case 'split_updated':
+        return t('notifications.splitUpdated', {
+          sender: payload.sender_name,
+          kind: t(`splits.kinds.${payload.proposed_kind}`),
+          description: payload.description || t(`splits.kinds.${payload.proposed_kind}`),
+          amount: formatMoney(payload.amount, i18n.language),
+        })
+      case 'split_voided':
+        return t('notifications.splitVoided', {
+          sender: payload.sender_name,
+          description: payload.description,
+          amount: formatMoney(payload.amount, i18n.language),
         })
     }
   }

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
 import { OAuthButtons } from '@/features/auth/OAuthButtons'
+import { safeNextPath } from '@/features/auth/safeNextPath'
 import { useMe } from '@/features/auth/useMe'
 import { useAuthSubmit } from '@/features/auth/useAuthSubmit'
 import { api } from '@/lib/api/client'
@@ -15,8 +16,10 @@ export default function LoginPage() {
   const { data: me } = useMe()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const { submit, error, busy } = useAuthSubmit(() =>
-    api.POST('/api/v1/auth/login', { body: { email, password } }),
+  const next = safeNextPath(params.get('next'))
+  const { submit, error, busy } = useAuthSubmit(
+    () => api.POST('/api/v1/auth/login', { body: { email, password } }),
+    next,
   )
 
   // Redirected back from OAuth: /login?error=<code>&provider=<google|kakao>
@@ -26,7 +29,7 @@ export default function LoginPage() {
     ? t(error)
     : oauthCode && t(`errors.${oauthCode}`, { provider, defaultValue: t('errors.unknown') })
 
-  if (me) return <Navigate to="/" replace />
+  if (me) return <Navigate to={next} replace />
 
   return (
     <Card className="mx-auto w-full max-w-sm">

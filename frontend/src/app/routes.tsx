@@ -9,6 +9,7 @@ import CategoriesPage from '@/pages/CategoriesPage'
 import EntriesPage from '@/pages/EntriesPage'
 import EntryPage from '@/pages/EntryPage'
 import HomePage from '@/pages/HomePage'
+import LinkPersonPage from '@/pages/LinkPersonPage'
 import LoginPage from '@/pages/LoginPage'
 import NetWorthPage from '@/pages/NetWorthPage'
 import NewEntryPage from '@/pages/NewEntryPage'
@@ -21,6 +22,7 @@ import RatesPage from '@/pages/RatesPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SignupPage from '@/pages/SignupPage'
 import SpendingPage from '@/pages/SpendingPage'
+import SplitsPage from '@/pages/SplitsPage'
 import App from './App'
 
 export const routes = [
@@ -103,10 +105,26 @@ export const routes = [
         ),
       },
       {
+        path: 'people/link',
+        element: (
+          <RequireAuth>
+            <LinkPersonPage />
+          </RequireAuth>
+        ),
+      },
+      {
         path: 'people/:id',
         element: (
           <RequireAuth>
             <PersonPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'splits',
+        element: (
+          <RequireAuth>
+            <SplitsPage />
           </RequireAuth>
         ),
       },

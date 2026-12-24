@@ -85,6 +85,9 @@
     "ai_not_configured": "이 서버에서는 AI 영수증 스캔이 활성화되어 있지 않습니다.",
     "ai_quota_reached": "오늘의 AI 사용 한도에 도달했습니다. 내일 다시 시도하거나 직접 입력해 주세요.",
     "ai_unavailable": "지금은 AI가 이 영수증을 읽을 수 없습니다. 다시 시도하거나 직접 입력해 주세요.",
+    "link_invite_invalid": "연결 코드가 유효하지 않거나 만료되었거나 이미 사용되었습니다.",
+    "already_linked": "이 사람은 이미 Cash Flow 계정에 연결되어 있습니다.",
+    "split_invalid_state": "이 공동 내역의 상태가 이미 변경되었습니다. 새로고침 후 다시 시도해 주세요.",
     "stale": "최신 금액을 불러오지 못했습니다. 아래 금액은 최신이 아닐 수 있습니다."
   },
   "fieldErrors": {
@@ -196,7 +199,17 @@
     "amount": "금액",
     "date": "날짜",
     "openingHint": "기록을 시작하기 전부터 있던 금액으로, 그날이 시작될 때 기준입니다",
-    "addOpening": "시작 잔액 추가"
+    "addOpening": "시작 잔액 추가",
+    "linkedWith": "{{name}}님과 연결됨",
+    "linkTitle": "Cash Flow 계정 연결",
+    "linkCreate": "연결 링크 만들기",
+    "linkCopy": "링크 복사",
+    "linkCopied": "복사됨",
+    "linkExpires": "{{date}} 만료",
+    "unlink": "연결 해제",
+    "confirmUnlink": "연결 해제 확인",
+    "linkCodePage": "연결 코드 입력",
+    "sharedSplits": "연결된 공동 내역"
   },
   "categoriesPage": {
     "title": "카테고리",
@@ -367,7 +380,7 @@
     "accessTitle": "데이터 접근 권한",
     "accessBody": "종단 간 암호화(E2EE)는 적용되지 않습니다. 데이터베이스가 서버에서 운영되므로 관리자는 기술적으로 저장된 데이터를 열람할 수 있습니다. 운영 정책상 관리자는 사용자의 가계부를 열람하지 않으며, 사용자가 요청한 기술 문제 해결 시에만 확인합니다. 사용자 간에는 PostgreSQL Row Level Security로 각 가계부가 격리되어 다른 사용자가 내 데이터를 읽거나 수정할 수 없습니다.",
     "thirdPartiesTitle": "외부 서비스 및 백업",
-    "thirdPartiesBody": "Google과 Kakao는 직접 로그인하거나 연결을 선택할 때만 호출됩니다. 일일 환율은 사용자 데이터를 전송하지 않고 ExchangeRate-API에서 가져옵니다. AI 빠른 입력이 활성화된 경우, 입력한 문장, 오늘 날짜, 그리고 사용 중인 계좌·카테고리·지인 이름만 설정된 AI 제공업체로 전송됩니다(잔액, 과거 내역, 이메일, 표시 이름은 전송하지 않습니다). 영수증 스캔을 사용할 때 업로드한 사진은 설정된 AI 제공업체로 전송되어 메모리에서 분석된 후 즉시 폐기되며, 서버에 절대 저장되지 않습니다. 암호화된 데이터베이스 백업은 장애 복구 목적으로만 서버 외부에 보관됩니다.",
+    "thirdPartiesBody": "Google과 Kakao는 직접 로그인하거나 연결을 선택할 때만 호출됩니다. 일일 환율은 사용자 데이터를 전송하지 않고 ExchangeRate-API에서 가져옵니다. AI 빠른 입력이 활성화된 경우, 입력한 문장, 오늘 날짜, 그리고 사용 중인 계좌·카테고리·지인 이름만 설정된 AI 제공업체로 전송됩니다(잔액, 과거 내역, 이메일, 표시 이름은 전송하지 않습니다). 영수증 스캔을 사용할 때 업로드한 사진은 설정된 AI 제공업체로 전송되어 메모리에서 분석된 후 즉시 폐기되며, 서버에 절대 저장되지 않습니다. 다른 Cash Flow 사용자와 지인을 직접 연결하면 표시 이름과 해당 공동 내역의 날짜·설명·금액·통화·유형만 공유되며, 잔액·은행 계좌·카테고리·이메일·개인 거래는 절대 공유되지 않습니다. 암호화된 데이터베이스 백업은 장애 복구 목적으로만 서버 외부에 보관됩니다.",
     "controlTitle": "사용자 권한",
     "controlBody": "데이터는 사용자의 소유입니다. 설정에서 가계부를 내보내거나 계정과 모든 데이터를 영구적으로 삭제할 수 있습니다.",
     "backToLogin": "로그인으로 돌아가기",
@@ -443,7 +456,10 @@
     "billOverdue": "\"{{name}}\" ({{amount}}) 납부일({{date}})이 지났습니다",
     "budgetWarning": "{{category}} {{month}} 예산의 {{percent}}%를 사용했습니다 ({{spent}} / {{budget}})",
     "budgetExceeded": "{{category}} {{month}} 예산을 {{over}} 초과했습니다 ({{spent}} / {{budget}})",
-    "dailyReminder": "{{date}} 지출을 기록하는 것을 잊지 마세요"
+    "dailyReminder": "{{date}} 지출을 기록하는 것을 잊지 마세요",
+    "splitReceived": "{{sender}}님이 {{kind}} 공유: {{description}} ({{amount}})",
+    "splitUpdated": "{{sender}}님이 {{kind}} 수정: {{description}} ({{amount}})",
+    "splitVoided": "{{sender}}님이 공동 내역 삭제: {{description}} ({{amount}})"
   },
   "quickParse": {
     "label": "자연어 빠른 입력",
@@ -463,6 +479,43 @@
       "unknown_person": "지인을 찾지 못했습니다. 선택하거나 추가해 주세요.",
       "date_in_future": "미래 날짜를 오늘로 변경했습니다.",
       "invalid_split": "함께 나눈 금액이 맞지 않습니다. 다시 입력해 주세요."
+    }
+  },
+  "splits": {
+    "title": "연결된 공동 내역",
+    "needsReview": "확인 필요",
+    "emptyPending": "대기 중인 공동 내역이 없습니다.",
+    "history": "기록",
+    "sent": "보낸 내역",
+    "emptyHistory": "처리된 공동 내역이 없습니다.",
+    "accept": "수락",
+    "decline": "거절",
+    "applyUpdate": "변경 적용",
+    "keepMine": "내 내역 유지",
+    "voidMine": "내 내역 삭제",
+    "viewEntry": "내역 보기",
+    "linkPageTitle": "친구 연결",
+    "linkCodeLabel": "연결 코드",
+    "linkCheck": "코드 확인",
+    "linkPrompt": "{{name}}님이 가계부 연결을 요청했습니다.",
+    "linkExisting": "기존 사람과 연결",
+    "linkCreateNew": "새 사람 만들기",
+    "linkNewName": "내 가계부에 표시할 이름",
+    "linkConfirm": "연결 확인",
+    "kinds": {
+      "expense_paid_by_friend": "공동 결제 / 대신 결제",
+      "borrow": "친구에게 빌림",
+      "lend": "친구에게 빌려줌",
+      "collect": "상환 받음",
+      "repay": "상환 보냄"
+    },
+    "statuses": {
+      "pending": "대기 중",
+      "accepted": "수락됨",
+      "declined": "거절됨",
+      "cancelled": "취소됨",
+      "sender_updated": "보낸 사람 수정",
+      "sender_voided": "보낸 사람 삭제"
     }
   }
 }

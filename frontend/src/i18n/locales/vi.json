@@ -85,6 +85,9 @@
     "ai_not_configured": "Máy chủ chưa bật tính năng quét hóa đơn bằng AI.",
     "ai_quota_reached": "Bạn đã dùng hết lượt AI hôm nay. Vui lòng thử lại ngày mai hoặc nhập thủ công.",
     "ai_unavailable": "AI tạm thời không đọc được hóa đơn này. Vui lòng thử lại hoặc nhập thủ công.",
+    "link_invite_invalid": "Mã liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.",
+    "already_linked": "Người này đã được liên kết với một tài khoản Cash Flow.",
+    "split_invalid_state": "Khoản chia này đã thay đổi trạng thái. Vui lòng tải lại và thử lại.",
     "stale": "Không tải được số liệu mới nhất. Số liệu dưới đây có thể đã cũ."
   },
   "fieldErrors": {
@@ -196,7 +199,17 @@
     "amount": "Số tiền",
     "date": "Ngày",
     "openingHint": "Số tiền còn nợ lúc bắt đầu ngày đó, từ trước khi bạn bắt đầu ghi chép",
-    "addOpening": "Thêm số dư đầu kỳ"
+    "addOpening": "Thêm số dư đầu kỳ",
+    "linkedWith": "Đã liên kết với {{name}}",
+    "linkTitle": "Liên kết tài khoản Cash Flow",
+    "linkCreate": "Tạo link liên kết",
+    "linkCopy": "Sao chép link",
+    "linkCopied": "Đã sao chép",
+    "linkExpires": "Hết hạn {{date}}",
+    "unlink": "Hủy liên kết",
+    "confirmUnlink": "Xác nhận hủy liên kết",
+    "linkCodePage": "Nhập mã liên kết",
+    "sharedSplits": "Chia tiền liên kết"
   },
   "categoriesPage": {
     "title": "Danh mục",
@@ -367,7 +380,7 @@
     "accessTitle": "Ai có thể truy cập dữ liệu của bạn",
     "accessBody": "Ứng dụng không có mã hóa đầu cuối (end-to-end encryption). Vì cơ sở dữ liệu chạy trên máy chủ, quản trị viên về mặt kỹ thuật có thể đọc được dữ liệu. Theo chính sách, quản trị viên không đọc sổ thu chi của người dùng và chỉ kiểm tra sự cố kỹ thuật khi bạn yêu cầu. Giữa các người dùng, PostgreSQL Row Level Security tách biệt từng sổ để người khác không thể đọc hay sửa dữ liệu của bạn.",
     "thirdPartiesTitle": "Bên thứ ba và bản sao lưu",
-    "thirdPartiesBody": "Google và Kakao chỉ được kết nối khi bạn chọn đăng nhập hoặc liên kết tài khoản. Tỷ giá hằng ngày được lấy từ ExchangeRate-API mà không gửi kèm bất kỳ dữ liệu người dùng nào. Khi máy chủ bật phân tích nhập nhanh bằng AI, chỉ câu bạn vừa gõ, ngày hôm nay, cùng tên tài khoản, danh mục và người quen đang mở được gửi tới nhà cung cấp AI đã cấu hình (không bao giờ gửi số dư, giao dịch cũ, email hay tên hiển thị). Khi bạn dùng chức năng quét hóa đơn, ảnh tải lên được gửi tới nhà cung cấp AI đã cấu hình để phân tích trong bộ nhớ rồi hủy ngay lập tức — ảnh không bao giờ được lưu trên máy chủ. Bản sao lưu cơ sở dữ liệu đã mã hóa được lưu ngoài máy chủ chỉ nhằm mục đích khôi phục khi có sự cố.",
+    "thirdPartiesBody": "Google và Kakao chỉ được kết nối khi bạn chọn đăng nhập hoặc liên kết tài khoản. Tỷ giá hằng ngày được lấy từ ExchangeRate-API mà không gửi kèm bất kỳ dữ liệu người dùng nào. Khi máy chủ bật phân tích nhập nhanh bằng AI, chỉ câu bạn vừa gõ, ngày hôm nay, cùng tên tài khoản, danh mục và người quen đang mở được gửi tới nhà cung cấp AI đã cấu hình (không bao giờ gửi số dư, giao dịch cũ, email hay tên hiển thị). Khi bạn dùng chức năng quét hóa đơn, ảnh tải lên được gửi tới nhà cung cấp AI đã cấu hình để phân tích trong bộ nhớ rồi hủy ngay lập tức — ảnh không bao giờ được lưu trên máy chủ. Khi bạn chủ động liên kết người quen với một người dùng Cash Flow khác, chỉ tên hiển thị và thông tin của đúng khoản chia chung (ngày, mô tả, số tiền, tiền tệ, loại) được chia sẻ — không bao giờ chia sẻ số dư, tài khoản ngân hàng, danh mục, email hay giao dịch riêng. Bản sao lưu cơ sở dữ liệu đã mã hóa được lưu ngoài máy chủ chỉ nhằm mục đích khôi phục khi có sự cố.",
     "controlTitle": "Quyền kiểm soát của bạn",
     "controlBody": "Dữ liệu thuộc về bạn. Bạn có thể xuất sổ thu chi và xóa vĩnh viễn tài khoản cùng toàn bộ dữ liệu trong phần Cài đặt.",
     "backToLogin": "Quay lại đăng nhập",
@@ -443,7 +456,10 @@
     "billOverdue": "\"{{name}}\" ({{amount}}) đã quá hạn từ {{date}}",
     "budgetWarning": "{{category}} đã đạt {{percent}}% ngân sách tháng {{month}} ({{spent}} / {{budget}})",
     "budgetExceeded": "{{category}} đã vượt ngân sách tháng {{month}} thêm {{over}} ({{spent}} / {{budget}})",
-    "dailyReminder": "Đừng quên ghi lại chi tiêu ngày {{date}}"
+    "dailyReminder": "Đừng quên ghi lại chi tiêu ngày {{date}}",
+    "splitReceived": "{{sender}} gửi {{kind}}: {{description}} ({{amount}})",
+    "splitUpdated": "{{sender}} đã sửa {{kind}}: {{description}} ({{amount}})",
+    "splitVoided": "{{sender}} đã xóa khoản chia: {{description}} ({{amount}})"
   },
   "quickParse": {
     "label": "Nhập nhanh bằng câu",
@@ -463,6 +479,43 @@
       "unknown_person": "Không tìm thấy người quen. Vui lòng chọn hoặc thêm mới.",
       "date_in_future": "Ngày trong tương lai đã được đổi về hôm nay.",
       "invalid_split": "Phần chia cho bạn bè không hợp lệ; vui lòng nhập lại."
+    }
+  },
+  "splits": {
+    "title": "Chia tiền liên kết",
+    "needsReview": "Cần duyệt",
+    "emptyPending": "Không có khoản chia nào đang chờ duyệt.",
+    "history": "Lịch sử",
+    "sent": "Đã gửi",
+    "emptyHistory": "Chưa có khoản chia nào đã xử lý.",
+    "accept": "Chấp nhận",
+    "decline": "Từ chối",
+    "applyUpdate": "Cập nhật theo",
+    "keepMine": "Giữ nguyên bản của tôi",
+    "voidMine": "Xóa bản của tôi",
+    "viewEntry": "Mở giao dịch",
+    "linkPageTitle": "Liên kết bạn bè",
+    "linkCodeLabel": "Mã liên kết",
+    "linkCheck": "Kiểm tra mã",
+    "linkPrompt": "{{name}} muốn liên kết sổ thu chi với bạn.",
+    "linkExisting": "Khớp với người quen có sẵn",
+    "linkCreateNew": "Tạo người quen mới",
+    "linkNewName": "Tên trong sổ của bạn",
+    "linkConfirm": "Xác nhận liên kết",
+    "kinds": {
+      "expense_paid_by_friend": "Chia bill / trả hộ",
+      "borrow": "Bạn cho vay",
+      "lend": "Cho bạn vay",
+      "collect": "Nhận trả nợ",
+      "repay": "Trả nợ cho bạn"
+    },
+    "statuses": {
+      "pending": "Chờ duyệt",
+      "accepted": "Đã chấp nhận",
+      "declined": "Đã từ chối",
+      "cancelled": "Đã hủy",
+      "sender_updated": "Bên gửi đã sửa",
+      "sender_voided": "Bên gửi đã xóa"
     }
   }
 }

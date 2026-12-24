@@ -7,8 +7,8 @@ import type { components } from '@/lib/api/schema'
 
 type Result = { data?: components['schemas']['Me']; error?: unknown }
 
-/** Runs a login/sign-up call; on success caches `Me`, applies its language and goes home. */
-export function useAuthSubmit(call: () => Promise<Result>) {
+/** Runs a login/sign-up call; on success caches `Me`, applies its language and redirects. */
+export function useAuthSubmit(call: () => Promise<Result>, redirectTo = '/') {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [error, setError] = useState<string>()
@@ -25,7 +25,7 @@ export function useAuthSubmit(call: () => Promise<Result>) {
       if (data) {
         queryClient.setQueryData(['me'], data)
         await changeLocale(data.locale as Locale)
-        void navigate('/', { replace: true })
+        void navigate(redirectTo, { replace: true })
       } else {
         setError(errorKey(error))
         setFields(errorFields(error))
