@@ -181,3 +181,35 @@ it('shows verification banner and Settings resend only when email is enabled and
   expect(await screen.findByText('Hello, Minh')).toBeTruthy()
   expect(screen.queryByText(/Please verify your email address/)).toBeNull()
 })
+
+it('settings hides disabled unlinked OAuth providers and keeps linked ones', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, { ...me, identities: [] }),
+    'GET /api/v1/auth/config': () =>
+      json(200, { signup_mode: 'invite_only', google_enabled: false, kakao_enabled: false, email_enabled: false }),
+  })
+
+  renderAt('/settings')
+  await screen.findByRole('heading', { name: 'Settings' })
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Linked logins' })).toBeNull())
+  expect(screen.queryByRole('link', { name: 'Link' })).toBeNull()
+
+  cleanup()
+  serve({
+    'GET /api/v1/me': () => json(200, { ...me, identities: ['google'] }),
+    'GET /api/v1/auth/config': () =>
+      json(200, { signup_mode: 'invite_only', google_enabled: false, kakao_enabled: false, email_enabled: false }),
+  })
+
+  renderAt('/settings')
+  expect(await screen.findByRole('heading', { name: 'Linked logins' })).toBeTruthy()
+  await waitFor(() => expect(screen.queryByText('Kakao')).toBeNull())
+  expect(screen.getByText('Google')).toBeTruthy()
+  expect(screen.getByText('Linked')).toBeTruthy()
+})
+
+it('reset-password trims whitespace-only URL token and shows manual token input', async () => {
+  serve({ 'GET /api/v1/me': unauth })
+  renderAt('/reset-password?token=%20%20')
+  expect(await screen.findByLabelText('Reset token')).toBeTruthy()
+})
