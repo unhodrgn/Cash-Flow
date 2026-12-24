@@ -54,6 +54,8 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   await page.getByRole('button', { name: 'Save' }).click()
 
   await expect(page).toHaveURL(/\/accounts$/)
+  // The URL changes first; Home stays on screen until the page's code has loaded.
+  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible()
   await expect(page.getByText('Woori')).toBeVisible()
   await expect(page.getByText('₩1,000,000')).toBeVisible()
 

@@ -4,6 +4,11 @@
 	handle /api/* {
 		reverse_proxy backend:8080
 	}
+	# A missing asset is a 404, not index.html: a tab from before a deploy asks for old files.
+	handle /assets/* {
+		root /srv
+		file_server
+	}
 	handle {
 		root /srv
 		try_files {path} /index.html

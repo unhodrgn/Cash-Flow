@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Cash Flow"
+    "title": "Cash Flow",
+    "loading": "正在加载"
   },
   "home": {
     "greeting": "你好，{{name}}",
@@ -79,6 +80,7 @@
     "wrong_password": "密码不正确",
     "invalid_body": "此文件不是有效的 JSON 备份。",
     "payload_too_large": "文件过大。",
+    "upload_timeout": "上传时间过长。请检查网络后重试。",
     "import_conflict": "此文件中的部分记录与现有数据冲突。",
     "invite_invalid": "邀请码无效或已过期",
     "invite_required": "创建账户需要邀请码",

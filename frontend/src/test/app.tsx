@@ -1,12 +1,16 @@
 // First: openapi-fetch keeps the `fetch` it finds when the client module loads.
 import { fetchMock } from './fetchMock'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import './pages'
+import { cleanup, configure, fireEvent, render, screen } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach } from 'vitest'
 import { routes } from '@/app/routes'
 import i18n from '@/i18n'
 import type { components } from '@/lib/api/schema'
 import { ThemeProvider } from '@/theme/ThemeProvider'
+
+// One second, the default, is too short on a busy machine such as a CI runner.
+configure({ asyncUtilTimeout: 4000 })
 
 type Handler = (body: unknown, req: Request) => Response | Promise<Response>
 

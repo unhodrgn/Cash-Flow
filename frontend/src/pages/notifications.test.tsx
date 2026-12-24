@@ -83,7 +83,7 @@ it('renders all 5 notification kinds localized', async () => {
   renderAt('/notifications')
   expect(await screen.findByText(/"Internet" \(₩30,000\) is due today/)).toBeTruthy()
   expect(screen.getByText(/"Rent" \(₩500,000\) was due on/)).toBeTruthy()
-  expect(screen.getByText(/Living costs reached 85% of your 2026-12 budget \(₩255,000 \/ ₩300,000\)/)).toBeTruthy()
+  expect(await screen.findByText(/Living costs reached 85% of your 2026-12 budget \(₩255,000 \/ ₩300,000\)/)).toBeTruthy()
   expect(screen.getByText(/Rent is over your 2026-12 budget by ₩20,000 \(₩520,000 \/ ₩500,000\)/)).toBeTruthy()
   expect(screen.getByText(/Don't forget to log your spending for/)).toBeTruthy()
 })

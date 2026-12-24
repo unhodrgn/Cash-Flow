@@ -23,7 +23,8 @@ export function LanguageSwitcher() {
     // Logged in: remember the language on the account too.
     if (queryClient.getQueryData(['me'])) {
       try {
-        const { data } = await api.PATCH('/api/v1/me', { body: { locale } })
+        // keepalive: a language file that is gone after a deploy reloads the page meanwhile.
+        const { data } = await api.PATCH('/api/v1/me', { body: { locale }, keepalive: true })
         if (data) queryClient.setQueryData(['me'], data)
       } catch {
         // Offline: the language is already changed locally.

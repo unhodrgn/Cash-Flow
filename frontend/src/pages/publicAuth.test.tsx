@@ -62,6 +62,7 @@ it('forgot-password shows neutral confirmation and handles email_not_configured'
   })
 
   renderAt('/forgot-password')
+  await screen.findByLabelText('Email')
   type('Email', 'user@example.com')
   click('Send reset link')
 
@@ -75,6 +76,7 @@ it('forgot-password shows neutral confirmation and handles email_not_configured'
   })
 
   renderAt('/forgot-password')
+  await screen.findByLabelText('Email')
   type('Email', 'user@example.com')
   click('Send reset link')
 

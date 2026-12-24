@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { routes } from '@/app/routes'
 import i18n from '@/i18n'
+import '@/test/pages'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
 // openapi-fetch captures globalThis.fetch when the client module loads, so mock it before imports.

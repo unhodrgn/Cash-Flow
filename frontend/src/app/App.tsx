@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { api, onUnauthenticated } from '@/lib/api/client'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
+import { LoadingBar } from './LoadingBar'
 import { Nav } from './Nav'
 
 function SettingsLink() {
@@ -86,6 +87,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <div className="min-h-svh bg-background text-foreground">
+        <LoadingBar />
         <header className="flex items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
           <Link to="/" className="font-semibold whitespace-nowrap">
             {t('app.title')}
@@ -102,7 +104,9 @@ export default function App() {
         {/* On a phone the page ends above the fixed bar. */}
         <main className="mx-auto max-w-3xl p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4">
           <VerifyEmailBanner />
-          <Outlet />
+          <Suspense fallback={null}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </QueryClientProvider>

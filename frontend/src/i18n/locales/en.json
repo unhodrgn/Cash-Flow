@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Cash Flow"
+    "title": "Cash Flow",
+    "loading": "Loading"
   },
   "home": {
     "greeting": "Hello, {{name}}",
@@ -79,6 +80,7 @@
     "wrong_password": "Incorrect password",
     "invalid_body": "This file isn't a valid JSON backup.",
     "payload_too_large": "This file is too large.",
+    "upload_timeout": "The upload took too long. Check your connection and try again.",
     "import_conflict": "Some records in this file conflict with existing data.",
     "invite_invalid": "This invite code is invalid or has expired",
     "invite_required": "You need an invite code to create an account",

@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Cash Flow"
+    "title": "Cash Flow",
+    "loading": "Đang tải"
   },
   "home": {
     "greeting": "Xin chào, {{name}}",
@@ -79,6 +80,7 @@
     "wrong_password": "Mật khẩu không đúng",
     "invalid_body": "Tệp này không phải bản sao lưu JSON hợp lệ.",
     "payload_too_large": "Tệp này quá lớn.",
+    "upload_timeout": "Tải tệp lên quá lâu. Hãy kiểm tra mạng rồi thử lại.",
     "import_conflict": "Một số bản ghi trong tệp này xung đột với dữ liệu hiện có.",
     "invite_invalid": "Mã mời không hợp lệ hoặc đã hết hạn",
     "invite_required": "Cần có mã mời để tạo tài khoản",

@@ -1,33 +1,42 @@
+/* oxlint-disable react/only-export-components -- a route table: it exports no component to refresh */
+import { lazy, type ComponentType } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '@/features/auth/RequireAuth'
-import AccountPage from '@/pages/AccountPage'
-import AccountsPage from '@/pages/AccountsPage'
-import BillsPage from '@/pages/BillsPage'
-import BudgetsPage from '@/pages/BudgetsPage'
-import CashFlowPage from '@/pages/CashFlowPage'
-import CategoriesPage from '@/pages/CategoriesPage'
+import { showLoading } from '@/lib/loading'
 import EntriesPage from '@/pages/EntriesPage'
-import EntryPage from '@/pages/EntryPage'
-import ForecastPage from '@/pages/ForecastPage'
-import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
 import HomePage from '@/pages/HomePage'
-import LinkPersonPage from '@/pages/LinkPersonPage'
 import LoginPage from '@/pages/LoginPage'
-import NetWorthPage from '@/pages/NetWorthPage'
 import NewEntryPage from '@/pages/NewEntryPage'
 import NotFoundPage from '@/pages/NotFoundPage'
-import NotificationsPage from '@/pages/NotificationsPage'
-import PeoplePage from '@/pages/PeoplePage'
-import PersonPage from '@/pages/PersonPage'
-import PrivacyPage from '@/pages/PrivacyPage'
-import RatesPage from '@/pages/RatesPage'
-import ResetPasswordPage from '@/pages/ResetPasswordPage'
-import SettingsPage from '@/pages/SettingsPage'
-import SignupPage from '@/pages/SignupPage'
-import SpendingPage from '@/pages/SpendingPage'
-import SplitsPage from '@/pages/SplitsPage'
-import VerifyEmailPage from '@/pages/VerifyEmailPage'
 import App from './App'
+import { PageError } from './PageError'
+
+// The router keeps the old page until the new one is ready, so a <Suspense> fallback would not show.
+const lazyPage = (load: () => Promise<{ default: ComponentType }>) => lazy(() => showLoading(load))
+
+// Opened less often: each is downloaded on its first visit.
+const AccountPage = lazyPage(() => import('@/pages/AccountPage'))
+const AccountsPage = lazyPage(() => import('@/pages/AccountsPage'))
+const BillsPage = lazyPage(() => import('@/pages/BillsPage'))
+const BudgetsPage = lazyPage(() => import('@/pages/BudgetsPage'))
+const CashFlowPage = lazyPage(() => import('@/pages/CashFlowPage'))
+const CategoriesPage = lazyPage(() => import('@/pages/CategoriesPage'))
+const EntryPage = lazyPage(() => import('@/pages/EntryPage'))
+const ForecastPage = lazyPage(() => import('@/pages/ForecastPage'))
+const ForgotPasswordPage = lazyPage(() => import('@/pages/ForgotPasswordPage'))
+const LinkPersonPage = lazyPage(() => import('@/pages/LinkPersonPage'))
+const NetWorthPage = lazyPage(() => import('@/pages/NetWorthPage'))
+const NotificationsPage = lazyPage(() => import('@/pages/NotificationsPage'))
+const PeoplePage = lazyPage(() => import('@/pages/PeoplePage'))
+const PersonPage = lazyPage(() => import('@/pages/PersonPage'))
+const PrivacyPage = lazyPage(() => import('@/pages/PrivacyPage'))
+const RatesPage = lazyPage(() => import('@/pages/RatesPage'))
+const ResetPasswordPage = lazyPage(() => import('@/pages/ResetPasswordPage'))
+const SettingsPage = lazyPage(() => import('@/pages/SettingsPage'))
+const SignupPage = lazyPage(() => import('@/pages/SignupPage'))
+const SpendingPage = lazyPage(() => import('@/pages/SpendingPage'))
+const SplitsPage = lazyPage(() => import('@/pages/SplitsPage'))
+const VerifyEmailPage = lazyPage(() => import('@/pages/VerifyEmailPage'))
 
 export const routes = [
   {
@@ -200,7 +209,8 @@ export const routes = [
         ),
       },
       { path: '*', element: <NotFoundPage /> },
-    ],
+      // On each page, not on <App>: the header and menu stay when a page fails.
+    ].map((route) => ({ ...route, errorElement: <PageError /> })),
   },
 ]
 
