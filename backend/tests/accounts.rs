@@ -352,7 +352,7 @@ async fn accounts_and_people_are_private(pool: PgPool) {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         minh,
-        json!({"id": minh["id"], "name": "Minh", "archived": false, "balances": []})
+        json!({"id": minh["id"], "name": "Minh", "archived": false, "linked_display_name": null, "balances": []})
     );
     let body = json!({ "name": "An", "nickname": "A" });
     let (status, _, err) = send(

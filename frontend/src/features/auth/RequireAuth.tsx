@@ -11,7 +11,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   // An outage is not "logged out": do not send the user to /login.
   if (isError && data === undefined) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
   if (data) return children
-  const current = location.pathname + location.search
-  const to = current && current !== '/' ? `/login?next=${encodeURIComponent(current)}` : '/login'
+  // Preserve deep-link only for friend link invites so logout never leaks the prior user's page on a shared device.
+  const to =
+    location.pathname === '/people/link'
+      ? `/login?next=${encodeURIComponent(location.pathname + location.search)}`
+      : '/login'
   return <Navigate to={to} replace />
 }

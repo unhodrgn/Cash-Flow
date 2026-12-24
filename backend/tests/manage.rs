@@ -202,7 +202,7 @@ async fn archive_needs_a_zero_balance(pool: PgPool) {
     let view = ann.patched(&person(&minh), gone).await;
     assert_eq!(
         view,
-        json!({"id": minh, "name": "Minh", "archived": true, "balances": []})
+        json!({"id": minh, "name": "Minh", "archived": true, "linked_display_name": null, "balances": []})
     );
     assert_eq!(ann.get(PEOPLE).await, json!([view]));
 }
@@ -508,8 +508,8 @@ async fn person_balance_is_net_per_currency(pool: PgPool) {
     assert_ok(ann.void(&deleted["id"]).await);
 
     let people = json!([
-        {"id": lan, "name": "Lan", "archived": false, "balances": []},
-        {"id": minh, "name": "Minh", "archived": false,
+        {"id": lan, "name": "Lan", "archived": false, "linked_display_name": null, "balances": []},
+        {"id": minh, "name": "Minh", "archived": false, "linked_display_name": null,
          "balances": [krw(30_000), money(-500, "USD")]}
     ]);
     assert_eq!(ann.get(PEOPLE).await, people);
@@ -861,7 +861,7 @@ async fn manage_is_private(pool: PgPool) {
     let his_minh = bob.person("Minh").await;
     assert_eq!(
         bob.get(PEOPLE).await,
-        json!([{"id": his_minh, "name": "Minh", "archived": false, "balances": []}])
+        json!([{"id": his_minh, "name": "Minh", "archived": false, "linked_display_name": null, "balances": []}])
     );
     assert_eq!(bob.get(CATEGORIES).await.as_array().unwrap().len(), 21);
     assert_eq!(lists(&ann).await, before);
