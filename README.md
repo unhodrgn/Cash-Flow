@@ -140,3 +140,4 @@ For GPG-encrypted backups, set `GPG_RECIPIENT=...` when backing up and omit `AGE
 - **backend**: `cargo fmt --check`, migrations against Postgres 18, `cargo sqlx prepare --check` (committed `backend/.sqlx/` is current), `cargo clippy -D warnings`, `cargo test`.
 - **frontend**: `pnpm install --frozen-lockfile`, `typecheck`, `lint`, `test`, `build`.
 - **api-drift**: regenerates the API client with `./scripts/gen-api.sh` and fails if `frontend/src/lib/api/` differs from what is committed. Fix: run the script and commit the result.
+- **e2e**: builds the API and runs the Playwright tests in Chromium against Postgres 18. Traces of failed tests are uploaded as an artifact.
