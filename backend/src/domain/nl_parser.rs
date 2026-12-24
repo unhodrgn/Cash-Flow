@@ -105,9 +105,62 @@ pub struct ParseResult {
     pub warnings: Vec<ParseWarning>,
 }
 
+fn deserialize_opt_decimal<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct DecimalVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for DecimalVisitor {
+        type Value = Option<String>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a string, number, or null")
+        }
+
+        fn visit_none<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_some<D2>(self, d: D2) -> Result<Self::Value, D2::Error>
+        where
+            D2: serde::Deserializer<'de>,
+        {
+            d.deserialize_any(self)
+        }
+
+        fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+            Ok(Some(v.to_string()))
+        }
+
+        fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+            Ok(Some(v))
+        }
+
+        fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+            Ok(Some(v.to_string()))
+        }
+
+        fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+            Ok(Some(v.to_string()))
+        }
+
+        fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+            Ok(v.is_finite().then(|| v.to_string()))
+        }
+    }
+
+    deserializer.deserialize_option(DecimalVisitor)
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RawLlmOther {
     pub counterparty_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_opt_decimal")]
     pub amount: Option<String>,
 }
 
@@ -117,6 +170,7 @@ pub struct RawLlmDraft {
     pub event_type: Option<String>,
     pub occurred_on: Option<String>,
     pub description: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_opt_decimal")]
     pub amount: Option<String>,
     pub currency: Option<String>,
     pub account_id: Option<String>,
@@ -355,6 +409,7 @@ fn extract_date(
 
     // 2. Relative date keywords (longest first per language).
     let lower = text.to_lowercase();
+    let same_len = lower.len() == text.len();
     let relative: &[(&str, i64)] = &[
         ("hôm kia", 2),
         ("hôm qua", 1),
@@ -371,7 +426,7 @@ fn extract_date(
     ];
     for &(phrase, days_ago) in relative {
         if let Some(span) = find_term_span(&lower, phrase) {
-            return (today - Duration::days(days_ago), Some(span));
+            return (today - Duration::days(days_ago), same_len.then_some(span));
         }
     }
 
@@ -393,9 +448,9 @@ struct AmountCandidate {
 
 fn parse_currency_code(token: &str) -> Option<&'static str> {
     match token.to_ascii_lowercase().as_str() {
-        "krw" | "won" => Some("KRW"),
+        "krw" | "won" | "원" => Some("KRW"),
         "vnd" | "đồng" | "dong" | "đ" => Some("VND"),
-        "cny" | "rmb" | "yuan" => Some("CNY"),
+        "cny" | "rmb" | "yuan" | "元" | "块" => Some("CNY"),
         "usd" | "dollar" | "dollars" => Some("USD"),
         _ => None,
     }
@@ -417,6 +472,10 @@ fn parse_korean_amount(token: &str) -> Option<(i128, u128, u32, i128, bool)> {
     if !body.contains(['억', '만', '천', '백']) {
         let (w, f, fl) = parse_positive_decimal_parts(body)?;
         return has_won.then_some((w, f, fl, 1, true));
+    }
+    // Reject bare Korean scale words (`만`, `천`, `백`) unless paired with `원`/`₩` or digits.
+    if !has_won && !body.chars().any(|c| c.is_ascii_digit()) {
+        return None;
     }
 
     // Compound unit accumulator (integer only).
@@ -626,7 +685,7 @@ fn extract_amount(text: &str) -> Option<AmountCandidate> {
                     })
                     .to_lowercase();
                 if let Some(cur) = parse_currency_code(&clean_next) {
-                    if exp_cur.is_none() {
+                    if exp_cur.is_none() || exp_cur == Some(cur) {
                         exp_cur = Some(cur);
                         prio = 2;
                         span_end = next_end;
@@ -719,23 +778,35 @@ fn resolve_currency_and_account(
     (ctx.base_currency.clone(), None)
 }
 
+fn is_second_account_compatible(event_type: &str, kind: Kind) -> bool {
+    match event_type {
+        "card_payment" => kind == Kind::CreditCard,
+        "transfer" => matches!(kind, Kind::Bank | Kind::Cash | Kind::Wallet),
+        _ => false,
+    }
+}
+
 fn match_account_in_text<'a>(
     lower_text: &str,
     accounts: &'a [ContextAccount],
 ) -> Vec<&'a ContextAccount> {
     let mut sorted: Vec<&ContextAccount> = accounts.iter().collect();
     sorted.sort_by_key(|a| std::cmp::Reverse(a.name.len()));
-    let mut found = Vec::new();
+    let mut used_spans: Vec<(usize, usize)> = Vec::new();
+    let mut found: Vec<(usize, &'a ContextAccount)> = Vec::new();
     for acc in sorted {
         let needle = acc.name.trim().to_lowercase();
         if !needle.is_empty()
-            && !found.iter().any(|f: &&ContextAccount| f.id == acc.id)
-            && find_term_span(lower_text, &needle).is_some()
+            && !found.iter().any(|(_, f)| f.id == acc.id)
+            && let Some(span) = find_term_span(lower_text, &needle)
+            && !used_spans.iter().any(|&(s, e)| span.0 < e && s < span.1)
         {
-            found.push(acc);
+            used_spans.push(span);
+            found.push((span.0, acc));
         }
     }
-    found
+    found.sort_by_key(|(pos, _)| *pos);
+    found.into_iter().map(|(_, acc)| acc).collect()
 }
 
 fn match_person_in_text<'a>(
@@ -1043,6 +1114,7 @@ pub fn parse_local(text: &str, ctx: &ParseContext) -> ParseResult {
 
     // 2. Detect split/pay-for phrases and clear them before scanning amounts (so `chia 2` is not an amount).
     let lower_full = text_without_date.to_lowercase();
+    let same_len = lower_full.len() == text_without_date.len();
     let split_span = has_any(
         &lower_full,
         &[
@@ -1077,7 +1149,11 @@ pub fn parse_local(text: &str, ctx: &ParseContext) -> ParseResult {
         ],
     );
 
-    let mut scan_for_amount = text_without_date.clone();
+    let mut scan_for_amount = if same_len {
+        text_without_date.clone()
+    } else {
+        lower_full.clone()
+    };
     if let Some((s, e)) = split_span
         && scan_for_amount.is_char_boundary(s)
         && scan_for_amount.is_char_boundary(e)
@@ -1086,7 +1162,7 @@ pub fn parse_local(text: &str, ctx: &ParseContext) -> ParseResult {
     }
 
     let amount_cand = extract_amount(&scan_for_amount);
-    if let Some(ref c) = amount_cand {
+    if same_len && let Some(ref c) = amount_cand {
         remove.push(c.span);
     }
 
@@ -1295,15 +1371,23 @@ pub fn normalize_llm(raw: RawLlmDraft, fallback_text: &str, ctx: &ParseContext) 
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(tok) => match resolve_account(tok, &ctx.accounts) {
-            Some(acc) if Some(acc.id) != account_id && acc.currency == currency => Some(acc.id),
-            Some(_) => None,
-            None => {
-                push_warning(&mut warnings, ParseWarning::UnknownAccount);
-                None
+        Some(tok) if matches!(event_type.as_str(), "transfer" | "card_payment") => {
+            match resolve_account(tok, &ctx.accounts) {
+                Some(acc)
+                    if Some(acc.id) != account_id
+                        && acc.currency == currency
+                        && is_second_account_compatible(&event_type, acc.kind) =>
+                {
+                    Some(acc.id)
+                }
+                Some(_) => None,
+                None => {
+                    push_warning(&mut warnings, ParseWarning::UnknownAccount);
+                    None
+                }
             }
-        },
-        None => None,
+        }
+        _ => None,
     };
 
     let mut counterparty_id = match raw
@@ -1722,5 +1806,118 @@ mod tests {
         );
         assert!(bad_split.draft.others.is_empty());
         assert!(bad_split.warnings.contains(&ParseWarning::InvalidSplit));
+    }
+
+    #[test]
+    fn raw_llm_accepts_json_numbers_and_checks_second_account_kind() {
+        let mut c = ctx();
+        c.accounts.push(ContextAccount {
+            id: Uuid::from_u128(6),
+            name: "Shinhan Bank".into(),
+            kind: Kind::Bank,
+            currency: "KRW".into(),
+        });
+
+        // Integer & decimal JSON numbers deserialize cleanly and convert without floats.
+        let int_raw: RawLlmDraft = serde_json::from_str(
+            r#"{"type":"shared_expense","amount":60000,"currency":"KRW","account_id":"1","others":[{"counterparty_id":"Minh","amount":30000}]}"#,
+        )
+        .unwrap();
+        let int_res = normalize_llm(int_raw, "BBQ", &c);
+        assert_eq!(int_res.draft.amount_minor, Some(60_000));
+        assert_eq!(int_res.draft.others[0].amount_minor, 30_000);
+
+        let dec_raw: RawLlmDraft =
+            serde_json::from_str(r#"{"type":"expense","amount":12.5,"currency":"USD"}"#).unwrap();
+        let dec_res = normalize_llm(dec_raw, "Coffee", &c);
+        assert_eq!(dec_res.draft.amount_minor, Some(1_250));
+
+        // Wrong kind for second_account_id is dropped.
+        let bad_card = normalize_llm(
+            RawLlmDraft {
+                event_type: Some("card_payment".into()),
+                amount: Some("50000".into()),
+                currency: Some("KRW".into()),
+                account_id: Some(Uuid::from_u128(1).to_string()),
+                second_account_id: Some(Uuid::from_u128(6).to_string()),
+                ..Default::default()
+            },
+            "pay card",
+            &c,
+        );
+        assert_eq!(bad_card.draft.second_account_id, None);
+
+        let bad_transfer = normalize_llm(
+            RawLlmDraft {
+                event_type: Some("transfer".into()),
+                amount: Some("50000".into()),
+                currency: Some("KRW".into()),
+                account_id: Some(Uuid::from_u128(1).to_string()),
+                second_account_id: Some(Uuid::from_u128(2).to_string()),
+                ..Default::default()
+            },
+            "transfer",
+            &c,
+        );
+        assert_eq!(bad_transfer.draft.second_account_id, None);
+
+        let extra_second = normalize_llm(
+            RawLlmDraft {
+                event_type: Some("expense".into()),
+                amount: Some("1000".into()),
+                currency: Some("KRW".into()),
+                account_id: Some(Uuid::from_u128(1).to_string()),
+                second_account_id: Some(Uuid::from_u128(6).to_string()),
+                ..Default::default()
+            },
+            "snack",
+            &c,
+        );
+        assert_eq!(extra_second.draft.second_account_id, None);
+    }
+
+    #[test]
+    fn local_parser_review_regressions() {
+        let mut c = ctx();
+        c.accounts.push(ContextAccount {
+            id: Uuid::from_u128(6),
+            name: "Shinhan Bank".into(),
+            kind: Kind::Bank,
+            currency: "KRW".into(),
+        });
+
+        // Transfer preserves appearance order even when destination name is longer than source.
+        let tr = parse_local("transfer 100000 Woori to Shinhan Bank", &c);
+        assert_eq!(tr.draft.event_type, "transfer");
+        assert_eq!(tr.draft.account_id, Some(Uuid::from_u128(1)));
+        assert_eq!(tr.draft.second_account_id, Some(Uuid::from_u128(6)));
+
+        // Bare Korean unit does not override the real amount; spaced symbols keep currency.
+        assert_eq!(parse_local("만 5000", &c).draft.amount_minor, Some(5_000));
+        let manwon = parse_local("만원", &c);
+        assert_eq!(manwon.draft.amount_minor, Some(10_000));
+        assert_eq!(manwon.draft.currency, "KRW");
+        let spaced_ko = parse_local("점심 9500 원", &c);
+        assert_eq!(spaced_ko.draft.amount_minor, Some(9_500));
+        assert_eq!(spaced_ko.draft.currency, "KRW");
+        let spaced_zh = parse_local("午饭 25 元", &c);
+        assert_eq!(spaced_zh.draft.amount_minor, Some(2_500));
+        assert_eq!(spaced_zh.draft.currency, "CNY");
+
+        // Unicode length-changing lowercase keeps original description intact.
+        let uni = parse_local("İstanbul yesterday 5000", &c);
+        assert_eq!(uni.draft.occurred_on, date!(2026 - 03 - 09));
+        assert_eq!(uni.draft.amount_minor, Some(5_000));
+        assert!(
+            uni.draft.description.contains("İstanbul"),
+            "{}",
+            uni.draft.description
+        );
+
+        // Trailing matching currency token is stripped from description.
+        let rent = parse_local("tiền nhà 1.5tr VND", &c);
+        assert_eq!(rent.draft.amount_minor, Some(1_500_000));
+        assert_eq!(rent.draft.currency, "VND");
+        assert_eq!(rent.draft.description, "tiền nhà");
     }
 }

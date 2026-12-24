@@ -356,7 +356,7 @@ async fn daily_quota_exhaustion_skips_provider_and_falls_back(pool: PgPool) {
     mock.responses.lock().unwrap().push(chat_json_reply(json!({
         "type": "expense",
         "description": "Coffee",
-        "amount": "4500",
+        "amount": 4500,
         "currency": "KRW"
     })));
     let url = start_mock_ai(mock.clone()).await;
