@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["parse_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/to-confirm": {
         parameters: {
             query?: never;
@@ -1296,6 +1312,41 @@ export interface components {
             /** @example 190.5 */
             rate: string;
             to: string;
+        };
+        ParseEntryRequest: {
+            text: string;
+        };
+        ParseResult: {
+            draft: components["schemas"]["ParsedDraft"];
+            source: components["schemas"]["ParseSource"];
+            warnings: components["schemas"]["ParseWarning"][];
+        };
+        /** @enum {string} */
+        ParseSource: "ai" | "local";
+        /** @enum {string} */
+        ParseWarning: "ai_unavailable" | "quota_reached" | "no_amount_found" | "ambiguous_currency_account" | "unknown_account" | "unknown_person" | "date_in_future" | "invalid_split";
+        ParsedDraft: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** Format: int64 */
+            amount_minor?: number | null;
+            category_key?: string | null;
+            /** Format: uuid */
+            counterparty_id?: string | null;
+            currency: string;
+            description: string;
+            /** Format: date */
+            occurred_on: string;
+            others: components["schemas"]["ParsedOtherShare"][];
+            /** Format: uuid */
+            second_account_id?: string | null;
+            type: string;
+        };
+        ParsedOtherShare: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            counterparty_id: string;
         };
         PayBill: {
             /** Format: uuid */
@@ -3172,6 +3223,93 @@ export interface operations {
             };
             /** @description validation */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    parse_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParseEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Prefill draft parsed via AI or local fallback */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParseResult"];
+                };
+            };
+            /** @description invalid_body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

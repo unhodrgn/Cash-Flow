@@ -12,6 +12,7 @@ pub(crate) mod import;
 pub(crate) mod me;
 pub(crate) mod notifications;
 pub(crate) mod oauth;
+pub(crate) mod parse;
 pub(crate) mod rates;
 pub(crate) mod reports;
 
@@ -54,6 +55,7 @@ pub fn router() -> Router<AppState> {
         .route("/accounts", get(accounts::list).post(accounts::create))
         .route("/accounts/{id}", patch(accounts::update))
         .route("/entries", get(entries::list).post(entries::create))
+        .route("/entries/parse", post(parse::parse_entry))
         .route("/entries/to-confirm", get(entries::to_confirm))
         .route("/entries/{id}", get(entries::get).put(entries::update))
         .route("/entries/{id}/void", post(entries::void))

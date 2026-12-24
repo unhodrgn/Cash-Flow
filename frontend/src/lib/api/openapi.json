@@ -2188,6 +2188,106 @@
         }
       }
     },
+    "/api/v1/entries/parse": {
+      "post": {
+        "tags": [
+          "parse"
+        ],
+        "operationId": "parse_entry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParseEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Prefill draft parsed via AI or local fallback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/to-confirm": {
       "get": {
         "tags": [
@@ -6211,6 +6311,142 @@
           },
           "to": {
             "type": "string"
+          }
+        }
+      },
+      "ParseEntryRequest": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ParseResult": {
+        "type": "object",
+        "required": [
+          "source",
+          "draft",
+          "warnings"
+        ],
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/ParsedDraft"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ParseSource"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParseWarning"
+            }
+          }
+        }
+      },
+      "ParseSource": {
+        "type": "string",
+        "enum": [
+          "ai",
+          "local"
+        ]
+      },
+      "ParseWarning": {
+        "type": "string",
+        "enum": [
+          "ai_unavailable",
+          "quota_reached",
+          "no_amount_found",
+          "ambiguous_currency_account",
+          "unknown_account",
+          "unknown_person",
+          "date_in_future",
+          "invalid_split"
+        ]
+      },
+      "ParsedDraft": {
+        "type": "object",
+        "required": [
+          "type",
+          "occurred_on",
+          "description",
+          "currency",
+          "others"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "category_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counterparty_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParsedOtherShare"
+            }
+          },
+          "second_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "ParsedOtherShare": {
+        "type": "object",
+        "required": [
+          "counterparty_id",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

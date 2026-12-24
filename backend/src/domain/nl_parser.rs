@@ -1254,6 +1254,7 @@ pub fn normalize_llm(raw: RawLlmDraft, fallback_text: &str, ctx: &ParseContext) 
         .map(|c| c.trim().to_ascii_uppercase())
         .filter(|c| minor_unit(c).is_some());
 
+    let mut unknown_account = false;
     let matched_account = match raw
         .account_id
         .as_deref()
@@ -1263,6 +1264,7 @@ pub fn normalize_llm(raw: RawLlmDraft, fallback_text: &str, ctx: &ParseContext) 
         Some(tok) => match resolve_account(tok, &ctx.accounts) {
             Some(acc) => Some(acc),
             None => {
+                unknown_account = true;
                 push_warning(&mut warnings, ParseWarning::UnknownAccount);
                 None
             }
@@ -1270,13 +1272,22 @@ pub fn normalize_llm(raw: RawLlmDraft, fallback_text: &str, ctx: &ParseContext) 
         None => None,
     };
 
-    let (currency, account_id) = resolve_currency_and_account(
-        &event_type,
-        explicit_currency.as_deref(),
-        matched_account.as_ref(),
-        ctx,
-        &mut warnings,
-    );
+    let (currency, account_id) = if unknown_account {
+        (
+            explicit_currency
+                .clone()
+                .unwrap_or_else(|| ctx.base_currency.clone()),
+            None,
+        )
+    } else {
+        resolve_currency_and_account(
+            &event_type,
+            explicit_currency.as_deref(),
+            matched_account.as_ref(),
+            ctx,
+            &mut warnings,
+        )
+    };
 
     let second_account_id = match raw
         .second_account_id
