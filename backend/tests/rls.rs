@@ -252,3 +252,182 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
             .contains(&("rls_probe".to_string(), false))
     );
 }
+
+#[sqlx::test]
+async fn rls_isolates_linked_splits_and_locks_identity(pool: PgPool) {
+    let state = common::state(&pool).await;
+    let a = common::User::new(&state, &pool, "a@x.com").await;
+    let b = common::User::new(&state, &pool, "b@x.com").await;
+    let c = common::User::new(&state, &pool, "c@x.com").await;
+    let a_id = common::uuid(&a.get("/api/v1/me").await["id"]);
+    let b_id = common::uuid(&b.get("/api/v1/me").await["id"]);
+    let c_id = common::uuid(&c.get("/api/v1/me").await["id"]);
+
+    // Verify all 3 linked-split tables have ENABLE + FORCE RLS.
+    let flags: Vec<(String, bool, bool)> = sqlx::query_as(
+        "SELECT relname::text, relrowsecurity, relforcerowsecurity
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public'
+           AND relname IN ('counterparty_link_invites', 'counterparty_links', 'split_proposals')
+         ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        flags,
+        vec![
+            ("counterparty_link_invites".into(), true, true),
+            ("counterparty_links".into(), true, true),
+            ("split_proposals".into(), true, true),
+        ]
+    );
+
+    let a_cp = common::uuid(&a.person("Minh").await);
+    let b_cp = common::uuid(&b.person("Long").await);
+    let b_archived = common::uuid(&b.person("Old").await);
+    let (st, _) = b
+        .call(
+            "PATCH",
+            &format!("/api/v1/counterparties/{b_archived}"),
+            Some(serde_json::json!({ "archived": true })),
+        )
+        .await;
+    assert_eq!(st, axum::http::StatusCode::OK);
+
+    let a_bank = a.bank().await;
+    let a_entry = common::uuid(
+        &a.saved(common::event(
+            "pay_for",
+            serde_json::json!({ "from": a_bank, "counterparty_id": a_cp, "amount": common::krw(30_000) }),
+        ))
+        .await["id"],
+    );
+
+    // A creates a link invite.
+    let code_hash = [7u8; 32];
+    let mut tx_a = user_tx(&state.pool, a_id).await.unwrap();
+    sqlx::query(
+        "INSERT INTO counterparty_link_invites (code_hash, sender_user_id, sender_counterparty_id, expires_at)
+         VALUES ($1, $2, $3, now() + interval '7 days')",
+    )
+    .bind(&code_hash[..])
+    .bind(a_id)
+    .bind(a_cp)
+    .execute(&mut *tx_a)
+    .await
+    .unwrap();
+    tx_a.commit().await.unwrap();
+
+    // Self-link is rejected.
+    let mut tx_a = user_tx(&state.pool, a_id).await.unwrap();
+    let err = sqlx::query("SELECT accept_counterparty_link_invite($1, $2)")
+        .bind(&code_hash[..])
+        .bind(a_cp)
+        .execute(&mut *tx_a)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("link_invite_invalid"), "{err}");
+
+    // Archived counterparty is rejected.
+    let mut tx_b = user_tx(&state.pool, b_id).await.unwrap();
+    let err = sqlx::query("SELECT accept_counterparty_link_invite($1, $2)")
+        .bind(&code_hash[..])
+        .bind(b_archived)
+        .execute(&mut *tx_b)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("archived"), "{err}");
+
+    // Valid accept links A and B.
+    let mut tx_b = user_tx(&state.pool, b_id).await.unwrap();
+    let _link_id: Uuid = sqlx::query_scalar("SELECT accept_counterparty_link_invite($1, $2)")
+        .bind(&code_hash[..])
+        .bind(b_cp)
+        .fetch_one(&mut *tx_b)
+        .await
+        .unwrap();
+    tx_b.commit().await.unwrap();
+
+    // Reusing the invite fails.
+    let mut tx_b = user_tx(&state.pool, b_id).await.unwrap();
+    let err = sqlx::query("SELECT accept_counterparty_link_invite($1, $2)")
+        .bind(&code_hash[..])
+        .bind(b_cp)
+        .execute(&mut *tx_b)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("link_invite_invalid"), "{err}");
+
+    // A creates a proposal and sends notification to B.
+    let mut tx_a = user_tx(&state.pool, a_id).await.unwrap();
+    let proposal_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO split_proposals
+             (sender_user_id, sender_entry_id, sender_counterparty_id,
+              recipient_user_id, recipient_counterparty_id, proposed_kind,
+              occurred_on, description, amount_minor, currency)
+         VALUES ($1, $2, $3, $4, $5, 'expense_paid_by_friend', '2026-03-01', 'Dinner', 30000, 'KRW')
+         RETURNING id",
+    )
+    .bind(a_id)
+    .bind(a_entry)
+    .bind(a_cp)
+    .bind(b_id)
+    .bind(b_cp)
+    .fetch_one(&mut *tx_a)
+    .await
+    .unwrap();
+    sqlx::query("SELECT notify_split_recipient($1, 'split_received', $2, $3)")
+        .bind(proposal_id)
+        .bind(format!("split_received:{proposal_id}:1"))
+        .bind(serde_json::json!({ "proposal_id": proposal_id }))
+        .execute(&mut *tx_a)
+        .await
+        .unwrap();
+    tx_a.commit().await.unwrap();
+
+    // Sender cannot force status='accepted'.
+    let mut tx_a = user_tx(&state.pool, a_id).await.unwrap();
+    let err = sqlx::query("UPDATE split_proposals SET status = 'accepted' WHERE id = $1")
+        .bind(proposal_id)
+        .execute(&mut *tx_a)
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(err), "42501");
+
+    // Recipient cannot rewrite sender snapshot or identity columns.
+    for sql in [
+        "UPDATE split_proposals SET amount_minor = 1 WHERE id = $1",
+        "UPDATE split_proposals SET sender_user_id = recipient_user_id WHERE id = $1",
+    ] {
+        let mut wtx = user_tx(&state.pool, b_id).await.unwrap();
+        let err = sqlx::query(sql)
+            .bind(proposal_id)
+            .execute(&mut *wtx)
+            .await
+            .unwrap_err();
+        assert_eq!(sqlstate(err), "42501", "{sql}");
+    }
+
+    // Third user C sees 0 rows in all 3 tables and cannot spoof notifications.
+    let mut tx_c = user_tx(&state.pool, c_id).await.unwrap();
+    for table in [
+        "counterparty_link_invites",
+        "counterparty_links",
+        "split_proposals",
+    ] {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+                .fetch_one(&mut *tx_c)
+                .await
+                .unwrap();
+        assert_eq!(n, 0, "{table} leaked to user C");
+    }
+    let err =
+        sqlx::query("SELECT notify_split_recipient($1, 'split_voided', 'spoof', '{}'::jsonb)")
+            .bind(proposal_id)
+            .execute(&mut *tx_c)
+            .await
+            .unwrap_err();
+    assert_eq!(sqlstate(err), "42501");
+}

@@ -11,6 +11,7 @@ pub mod input;
 pub mod nl_parser;
 pub mod notifications;
 pub mod receipt;
+pub mod splits;
 
 use std::collections::HashMap;
 

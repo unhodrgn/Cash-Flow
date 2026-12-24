@@ -90,7 +90,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .await;
     assert_eq!(st, StatusCode::CREATED);
 
-    let _person = a.person("Minh").await;
+    let a_person = a.person("Minh").await;
 
     // Purchase -> edit (creates audit_log 'edit') -> refund (creates entry_links).
     let purchase = a.saved(lunch(&bank, krw(50_000))).await;
@@ -198,7 +198,47 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
 
     // User B also has data across all ledger and planning tables that must remain untouched.
     let b_bank = b.bank().await;
+    let b_person = b.person("Long").await;
     let b_entry = b.saved(lunch(&b_bank, krw(12_000))).await;
+
+    // Linked-split rows between A and B (plus an extra invite from A).
+    let code_used = [0x11u8; 32];
+    let code_pending = [0x22u8; 32];
+    sqlx::query(
+        "INSERT INTO counterparty_link_invites (code_hash, sender_user_id, sender_counterparty_id, expires_at)
+         VALUES ($1, $2, $3, now() + interval '7 days'), ($4, $2, $3, now() + interval '7 days')",
+    )
+    .bind(&code_used[..])
+    .bind(a_id)
+    .bind(uuid(&a_person))
+    .bind(&code_pending[..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut b_tx = db::user_tx(&state.pool, b_id).await.unwrap();
+    let _: Uuid = sqlx::query_scalar("SELECT accept_counterparty_link_invite($1, $2)")
+        .bind(&code_used[..])
+        .bind(uuid(&b_person))
+        .fetch_one(&mut *b_tx)
+        .await
+        .unwrap();
+    b_tx.commit().await.unwrap();
+    sqlx::query(
+        "INSERT INTO split_proposals
+             (sender_user_id, sender_entry_id, sender_counterparty_id,
+              recipient_user_id, recipient_counterparty_id, recipient_entry_id,
+              proposed_kind, occurred_on, description, amount_minor, currency, status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'expense_paid_by_friend', '2026-03-01', 'Dinner', 12000, 'KRW', 'accepted')",
+    )
+    .bind(a_id)
+    .bind(uuid(&purchase["id"]))
+    .bind(uuid(&a_person))
+    .bind(b_id)
+    .bind(uuid(&b_person))
+    .bind(uuid(&b_entry["id"]))
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO budgets (user_id, category_key, currency, effective_month, amount_minor)
          VALUES ($1, 'food', 'KRW', '2026-03-01', 200000)",
@@ -275,6 +315,28 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     ] {
         assert_eq!(count_for_user(&pool, table, a_id).await, 0, "{table}");
     }
+    let a_invites: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM counterparty_link_invites WHERE sender_user_id = $1",
+    )
+    .bind(a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let a_links: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM counterparty_links WHERE user_a_id = $1 OR user_b_id = $1",
+    )
+    .bind(a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let a_proposals: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM split_proposals WHERE sender_user_id = $1 OR recipient_user_id = $1",
+    )
+    .bind(a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((a_invites, a_links, a_proposals), (0, 0, 0));
 
     // Invite survives with created_by set to NULL.
     let created_by: Option<Uuid> =

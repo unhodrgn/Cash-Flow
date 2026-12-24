@@ -10,6 +10,7 @@ use super::{
     Money,
     bills::{BillDueState, classify_due},
     budgets::BudgetStatus,
+    splits::ProposedKind,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -46,6 +47,30 @@ pub enum NotificationPayload {
     DailyReminder {
         date: Date,
     },
+    SplitReceived {
+        proposal_id: Uuid,
+        version: i32,
+        sender_name: String,
+        proposed_kind: ProposedKind,
+        description: String,
+        amount: Money,
+        occurred_on: Date,
+    },
+    SplitUpdated {
+        proposal_id: Uuid,
+        version: i32,
+        sender_name: String,
+        proposed_kind: ProposedKind,
+        description: String,
+        amount: Money,
+        occurred_on: Date,
+    },
+    SplitVoided {
+        proposal_id: Uuid,
+        sender_name: String,
+        description: String,
+        amount: Money,
+    },
 }
 
 impl NotificationPayload {
@@ -56,6 +81,9 @@ impl NotificationPayload {
             Self::BudgetWarning { .. } => "budget_warning",
             Self::BudgetExceeded { .. } => "budget_exceeded",
             Self::DailyReminder { .. } => "daily_reminder",
+            Self::SplitReceived { .. } => "split_received",
+            Self::SplitUpdated { .. } => "split_updated",
+            Self::SplitVoided { .. } => "split_voided",
         }
     }
 
@@ -80,6 +108,17 @@ impl NotificationPayload {
                 ..
             } => format!("budget_exceeded:{category_key}:{}:{month}", budget.currency),
             Self::DailyReminder { date } => format!("daily_reminder:{date}"),
+            Self::SplitReceived {
+                proposal_id,
+                version,
+                ..
+            } => format!("split_received:{proposal_id}:{version}"),
+            Self::SplitUpdated {
+                proposal_id,
+                version,
+                ..
+            } => format!("split_updated:{proposal_id}:{version}"),
+            Self::SplitVoided { proposal_id, .. } => format!("split_voided:{proposal_id}"),
         }
     }
 }
@@ -349,5 +388,35 @@ mod tests {
             NotificationPayload::DailyReminder { date: d }.dedupe_key(),
             "daily_reminder:2026-03-10"
         );
+        let received = NotificationPayload::SplitReceived {
+            proposal_id: id,
+            version: 1,
+            sender_name: "Long".into(),
+            proposed_kind: ProposedKind::ExpensePaidByFriend,
+            description: "BBQ".into(),
+            amount: krw(30_000),
+            occurred_on: d,
+        };
+        assert_eq!(received.kind_str(), "split_received");
+        assert_eq!(received.dedupe_key(), format!("split_received:{id}:1"));
+        let updated = NotificationPayload::SplitUpdated {
+            proposal_id: id,
+            version: 2,
+            sender_name: "Long".into(),
+            proposed_kind: ProposedKind::ExpensePaidByFriend,
+            description: "BBQ".into(),
+            amount: krw(35_000),
+            occurred_on: d,
+        };
+        assert_eq!(updated.kind_str(), "split_updated");
+        assert_eq!(updated.dedupe_key(), format!("split_updated:{id}:2"));
+        let voided = NotificationPayload::SplitVoided {
+            proposal_id: id,
+            sender_name: "Long".into(),
+            description: "BBQ".into(),
+            amount: krw(35_000),
+        };
+        assert_eq!(voided.kind_str(), "split_voided");
+        assert_eq!(voided.dedupe_key(), format!("split_voided:{id}"));
     }
 }
