@@ -13,16 +13,7 @@
     <meta name="apple-mobile-web-app-title" content="Cash Flow" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Cash Flow</title>
-    <script>
-      // Apply the saved theme before first paint so dark mode does not flash light; ThemeProvider takes over after.
-      var theme = null
-      try {
-        theme = localStorage.getItem('cashflow.theme')
-      } catch (e) {}
-      if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
-        document.documentElement.classList.add('dark')
-      }
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

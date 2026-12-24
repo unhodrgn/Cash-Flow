@@ -875,3 +875,78 @@ async fn sender_updated_refund_guards_entry_void_pending_cancel_archive_preview_
     assert_eq!(err["error"]["code"], "rate_limited");
     assert!(headers.contains_key(header::RETRY_AFTER));
 }
+
+#[sqlx::test]
+async fn archiving_linked_counterparty_unlinks_and_stops_future_proposals(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let b = User::new(&state, &pool, "b@x.com").await;
+    let (a_cp, b_cp) = link_pair(&a, &b, "FriendB", "FriendA").await;
+    let a_cp_str = a_cp.as_str().unwrap();
+    let b_cp_str = b_cp.as_str().unwrap();
+
+    // Both sides show linked_display_name before archiving.
+    let a_people = a.get("/api/v1/counterparties").await;
+    assert_eq!(
+        a_people[0]["linked_display_name"].as_str(),
+        Some("Ann"),
+        "{a_people}"
+    );
+    let b_people = b.get("/api/v1/counterparties").await;
+    assert_eq!(
+        b_people[0]["linked_display_name"].as_str(),
+        Some("Ann"),
+        "{b_people}"
+    );
+
+    // Archiving A's counterparty removes the link for both users.
+    let (st, archived) = a
+        .call(
+            "PATCH",
+            &format!("/api/v1/counterparties/{a_cp_str}"),
+            Some(json!({ "archived": true })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{archived}");
+    assert_eq!(archived["archived"], true);
+    assert!(archived["linked_display_name"].is_null(), "{archived}");
+
+    let b_people_after = b.get("/api/v1/counterparties").await;
+    let b_row = b_people_after
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == b_cp_str)
+        .unwrap();
+    assert!(b_row["linked_display_name"].is_null(), "{b_row}");
+
+    // B's new pay_for entry for b_cp must NOT create a split proposal for A.
+    let b_bank = b
+        .create(
+            "/api/v1/accounts",
+            json!({
+                "name": "B Bank",
+                "kind": "bank",
+                "currency": "KRW",
+                "opened_on": "2026-01-01",
+                "opening_balance": krw(100_000),
+            }),
+        )
+        .await;
+    b.saved(json!({
+        "occurred_on": "2026-03-05",
+        "description": "Coffee after archive",
+        "type": "pay_for",
+        "from": b_bank,
+        "counterparty_id": b_cp,
+        "amount": krw(5_000),
+    }))
+    .await;
+    assert!(
+        splits_of(&a).await["incoming"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "archived link must not generate proposals"
+    );
+}

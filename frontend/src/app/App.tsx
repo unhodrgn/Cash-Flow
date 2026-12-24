@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
-import { startTransition, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -77,10 +77,9 @@ export default function App() {
     () =>
       onUnauthenticated(() => {
         if (!queryClient.getQueryData(['me'])) return
-        startTransition(() => {
-          queryClient.setQueryData(['me'], null)
-          void navigate('/login?error=unauthenticated', { replace: true })
-        })
+        queryClient.setQueryData(['session-ended'], true)
+        queryClient.setQueryData(['me'], null)
+        void navigate('/login?error=unauthenticated', { replace: true })
       }),
     [queryClient, navigate],
   )

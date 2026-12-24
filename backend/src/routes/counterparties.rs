@@ -130,6 +130,9 @@ pub async fn update(
     db::counterparties::update(&mut tx, id, name, archived)
         .await
         .map_err(name_in_use)?;
+    if archived {
+        db::splits::delete_link_for_counterparty(&mut tx, user.id, id).await?;
+    }
     let person = db::counterparties::get(&mut tx, id)
         .await?
         .ok_or_else(ApiError::not_found)?;

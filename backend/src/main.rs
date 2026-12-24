@@ -20,9 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Migrations run as the owner; the API itself runs as the non-owner cashflow_app.
     let owner_pool = pool_options().connect_lazy(&config.database_url)?;
-    if let Err(e) = sqlx::migrate!().run(&owner_pool).await {
-        tracing::error!(error = %e, "database migrations failed");
-    }
+    sqlx::migrate!().run(&owner_pool).await?;
     let pool = pool_options().connect_lazy(&config.app_database_url)?;
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;

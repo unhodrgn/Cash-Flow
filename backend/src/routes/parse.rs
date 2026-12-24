@@ -126,9 +126,6 @@ pub async fn parse_receipt(
     user: CurrentUser,
     ApiJson(req): ApiJson<ParseReceiptRequest>,
 ) -> Result<Json<ParseResult>, ApiError> {
-    let validated = validate_receipt_base64(&req.image_base64)?;
-    drop(req);
-
     if let Err(retry_after) = state.rate_limiter.check(
         &format!("parse_receipt:{}", user.id),
         RECEIPT_BURST_LIMIT,
@@ -137,6 +134,9 @@ pub async fn parse_receipt(
     ) {
         return Err(ApiError::rate_limited(retry_after));
     }
+
+    let validated = validate_receipt_base64(&req.image_base64)?;
+    drop(req);
 
     let Some(ai_cfg) = state.config.ai.as_ref() else {
         return Err(ApiError::service_unavailable("ai_not_configured"));

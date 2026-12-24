@@ -684,7 +684,7 @@ async fn receipt_body_limit_and_burst_rate_limit(pool: PgPool) {
         &state,
         "POST",
         "/api/v1/entries/parse-receipt",
-        Some(json!({ "image_base64": TINY_PNG_B64 })),
+        Some(json!({ "image_base64": "not-base64" })),
         Some(&b.cookie),
     )
     .await;

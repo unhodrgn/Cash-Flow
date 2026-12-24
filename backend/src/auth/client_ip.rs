@@ -3,6 +3,9 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use axum::http::HeaderMap;
 
 /// Behind Caddy (`trust_proxy`) the client is the first `X-Forwarded-For` entry; otherwise the peer.
+/// Assumes a single direct Caddy 2 reverse proxy (which overwrites client-supplied XFF when
+/// `trusted_proxies` is unset). If an upstream CDN/proxy is placed in front of Caddy, switch to
+/// reading its trusted client-IP header or the rightmost untrusted hop.
 pub fn client_ip(headers: &HeaderMap, peer: Option<SocketAddr>, trust_proxy: bool) -> IpAddr {
     trust_proxy
         .then(|| {
