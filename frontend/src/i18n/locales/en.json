@@ -35,7 +35,9 @@
     "exportCsv": "Export CSV spreadsheet",
     "importJson": "Import JSON backup",
     "importButton": "Import",
-    "importDone": "Import complete: {{imported}} imported, {{skipped}} skipped."
+    "importDone": "Import complete: {{imported}} imported, {{skipped}} skipped.",
+    "emailVerified": "Verified",
+    "emailUnverified": "Not verified"
   },
   "notFound": {
     "title": "Page not found"
@@ -52,6 +54,24 @@
     "inviteCode": "Invite code",
     "continueWith": "Continue with {{provider}}",
     "noAccount": "No account? You need an invite code.",
+    "noAccountPublic": "No account?",
+    "forgotPassword": "Forgot password?",
+    "forgotPasswordTitle": "Forgot password",
+    "forgotPasswordHint": "Enter the email on your account and we'll send a reset link if email delivery is enabled.",
+    "forgotPasswordSubmit": "Send reset link",
+    "forgotPasswordSent": "If an account exists for that email, a password reset link has been sent.",
+    "resetPasswordTitle": "Reset password",
+    "resetPasswordSubmit": "Save new password",
+    "newPassword": "New password",
+    "resetToken": "Reset token",
+    "passwordResetDone": "Your password has been updated. Please log in.",
+    "verifyEmailTitle": "Verify email",
+    "verifyEmailHint": "Click the button below to confirm your email address.",
+    "verifyEmailButton": "Verify email",
+    "verifyEmailDone": "Your email address has been verified.",
+    "verifyBanner": "Please verify your email address so you can recover your account if needed.",
+    "resendVerification": "Resend verification email",
+    "verificationSent": "Verification email sent. Check your inbox.",
     "baseCurrency": "Currency"
   },
   "errors": {
@@ -88,6 +108,9 @@
     "link_invite_invalid": "This link invite is invalid, expired, or already used.",
     "already_linked": "This person is already linked to a Cash Flow account.",
     "split_invalid_state": "This shared entry has already been updated. Please refresh and try again.",
+    "token_invalid": "This link is invalid, expired, or already used.",
+    "email_not_configured": "Email delivery is not enabled on this server.",
+    "email_unavailable": "Couldn't send the email right now. Please try again later.",
     "stale": "Couldn't load the latest numbers. These may be out of date."
   },
   "fieldErrors": {
@@ -375,13 +398,13 @@
   },
   "privacy": {
     "title": "Privacy notice",
-    "intro": "Cash Flow is a private, invite-only personal finance ledger for friends. Here is how your data is stored, protected, and controlled.",
+    "intro": "Cash Flow is a personal finance ledger (invite-only or public depending on server settings). Here is how your data is stored, protected, and controlled.",
     "storedTitle": "What is stored",
     "storedBody": "We store your profile (display name, email if provided, language, base currency, and time zone), accounts, entries, categories, people, and any exchange rates you enter yourself. Passwords are stored only as Argon2id hashes, and session cookies only as SHA-256 hashes.",
     "accessTitle": "Who can access your data",
     "accessBody": "There is no end-to-end encryption. Because the database runs on our server, the administrator can technically read stored data. By policy, the administrator does not read users' ledgers and only inspects technical issues if you ask. Between users, PostgreSQL Row Level Security isolates each ledger so another user cannot read or change your data.",
     "thirdPartiesTitle": "Third parties and backups",
-    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When AI quick-entry parsing is enabled, only the sentence you type, today's date, and your open account, category, and person names are sent to the configured AI provider (never balances, past entries, email, or display name). When receipt scanning is used, the uploaded photo is sent to the configured AI provider for in-memory analysis and discarded immediately — it is never saved on the server. When you explicitly link a counterparty with another Cash Flow user, only your display name and the shared entry's date, description, amount, currency, and type are shared — never balances, bank accounts, categories, email, or private entries. Encrypted database backups are stored off-server solely to restore service if something fails.",
+    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. When transactional email is enabled, Resend receives only your email address and a one-time verification or password-reset link (never ledger data or your display name). Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When AI quick-entry parsing is enabled, only the sentence you type, today's date, and your open account, category, and person names are sent to the configured AI provider (never balances, past entries, email, or display name). When receipt scanning is used, the uploaded photo is sent to the configured AI provider for in-memory analysis and discarded immediately — it is never saved on the server. When you explicitly link a counterparty with another Cash Flow user, only your display name and the shared entry's date, description, amount, currency, and type are shared — never balances, bank accounts, categories, email, or private entries. Encrypted database backups are stored off-server solely to restore service if something fails.",
     "controlTitle": "Your control",
     "controlBody": "Your data belongs to you. You can export your ledger and permanently delete your account along with all of its data from Settings.",
     "backToLogin": "Back to log in",

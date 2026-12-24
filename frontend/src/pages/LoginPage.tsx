@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
 import { OAuthButtons } from '@/features/auth/OAuthButtons'
 import { safeNextPath } from '@/features/auth/safeNextPath'
+import { useAuthConfig } from '@/features/auth/useAuthConfig'
 import { useMe } from '@/features/auth/useMe'
 import { useAuthSubmit } from '@/features/auth/useAuthSubmit'
 import { api } from '@/lib/api/client'
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
   const { data: me } = useMe()
+  const config = useAuthConfig()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const next = safeNextPath(params.get('next'))
@@ -28,6 +30,7 @@ export default function LoginPage() {
   const message = error
     ? t(error)
     : oauthCode && t(`errors.${oauthCode}`, { provider, defaultValue: t('errors.unknown') })
+  const resetDone = !message && params.get('reset') === '1'
 
   if (me) return <Navigate to={next} replace />
 
@@ -42,6 +45,11 @@ export default function LoginPage() {
             {message}
           </p>
         )}
+        {resetDone && (
+          <p role="status" className="text-sm">
+            {t('auth.passwordResetDone')}
+          </p>
+        )}
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <Field label={t('auth.password')} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -49,9 +57,15 @@ export default function LoginPage() {
             {t('auth.login')}
           </Button>
         </form>
+        {config.email_enabled && (
+          <p className="text-sm text-muted-foreground">
+            <Link to="/forgot-password" className="underline">{t('auth.forgotPassword')}</Link>
+          </p>
+        )}
         <OAuthButtons />
         <p className="text-sm text-muted-foreground">
-          {t('auth.noAccount')} <Link to="/signup" className="underline">{t('auth.signup')}</Link>
+          {config.signup_mode === 'public' ? t('auth.noAccountPublic') : t('auth.noAccount')}{' '}
+          <Link to="/signup" className="underline">{t('auth.signup')}</Link>
         </p>
         <p className="text-sm text-muted-foreground">
           <Link to="/privacy" className="underline">{t('privacy.title')}</Link>

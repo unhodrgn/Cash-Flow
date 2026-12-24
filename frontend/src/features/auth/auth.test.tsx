@@ -16,7 +16,7 @@ const fetchMock = vi.hoisted(() => {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-const me = { id: 'u1', display_name: 'Minh', email: 'a@b.co', locale: 'ko', base_currency: 'KRW', timezone: 'Asia/Seoul', daily_reminder_enabled: false, daily_reminder_hour: 20, has_password: true, identities: [] }
+const me = { id: 'u1', display_name: 'Minh', email: 'a@b.co', email_verified: true, locale: 'ko', base_currency: 'KRW', timezone: 'Asia/Seoul', daily_reminder_enabled: false, daily_reminder_hour: 20, has_password: true, identities: [] }
 
 /** Routes a fetch by "METHOD /path" to a response. */
 function serve(handlers: Record<string, () => Response>) {

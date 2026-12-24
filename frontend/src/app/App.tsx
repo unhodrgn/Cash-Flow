@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { useAuthConfig } from '@/features/auth/useAuthConfig'
 import { useMe } from '@/features/auth/useMe'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { api, onUnauthenticated } from '@/lib/api/client'
+import { errorKey } from '@/lib/api/errors'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 import { Nav } from './Nav'
@@ -42,6 +44,46 @@ function LogoutButton() {
   )
 }
 
+function VerifyEmailBanner() {
+  const { t } = useTranslation()
+  const { data: me } = useMe()
+  const shouldCheck = !!me && !!me.email && !me.email_verified
+  const config = useAuthConfig(shouldCheck)
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState<string>()
+
+  if (!shouldCheck || !config.email_enabled) return null
+
+  async function resend() {
+    setBusy(true)
+    setSent(false)
+    setError(undefined)
+    try {
+      const { error, response } = await api.POST('/api/v1/auth/resend-verification')
+      if (response.ok) setSent(true)
+      else setError(errorKey(error))
+    } catch {
+      setError('errors.unknown')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+      <div className="flex flex-col gap-0.5">
+        <span>{t('auth.verifyBanner')}</span>
+        {sent && <span role="status" className="text-xs text-muted-foreground">{t('auth.verificationSent')}</span>}
+        {error && <span role="alert" className="text-xs text-destructive">{t(error)}</span>}
+      </div>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void resend()}>
+        {t('auth.resendVerification')}
+      </Button>
+    </div>
+  )
+}
+
 export default function App() {
   const { t } = useTranslation()
   const [queryClient] = useState(() => new QueryClient())
@@ -75,6 +117,7 @@ export default function App() {
         <Nav />
         {/* On a phone the page ends above the fixed bar. */}
         <main className="mx-auto max-w-3xl p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4">
+          <VerifyEmailBanner />
           <Outlet />
         </main>
       </div>

@@ -9,6 +9,7 @@ import { ExportSection } from '@/features/data/ExportSection'
 import { Field } from '@/features/auth/Field'
 import { oauthStartUrl } from '@/features/auth/oauthUrl'
 import { SelectField } from '@/features/auth/SelectField'
+import { useAuthConfig } from '@/features/auth/useAuthConfig'
 import { useMe } from '@/features/auth/useMe'
 import { changeLocale, locales, type Locale } from '@/i18n'
 import { currencies, localeNames } from '@/i18n/options'
@@ -131,8 +132,27 @@ export default function SettingsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { data: me } = useMe()
+  const authConfig = useAuthConfig(!!me && !!me.email && !me.email_verified)
   const [savedKey, setSavedKey] = useState<string>()
+  const [resendBusy, setResendBusy] = useState(false)
+  const [resendSent, setResendSent] = useState(false)
+  const [resendError, setResendError] = useState<string>()
   if (!me) return null // RequireAuth guards this page
+
+  async function resendVerification() {
+    setResendBusy(true)
+    setResendSent(false)
+    setResendError(undefined)
+    try {
+      const { error, response } = await api.POST('/api/v1/auth/resend-verification')
+      if (response.ok) setResendSent(true)
+      else setResendError(errorKey(error))
+    } catch {
+      setResendError('errors.unknown')
+    } finally {
+      setResendBusy(false)
+    }
+  }
 
   async function logoutAll() {
     try {
@@ -151,6 +171,26 @@ export default function SettingsPage() {
       <CardContent className="flex flex-col gap-6">
         <Notice />
         <SettingsForm saved={savedKey === formKey(me)} setSavedKey={setSavedKey} key={formKey(me)} me={me} />
+        {me.email && (
+          <section className="flex flex-col gap-2">
+            <h2 className="font-medium">{t('auth.email')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="wrap-anywhere">{me.email}</span>
+              <span className="text-muted-foreground">
+                {me.email_verified ? t('settings.emailVerified') : t('settings.emailUnverified')}
+              </span>
+            </div>
+            {!me.email_verified && authConfig.email_enabled && (
+              <div className="flex flex-col gap-1">
+                <Button type="button" variant="outline" size="sm" disabled={resendBusy} onClick={() => void resendVerification()}>
+                  {t('auth.resendVerification')}
+                </Button>
+                {resendSent && <p role="status" className="text-xs text-muted-foreground">{t('auth.verificationSent')}</p>}
+                {resendError && <p role="alert" className="text-xs text-destructive">{t(resendError)}</p>}
+              </div>
+            )}
+          </section>
+        )}
         <section className="flex flex-col gap-2">
           <h2 className="font-medium">{t('settings.linkedLogins')}</h2>
           {providers.map((p) => (

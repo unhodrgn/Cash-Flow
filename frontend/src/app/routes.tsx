@@ -9,6 +9,7 @@ import CategoriesPage from '@/pages/CategoriesPage'
 import EntriesPage from '@/pages/EntriesPage'
 import EntryPage from '@/pages/EntryPage'
 import ForecastPage from '@/pages/ForecastPage'
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
 import HomePage from '@/pages/HomePage'
 import LinkPersonPage from '@/pages/LinkPersonPage'
 import LoginPage from '@/pages/LoginPage'
@@ -20,10 +21,12 @@ import PeoplePage from '@/pages/PeoplePage'
 import PersonPage from '@/pages/PersonPage'
 import PrivacyPage from '@/pages/PrivacyPage'
 import RatesPage from '@/pages/RatesPage'
+import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SignupPage from '@/pages/SignupPage'
 import SpendingPage from '@/pages/SpendingPage'
 import SplitsPage from '@/pages/SplitsPage'
+import VerifyEmailPage from '@/pages/VerifyEmailPage'
 import App from './App'
 
 export const routes = [
@@ -40,6 +43,9 @@ export const routes = [
       },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
       { path: 'privacy', element: <PrivacyPage /> },
       {
         path: 'notifications',

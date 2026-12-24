@@ -35,7 +35,9 @@
     "exportCsv": "导出 CSV 表格",
     "importJson": "导入 JSON 备份",
     "importButton": "导入",
-    "importDone": "导入完成：已导入 {{imported}} 条，跳过 {{skipped}} 条。"
+    "importDone": "导入完成：已导入 {{imported}} 条，跳过 {{skipped}} 条。",
+    "emailVerified": "已验证",
+    "emailUnverified": "未验证"
   },
   "notFound": {
     "title": "页面未找到"
@@ -52,6 +54,24 @@
     "inviteCode": "邀请码",
     "continueWith": "使用 {{provider}} 继续",
     "noAccount": "没有账户？需要邀请码。",
+    "noAccountPublic": "还没有账户？",
+    "forgotPassword": "忘记密码？",
+    "forgotPasswordTitle": "忘记密码",
+    "forgotPasswordHint": "输入账户邮箱，若服务器已启用邮件服务，我们将发送重置链接。",
+    "forgotPasswordSubmit": "发送重置链接",
+    "forgotPasswordSent": "如果该邮箱已注册，重置密码链接已发送。",
+    "resetPasswordTitle": "重置密码",
+    "resetPasswordSubmit": "保存新密码",
+    "newPassword": "新密码",
+    "resetToken": "重置令牌",
+    "passwordResetDone": "密码已更新，请重新登录。",
+    "verifyEmailTitle": "验证邮箱",
+    "verifyEmailHint": "请点击下方按钮确认你的邮箱地址。",
+    "verifyEmailButton": "验证邮箱",
+    "verifyEmailDone": "你的邮箱已验证成功。",
+    "verifyBanner": "请验证你的邮箱地址，以便在需要时找回账户。",
+    "resendVerification": "重新发送验证邮件",
+    "verificationSent": "验证邮件已发送，请查收收件箱。",
     "baseCurrency": "货币"
   },
   "errors": {
@@ -88,6 +108,9 @@
     "link_invite_invalid": "此关联邀请码无效、已过期或已被使用。",
     "already_linked": "此联系人已关联到 Cash Flow 账户。",
     "split_invalid_state": "此分账记录状态已更新，请刷新后重试。",
+    "token_invalid": "链接无效、已过期或已被使用。",
+    "email_not_configured": "此服务器尚未启用邮件发送功能。",
+    "email_unavailable": "暂时无法发送邮件，请稍后重试。",
     "stale": "无法加载最新数据，以下数字可能不是最新的。"
   },
   "fieldErrors": {
@@ -375,13 +398,13 @@
   },
   "privacy": {
     "title": "隐私说明",
-    "intro": "Cash Flow 是仅限受邀朋友使用的私人记账应用。以下说明你的数据如何被存储、保护与控制。",
+    "intro": "Cash Flow 是一款个人记账应用（根据服务器配置支持仅邀请或公开注册）。以下说明你的数据如何被存储、保护与控制。",
     "storedTitle": "存储的数据",
     "storedBody": "我们存储你的个人资料（显示名称、如提供的邮箱、语言、基准货币和时区）、账户、记录、分类、联系人以及你自定义输入的汇率。密码仅以 Argon2id 哈希形式保存，会话 Cookie 仅以 SHA-256 哈希形式保存。",
     "accessTitle": "谁可以访问你的数据",
     "accessBody": "本应用不提供端到端加密。由于数据库运行在服务器上，管理员在技术上可以读取存储的数据。按政策规定，管理员不会阅读用户的账本，仅在你请求排查技术问题时查看。用户之间通过 PostgreSQL Row Level Security 隔离，其他用户无法读取或修改你的数据。",
     "thirdPartiesTitle": "第三方与备份",
-    "thirdPartiesBody": "仅当你选择使用 Google 或 Kakao 登录或绑定时才会联系对应服务。每日汇率从 ExchangeRate-API 获取，不会发送任何用户数据。启用 AI 快速输入解析时，仅会将你输入的句子、今日日期以及未归档的账户、分类和联系人名称发送至已配置的 AI 服务商（绝不会发送余额、历史记录、邮箱或显示名称）。使用收据扫描时，上传的照片会发送至已配置的 AI 服务商在内存中分析并立即丢弃，绝不会保存在服务器上。当你主动与另一位 Cash Flow 用户关联联系人时，仅共享显示名称以及该笔共同记录的日期、说明、金额、币种和类型，绝不会共享余额、银行账户、分类、邮箱或私人记录。加密的数据库备份存放在服务器之外，仅用于故障恢复。",
+    "thirdPartiesBody": "仅当你选择使用 Google 或 Kakao 登录或绑定时才会联系对应服务。启用事务邮件时，Resend 仅会收到你的邮箱地址和一次性验证或密码重置链接（绝不包含账本数据或显示名称）。每日汇率从 ExchangeRate-API 获取，不会发送任何用户数据。启用 AI 快速输入解析时，仅会将你输入的句子、今日日期以及未归档的账户、分类和联系人名称发送至已配置的 AI 服务商（绝不会发送余额、历史记录、邮箱或显示名称）。使用收据扫描时，上传的照片会发送至已配置的 AI 服务商在内存中分析并立即丢弃，绝不会保存在服务器上。当你主动与另一位 Cash Flow 用户关联联系人时，仅共享显示名称以及该笔共同记录的日期、说明、金额、币种和类型，绝不会共享余额、银行账户、分类、邮箱或私人记录。加密的数据库备份存放在服务器之外，仅用于故障恢复。",
     "controlTitle": "你的控制权",
     "controlBody": "数据归你所有。你可以在设置中导出账本，并永久删除账户及其全部数据。",
     "backToLogin": "返回登录",
