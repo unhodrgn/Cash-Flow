@@ -315,6 +315,7 @@
     "spending": "Spending",
     "budgets": "Budgets",
     "netWorth": "Net worth",
+    "forecast": "Forecast",
     "inside": "Inside {{name}}",
     "noChild": "Without subcategory",
     "noSpending": "No spending in this month",
@@ -518,5 +519,51 @@
       "sender_updated": "Updated by sender",
       "sender_voided": "Deleted by sender"
     }
+  },
+  "forecast": {
+    "title": "Forecast horizon",
+    "rangeDays": "{{days}} days",
+    "empty": "No cash accounts, recurring bills, or planned items yet.",
+    "noEvents": "No scheduled cash events in this period.",
+    "noEventsOnDate": "No scheduled events on this date.",
+    "showAll": "Show all",
+    "filteringDate": "Showing events on {{date}}",
+    "endOfDayCash": "End-of-day cash",
+    "lowestCash": "Lowest cash",
+    "lowestOn": "Lowest on {{date}}",
+    "shortfallTitle": "Projected cash shortfall",
+    "shortfallLine": "{{currency}} drops below zero on {{date}} (lowest {{amount}}).",
+    "shortfallConverted": "Total drops below zero on {{date}} (lowest {{amount}}).",
+    "overdueFrom": "Overdue from {{date}}",
+    "nonCashBadge": "Card / non-cash",
+    "sources": {
+      "bill": "Recurring bill",
+      "planned_item": "Planned"
+    },
+    "directions": {
+      "inflow": "Inflow",
+      "outflow": "Outflow"
+    },
+    "frequencies": {
+      "once": "Once",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly"
+    },
+    "plannedTitle": "Planned cash items",
+    "plannedEmpty": "No planned cash items yet.",
+    "addPlanned": "Add planned item",
+    "editPlanned": "Edit planned item",
+    "direction": "Direction",
+    "nextOn": "Date",
+    "endsOn": "Ends on (optional)",
+    "dueDay": "Anchor day (1–31, optional)",
+    "pausedSection": "Paused items",
+    "confirmDelete": "Delete this planned item?",
+    "calendarTitle": "Calendar",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "note": "Note (optional)"
   }
 }

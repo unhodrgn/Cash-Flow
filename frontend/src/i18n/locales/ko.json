@@ -315,6 +315,7 @@
     "spending": "소비",
     "budgets": "예산",
     "netWorth": "순자산",
+    "forecast": "예측",
     "inside": "{{name}} 자세히",
     "noChild": "하위 카테고리 없음",
     "noSpending": "이 달에는 소비가 없습니다",
@@ -518,5 +519,51 @@
       "sender_updated": "보낸 사람 수정",
       "sender_voided": "보낸 사람 삭제"
     }
+  },
+  "forecast": {
+    "title": "예측 기간",
+    "rangeDays": "{{days}}일",
+    "empty": "아직 현금 계좌, 정기 청구서 또는 예정 항목이 없습니다.",
+    "noEvents": "이 기간에 예정된 현금 흐름이 없습니다.",
+    "noEventsOnDate": "선택한 날짜에 예정된 항목이 없습니다.",
+    "showAll": "전체 보기",
+    "filteringDate": "{{date}} 항목 표시 중",
+    "endOfDayCash": "당일 마감 현금",
+    "lowestCash": "최저 현금",
+    "lowestOn": "최저일 {{date}}",
+    "shortfallTitle": "현금 부족 예상",
+    "shortfallLine": "{{currency}} 잔액이 {{date}}에 마이너스가 됩니다 (최저 {{amount}}).",
+    "shortfallConverted": "합계가 {{date}}에 마이너스가 됩니다 (최저 {{amount}}).",
+    "overdueFrom": "{{date}} 연체",
+    "nonCashBadge": "카드 / 비현금",
+    "sources": {
+      "bill": "정기 청구서",
+      "planned_item": "예정"
+    },
+    "directions": {
+      "inflow": "입금",
+      "outflow": "출금"
+    },
+    "frequencies": {
+      "once": "1회",
+      "weekly": "매주",
+      "monthly": "매월",
+      "quarterly": "분기별",
+      "yearly": "매년"
+    },
+    "plannedTitle": "예정 현금 항목",
+    "plannedEmpty": "아직 예정 현금 항목이 없습니다.",
+    "addPlanned": "예정 항목 추가",
+    "editPlanned": "예정 항목 수정",
+    "direction": "구분",
+    "nextOn": "날짜",
+    "endsOn": "종료일 (선택)",
+    "dueDay": "기준일 (1–31, 선택)",
+    "pausedSection": "일시정지된 항목",
+    "confirmDelete": "이 예정 항목을 삭제할까요?",
+    "calendarTitle": "달력",
+    "prevMonth": "이전 달",
+    "nextMonth": "다음 달",
+    "note": "메모 (선택)"
   }
 }

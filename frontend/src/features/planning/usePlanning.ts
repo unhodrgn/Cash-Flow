@@ -38,6 +38,28 @@ export const deleteBill = async (id: string) => {
 
 export const skipBill = (id: string) => api.POST('/api/v1/bills/{id}/skip', { params: { path: { id } } })
 
+export function useForecast(days: number) {
+  const { data: me } = useMe()
+  return useQuery({
+    queryKey: ['ledger', me?.id, 'forecast', me?.base_currency, days],
+    queryFn: () => loaded('forecast', api.GET('/api/v1/reports/forecast', { params: { query: { days } } })),
+    enabled: !!me,
+    ...loading,
+  })
+}
+
+export const usePlannedItems = () => useLedgerQuery('planned-items', () => api.GET('/api/v1/planned-items'))
+
+export const createPlannedItem = (body: Schemas['CreatePlannedItem']) => api.POST('/api/v1/planned-items', { body })
+
+export const updatePlannedItem = (id: string, body: Schemas['UpdatePlannedItem']) =>
+  api.PUT('/api/v1/planned-items/{id}', { params: { path: { id } }, body })
+
+export const deletePlannedItem = async (id: string) => {
+  const { error, response } = await api.DELETE('/api/v1/planned-items/{id}', { params: { path: { id } } })
+  return { data: response.ok ? true : undefined, error }
+}
+
 /** Records a recurring bill payment with a stable idempotency key across retries. */
 export function usePayBill() {
   const [key, setKey] = useState(newKey)

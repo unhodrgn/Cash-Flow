@@ -315,6 +315,7 @@
     "spending": "消费",
     "budgets": "预算",
     "netWorth": "净资产",
+    "forecast": "预测",
     "inside": "{{name}}明细",
     "noChild": "未归入子分类",
     "noSpending": "这个月没有消费",
@@ -518,5 +519,51 @@
       "sender_updated": "对方已修改",
       "sender_voided": "对方已删除"
     }
+  },
+  "forecast": {
+    "title": "预测范围",
+    "rangeDays": "{{days}} 天",
+    "empty": "还没有现金账户、定期账单或计划项目。",
+    "noEvents": "该期间没有计划的现金项目。",
+    "noEventsOnDate": "该日期没有计划项目。",
+    "showAll": "显示全部",
+    "filteringDate": "正在显示 {{date}} 的项目",
+    "endOfDayCash": "日终现金",
+    "lowestCash": "最低现金",
+    "lowestOn": "最低于 {{date}}",
+    "shortfallTitle": "预计现金不足",
+    "shortfallLine": "{{currency}} 将在 {{date}} 变为负数（最低 {{amount}}）。",
+    "shortfallConverted": "总计将在 {{date}} 变为负数（最低 {{amount}}）。",
+    "overdueFrom": "自 {{date}} 逾期",
+    "nonCashBadge": "刷卡 / 非现金",
+    "sources": {
+      "bill": "定期账单",
+      "planned_item": "计划"
+    },
+    "directions": {
+      "inflow": "流入",
+      "outflow": "流出"
+    },
+    "frequencies": {
+      "once": "一次",
+      "weekly": "每周",
+      "monthly": "每月",
+      "quarterly": "每季度",
+      "yearly": "每年"
+    },
+    "plannedTitle": "计划现金项目",
+    "plannedEmpty": "还没有计划现金项目。",
+    "addPlanned": "添加计划项目",
+    "editPlanned": "编辑计划项目",
+    "direction": "方向",
+    "nextOn": "日期",
+    "endsOn": "结束日期（可选）",
+    "dueDay": "基准日（1–31，可选）",
+    "pausedSection": "已暂停项目",
+    "confirmDelete": "删除此计划项目？",
+    "calendarTitle": "日历",
+    "prevMonth": "上个月",
+    "nextMonth": "下个月",
+    "note": "备注（可选）"
   }
 }

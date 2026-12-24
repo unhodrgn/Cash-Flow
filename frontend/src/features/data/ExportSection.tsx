@@ -35,6 +35,7 @@ function sumCounts(summary: ImportSummary) {
     summary.fx_overrides,
     summary.budgets,
     summary.recurring_bills,
+    summary.planned_cash_items,
   ]
   return {
     imported: parts.reduce((acc, p) => acc + p.imported, 0),

@@ -315,6 +315,7 @@
     "spending": "Chi tiêu",
     "budgets": "Ngân sách",
     "netWorth": "Tài sản ròng",
+    "forecast": "Dự báo",
     "inside": "Chi tiết: {{name}}",
     "noChild": "Không thuộc danh mục con",
     "noSpending": "Tháng này không có chi tiêu",
@@ -518,5 +519,51 @@
       "sender_updated": "Bên gửi đã sửa",
       "sender_voided": "Bên gửi đã xóa"
     }
+  },
+  "forecast": {
+    "title": "Khoảng dự báo",
+    "rangeDays": "{{days}} ngày",
+    "empty": "Chưa có tài khoản tiền mặt, hóa đơn định kỳ hay khoản dự kiến nào.",
+    "noEvents": "Không có khoản thu/chi dự kiến nào trong khoảng này.",
+    "noEventsOnDate": "Không có khoản thu/chi dự kiến vào ngày này.",
+    "showAll": "Xem tất cả",
+    "filteringDate": "Đang lọc các khoản vào ngày {{date}}",
+    "endOfDayCash": "Tiền mặt cuối ngày",
+    "lowestCash": "Đáy tiền mặt",
+    "lowestOn": "Thấp nhất ngày {{date}}",
+    "shortfallTitle": "Cảnh báo thiếu hụt tiền mặt",
+    "shortfallLine": "{{currency}} âm vào ngày {{date}} (thấp nhất {{amount}}).",
+    "shortfallConverted": "Tổng quy đổi âm vào ngày {{date}} (thấp nhất {{amount}}).",
+    "overdueFrom": "Quá hạn từ {{date}}",
+    "nonCashBadge": "Thẻ / không tính tiền mặt",
+    "sources": {
+      "bill": "Hóa đơn định kỳ",
+      "planned_item": "Dự kiến"
+    },
+    "directions": {
+      "inflow": "Tiền vào",
+      "outflow": "Tiền ra"
+    },
+    "frequencies": {
+      "once": "Một lần",
+      "weekly": "Hằng tuần",
+      "monthly": "Hằng tháng",
+      "quarterly": "Hằng quý",
+      "yearly": "Hằng năm"
+    },
+    "plannedTitle": "Khoản thu/chi dự kiến",
+    "plannedEmpty": "Chưa có khoản thu/chi dự kiến nào.",
+    "addPlanned": "Thêm khoản dự kiến",
+    "editPlanned": "Sửa khoản dự kiến",
+    "direction": "Loại",
+    "nextOn": "Ngày",
+    "endsOn": "Ngày kết thúc (tùy chọn)",
+    "dueDay": "Ngày mốc (1–31, tùy chọn)",
+    "pausedSection": "Khoản tạm dừng",
+    "confirmDelete": "Xóa khoản dự kiến này?",
+    "calendarTitle": "Lịch",
+    "prevMonth": "Tháng trước",
+    "nextMonth": "Tháng sau",
+    "note": "Ghi chú (tùy chọn)"
   }
 }

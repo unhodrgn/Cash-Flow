@@ -8,6 +8,7 @@ import CashFlowPage from '@/pages/CashFlowPage'
 import CategoriesPage from '@/pages/CategoriesPage'
 import EntriesPage from '@/pages/EntriesPage'
 import EntryPage from '@/pages/EntryPage'
+import ForecastPage from '@/pages/ForecastPage'
 import HomePage from '@/pages/HomePage'
 import LinkPersonPage from '@/pages/LinkPersonPage'
 import LoginPage from '@/pages/LoginPage'
@@ -181,6 +182,14 @@ export const routes = [
         element: (
           <RequireAuth>
             <NetWorthPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'reports/forecast',
+        element: (
+          <RequireAuth>
+            <ForecastPage />
           </RequireAuth>
         ),
       },

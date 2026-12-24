@@ -8,6 +8,7 @@ const tabs = [
   { to: '/reports/spending', label: 'reports.spending' },
   { to: '/reports/budgets', label: 'reports.budgets' },
   { to: '/reports/net-worth', label: 'reports.netWorth' },
+  { to: '/reports/forecast', label: 'reports.forecast' },
 ]
 
 /** Links between the reports. */
