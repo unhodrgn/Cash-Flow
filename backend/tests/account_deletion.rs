@@ -125,6 +125,15 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO planned_cash_items
+             (user_id, name, direction, amount_minor, currency, frequency, due_day, next_on)
+         VALUES ($1, 'Salary', 'inflow', 3000000, 'KRW', 'monthly', 25, '2026-04-25')",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let a_bill_id: Uuid = sqlx::query_scalar(
         "INSERT INTO recurring_bills
              (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
@@ -247,6 +256,15 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO planned_cash_items
+             (user_id, name, direction, amount_minor, currency, frequency, due_day, next_on)
+         VALUES ($1, 'Bonus', 'inflow', 500000, 'KRW', 'once', 10, '2026-04-10')",
+    )
+    .bind(b_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let b_bill_id: Uuid = sqlx::query_scalar(
         "INSERT INTO recurring_bills
              (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
@@ -308,6 +326,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
         "audit_log",
         "fx_overrides",
         "budgets",
+        "planned_cash_items",
         "recurring_bills",
         "bill_occurrences",
         "notifications",
@@ -355,6 +374,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     // B is completely untouched.
     assert_eq!(count_for_user(&pool, "users", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "budgets", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "planned_cash_items", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "recurring_bills", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "bill_occurrences", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "notifications", b_id).await, 1);
@@ -531,6 +551,15 @@ async fn rls_isolates_planning_tables_and_enforces_bill_account_fk(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO planned_cash_items
+             (user_id, name, direction, amount_minor, currency, frequency, due_day, next_on)
+         VALUES ($1, 'Salary', 'inflow', 3000000, 'KRW', 'monthly', 25, '2026-04-25')",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let a_bill_id: Uuid = sqlx::query_scalar(
         "INSERT INTO recurring_bills
              (user_id, name, category_key, account_id, amount_minor, currency, frequency, due_day, next_due_on)
@@ -569,6 +598,7 @@ async fn rls_isolates_planning_tables_and_enforces_bill_account_fk(pool: PgPool)
     let mut tx = db::user_tx(&state.pool, b_id).await.unwrap();
     for table in [
         "budgets",
+        "planned_cash_items",
         "recurring_bills",
         "bill_occurrences",
         "notifications",

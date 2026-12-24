@@ -5,6 +5,7 @@ pub mod budgets;
 pub mod categories;
 pub mod events;
 pub mod export;
+pub mod forecast;
 pub mod fx;
 pub mod import;
 pub mod input;

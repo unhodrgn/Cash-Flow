@@ -234,6 +234,7 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
             "entry_links",
             "fx_overrides",
             "notifications",
+            "planned_cash_items",
             "postings",
             "recurring_bills",
             "user_categories"
@@ -429,5 +430,60 @@ async fn rls_isolates_linked_splits_and_locks_identity(pool: PgPool) {
             .execute(&mut *tx_c)
             .await
             .unwrap_err();
+    assert_eq!(sqlstate(err), "42501");
+}
+
+#[sqlx::test]
+async fn rls_isolates_planned_cash_items(pool: PgPool) {
+    let (a, b) = (user(&pool, "A").await, user(&pool, "B").await);
+    let app = app_pool(&pool).await;
+
+    let mut tx_a = user_tx(&app, a).await.unwrap();
+    sqlx::query(
+        "INSERT INTO planned_cash_items
+             (user_id, name, direction, amount_minor, currency, frequency, due_day, next_on)
+         VALUES ($1, 'Salary', 'inflow', 3000000, 'KRW', 'monthly', 25, '2026-12-25')",
+    )
+    .bind(a)
+    .execute(&mut *tx_a)
+    .await
+    .unwrap();
+    let seen_by_a: i64 = sqlx::query_scalar("SELECT count(*) FROM planned_cash_items")
+        .fetch_one(&mut *tx_a)
+        .await
+        .unwrap();
+    assert_eq!(seen_by_a, 1);
+    tx_a.commit().await.unwrap();
+
+    let mut tx_b = user_tx(&app, b).await.unwrap();
+    let seen_by_b: i64 = sqlx::query_scalar("SELECT count(*) FROM planned_cash_items")
+        .fetch_one(&mut *tx_b)
+        .await
+        .unwrap();
+    assert_eq!(seen_by_b, 0);
+    let updated = sqlx::query("UPDATE planned_cash_items SET name = 'Stolen'")
+        .execute(&mut *tx_b)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(updated, 0);
+    let deleted = sqlx::query("DELETE FROM planned_cash_items")
+        .execute(&mut *tx_b)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(deleted, 0);
+    tx_b.commit().await.unwrap();
+
+    let mut tx_spoof = user_tx(&app, b).await.unwrap();
+    let err = sqlx::query(
+        "INSERT INTO planned_cash_items
+             (user_id, name, direction, amount_minor, currency, frequency, due_day, next_on)
+         VALUES ($1, 'Spoof', 'outflow', 1000, 'KRW', 'once', 25, '2026-12-25')",
+    )
+    .bind(a)
+    .execute(&mut *tx_spoof)
+    .await
+    .unwrap_err();
     assert_eq!(sqlstate(err), "42501");
 }
