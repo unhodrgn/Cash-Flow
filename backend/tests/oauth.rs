@@ -9,7 +9,10 @@ use axum::{
     http::{HeaderMap, Request, StatusCode, header},
     routing::{get, post},
 };
-use cashflow_api::{AppState, Config, app, config::ProviderConfig};
+use cashflow_api::{
+    AppState, Config, app,
+    config::{ProviderConfig, SignupMode},
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -450,6 +453,41 @@ async fn kakao_without_email_works(pool: PgPool) {
         !form.contains_key("client_secret"),
         "empty secret is not sent"
     );
+}
+
+#[sqlx::test]
+async fn public_mode_oauth_signup_skips_invite_and_sets_email_verified(pool: PgPool) {
+    let mock = Mock::default();
+    let mut s = state(&pool, &mock).await;
+    s.config = Arc::new(Config {
+        signup_mode: SignupMode::Public,
+        ..(*s.config).clone()
+    });
+
+    mock.set_user(google_user("g-pub", "pub@x.com"));
+    let (loc, session) = flow(&s, "google", "mode=login", None).await;
+    assert_eq!(loc, "/settings?welcome=1");
+    assert!(session.is_some());
+    let google_verified: bool =
+        sqlx::query_scalar("SELECT email_verified FROM users WHERE email = 'pub@x.com'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(google_verified);
+
+    mock.set_user(json!({
+        "id": 7777,
+        "kakao_account": {"email": "unv@x.com", "is_email_verified": false, "profile": {"nickname": "K"}}
+    }));
+    let (loc, session) = flow(&s, "kakao", "mode=login", None).await;
+    assert_eq!(loc, "/settings?welcome=1");
+    assert!(session.is_some());
+    let kakao_verified: bool =
+        sqlx::query_scalar("SELECT email_verified FROM users WHERE email IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!kakao_verified);
 }
 
 async fn used_count(pool: &PgPool, code: &str) -> i32 {

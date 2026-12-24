@@ -13,7 +13,7 @@ export default function ResetPasswordPage() {
   const [params] = useSearchParams()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const urlToken = params.get('token') ?? ''
+  const urlToken = params.get('token')?.trim() ?? ''
   const [token, setToken] = useState(urlToken)
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string>()

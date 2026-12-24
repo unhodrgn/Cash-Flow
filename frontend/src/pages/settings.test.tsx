@@ -236,10 +236,14 @@ it('settings links to privacy and bills', async () => {
 
 it('password user deletes account and clears cache', async () => {
   const bodies: unknown[] = []
+  let deleted = false
   fetchMock.mockImplementation(async (req: Request) => {
     const key = `${req.method} ${new URL(req.url).pathname}`
-    if (key === 'GET /api/v1/me') return json(200, me)
+    if (key === 'GET /api/v1/me') {
+      return deleted ? json(401, { error: { code: 'unauthenticated', message: '' } }) : json(200, me)
+    }
     if (key === 'DELETE /api/v1/me') {
+      deleted = true
       bodies.push(await req.json())
       return new Response(null, { status: 204 })
     }
@@ -269,10 +273,16 @@ it('wrong password shows error and stays on settings', async () => {
 
 it('oauth user must type DELETE to delete account', async () => {
   const bodies: unknown[] = []
+  let deleted = false
   fetchMock.mockImplementation(async (req: Request) => {
     const key = `${req.method} ${new URL(req.url).pathname}`
-    if (key === 'GET /api/v1/me') return json(200, { ...me, has_password: false, identities: ['google'] })
+    if (key === 'GET /api/v1/me') {
+      return deleted
+        ? json(401, { error: { code: 'unauthenticated', message: '' } })
+        : json(200, { ...me, has_password: false, identities: ['google'] })
+    }
     if (key === 'DELETE /api/v1/me') {
+      deleted = true
       bodies.push(await req.json())
       return new Response(null, { status: 204 })
     }

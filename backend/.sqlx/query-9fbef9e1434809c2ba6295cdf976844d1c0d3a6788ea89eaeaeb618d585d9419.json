@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.user_id\n         FROM email_tokens t\n         JOIN users u ON u.id = t.user_id\n         WHERE t.token_hash = $1\n           AND t.kind = $2\n           AND t.used_at IS NULL\n           AND t.expires_at > now()\n           AND u.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "email_tokens",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9fbef9e1434809c2ba6295cdf976844d1c0d3a6788ea89eaeaeb618d585d9419"
+}

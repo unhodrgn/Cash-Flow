@@ -451,13 +451,22 @@ pub async fn verify_email(
 
     let mut tx = db::app_tx(&state.pool).await?;
     let Some(user_id) =
-        db::email_tokens::consume(&mut tx, TokenKind::VerifyEmail, &token_hash).await?
+        db::email_tokens::find_valid_user_id(&mut tx, TokenKind::VerifyEmail, &token_hash).await?
     else {
         return Err(ApiError::bad_request("token_invalid"));
     };
-    users::lock(&mut tx, user_id).await?;
+    // Lock `users` before `email_tokens` to match resend/forgot/delete and avoid deadlocks.
+    if !users::lock_if_live(&mut tx, user_id).await? {
+        return Err(ApiError::bad_request("token_invalid"));
+    }
+    if db::email_tokens::consume(&mut tx, TokenKind::VerifyEmail, &token_hash)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::bad_request("token_invalid"));
+    }
     users::mark_email_verified(&mut tx, user_id).await?;
-    db::email_tokens::invalidate_unused(&mut tx, user_id, TokenKind::VerifyEmail).await?;
+    db::email_tokens::delete_for_user_kind(&mut tx, user_id, TokenKind::VerifyEmail).await?;
     tx.commit().await?;
     Ok(Json(OkResponse { ok: true }))
 }
@@ -640,18 +649,32 @@ pub async fn reset_password(
         return Err(ApiError::bad_request("token_invalid"));
     };
 
+    // Check token before Argon2 so invalid hex tokens cannot exhaust CPU permits.
+    let mut check_tx = db::app_tx(&state.pool).await?;
+    let Some(user_id) =
+        db::email_tokens::find_valid_user_id(&mut check_tx, TokenKind::ResetPassword, &token_hash)
+            .await?
+    else {
+        return Err(ApiError::bad_request("token_invalid"));
+    };
+    check_tx.commit().await?;
+
     let password = req.password;
     let password_hash = blocking(&state, move || password::hash(&password)).await?;
 
     let mut tx = db::app_tx(&state.pool).await?;
-    let Some(user_id) =
-        db::email_tokens::consume(&mut tx, TokenKind::ResetPassword, &token_hash).await?
-    else {
+    // Lock `users` before `email_tokens` to match resend/forgot/delete and avoid deadlocks.
+    if !users::lock_if_live(&mut tx, user_id).await? {
         return Err(ApiError::bad_request("token_invalid"));
-    };
-    users::lock(&mut tx, user_id).await?;
+    }
+    if db::email_tokens::consume(&mut tx, TokenKind::ResetPassword, &token_hash)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::bad_request("token_invalid"));
+    }
     users::set_password_and_verify(&mut tx, user_id, &password_hash).await?;
-    db::email_tokens::invalidate_unused(&mut tx, user_id, TokenKind::ResetPassword).await?;
+    db::email_tokens::delete_for_user_kind(&mut tx, user_id, TokenKind::ResetPassword).await?;
     db::sessions::delete_all(&mut tx, user_id).await?;
     tx.commit().await?;
 

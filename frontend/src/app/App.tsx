@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAuthConfig } from '@/features/auth/useAuthConfig'
 import { useMe } from '@/features/auth/useMe'
+import { useResendVerification } from '@/features/auth/useResendVerification'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { api, onUnauthenticated } from '@/lib/api/client'
-import { errorKey } from '@/lib/api/errors'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
 import { Nav } from './Nav'
@@ -49,26 +49,9 @@ function VerifyEmailBanner() {
   const { data: me } = useMe()
   const shouldCheck = !!me && !!me.email && !me.email_verified
   const config = useAuthConfig(shouldCheck)
-  const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState(false)
-  const [error, setError] = useState<string>()
+  const { busy, sent, error, resend } = useResendVerification()
 
   if (!shouldCheck || !config.email_enabled) return null
-
-  async function resend() {
-    setBusy(true)
-    setSent(false)
-    setError(undefined)
-    try {
-      const { error, response } = await api.POST('/api/v1/auth/resend-verification')
-      if (response.ok) setSent(true)
-      else setError(errorKey(error))
-    } catch {
-      setError('errors.unknown')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
@@ -94,8 +77,10 @@ export default function App() {
     () =>
       onUnauthenticated(() => {
         if (!queryClient.getQueryData(['me'])) return
-        queryClient.setQueryData(['me'], null)
-        void navigate('/login?error=unauthenticated', { replace: true })
+        startTransition(() => {
+          queryClient.setQueryData(['me'], null)
+          void navigate('/login?error=unauthenticated', { replace: true })
+        })
       }),
     [queryClient, navigate],
   )

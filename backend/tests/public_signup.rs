@@ -180,6 +180,18 @@ async fn public_signup_verify_email_and_resend_lifecycle(pool: PgPool) {
     assert!(!sent[0]["html"].as_str().unwrap().contains("<script>"));
     let verify_tok = extract_token(&sent[0], "/verify-email");
 
+    // Wrong-kind token is rejected and must not consume the verify_email token.
+    let (st, _, err) = send(
+        &s,
+        "POST",
+        "/api/v1/auth/reset-password",
+        Some(json!({ "token": verify_tok, "password": "brand new strong password" })),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["code"], "token_invalid");
+
     // Verify succeeds once and flips email_verified.
     let (st, _, res) = send(
         &s,
@@ -191,6 +203,15 @@ async fn public_signup_verify_email_and_resend_lifecycle(pool: PgPool) {
     .await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert_eq!(res, json!({ "ok": true }));
+
+    let left_verify: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM email_tokens t JOIN users u ON u.id = t.user_id
+         WHERE u.email = 'new@x.com' AND t.kind = 'verify_email'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left_verify, 0, "consumed verify_email rows are deleted");
 
     let (_, _, me_after) = send(&s, "GET", "/api/v1/me", None, Some(&cookie)).await;
     assert_eq!(me_after["email_verified"], true);
@@ -411,6 +432,15 @@ async fn forgot_and_reset_password_preserve_token_on_422_and_revoke_sessions(poo
 
     let (st, _, _) = send(&s, "GET", "/api/v1/me", None, Some(&old_cookie)).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    let left_reset: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM email_tokens t JOIN users u ON u.id = t.user_id
+         WHERE u.email = 'user@x.com' AND t.kind = 'reset_password'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left_reset, 0, "consumed reset_password rows are deleted");
 
     // Token cannot be reused.
     let (st, _, err) = send(

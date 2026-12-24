@@ -178,6 +178,17 @@ pub async fn lock(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
     Ok(())
 }
 
+/// Locks a live user row until commit, returning `false` if deleted or missing.
+pub async fn lock_if_live(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<bool> {
+    let row = sqlx::query!(
+        "SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
+        user_id,
+    )
+    .fetch_optional(tx)
+    .await?;
+    Ok(row.is_some())
+}
+
 /// Today's date in the user's time zone.
 pub async fn today(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Date> {
     sqlx::query_scalar!(
