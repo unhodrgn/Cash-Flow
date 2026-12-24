@@ -89,7 +89,7 @@ function IncomingCard({
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               options={[
-                { value: '', label: t('entry.toConfirm') },
+                { value: '', label: t(p.status === 'sender_updated' ? 'splits.keepCategory' : 'entry.toConfirm') },
                 ...expenseCats.map((c) => ({ value: c.key, label: categoryName(t, categories, c) })),
               ]}
             />

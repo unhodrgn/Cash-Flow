@@ -26,7 +26,7 @@ export default function LinkPersonPage() {
   const [code, setCode] = useState(initialCode)
   const [submittedCode, setSubmittedCode] = useState(initialCode)
   const [selectedId, setSelectedId] = useState('')
-  const [newName, setNewName] = useState('')
+  const [newName, setNewName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [fields, setFields] = useState<Record<string, string>>({})
@@ -44,7 +44,7 @@ export default function LinkPersonPage() {
 
   const preview = previewQuery.data
   const previewError = previewQuery.error instanceof Error ? t(previewQuery.error.message) : undefined
-  const effectiveNewName = newName || preview?.sender_display_name || ''
+  const effectiveNewName = newName ?? preview?.sender_display_name ?? ''
   const candidates = (people ?? []).filter((p) => !p.archived && !p.linked_display_name)
 
   async function confirm(e: React.SyntheticEvent) {
@@ -83,6 +83,7 @@ export default function LinkPersonPage() {
           onSubmit={(e) => {
             e.preventDefault()
             setError(undefined)
+            setNewName(null)
             setSubmittedCode(code.trim())
           }}
           className="flex flex-col gap-3"

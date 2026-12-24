@@ -316,3 +316,61 @@ it('NotificationsPage renders split alerts and routes clicks to /splits', async 
   await waitFor(() => expect(calls()).toContain('POST /api/v1/notifications/ns1/read'))
   expect(await screen.findByRole('heading', { name: 'Shared splits' })).toBeTruthy()
 })
+
+it('LinkPersonPage lets user clear the suggested name completely and type a custom name', async () => {
+  serve(
+    baseHandlers({
+      'GET /api/v1/counterparties/link-invites/code3': () =>
+        json(200, { sender_display_name: 'Long', expires_at: '2026-12-31T00:00:00Z' }),
+      'POST /api/v1/counterparties/link-invites/code3/accept': () =>
+        json(200, person({ id: 'p3', name: 'Anh Long', linked_display_name: 'Long' })),
+    }),
+  )
+  renderAt('/people/link?code=code3')
+  const nameInput = (await screen.findByLabelText('Name in your ledger')) as HTMLInputElement
+  expect(nameInput.value).toBe('Long')
+
+  fireEvent.change(nameInput, { target: { value: '' } })
+  expect(nameInput.value).toBe('')
+  expect((screen.getByRole('button', { name: 'Confirm link' }) as HTMLButtonElement).disabled).toBe(true)
+
+  fireEvent.change(nameInput, { target: { value: 'Anh Long' } })
+  click('Confirm link')
+  await waitFor(() =>
+    expect(bodies('POST /api/v1/counterparties/link-invites/code3/accept')).toEqual([
+      { new_name: 'Anh Long' },
+    ]),
+  )
+})
+
+it('SplitsPage shows Keep current category on sender_updated expense proposals', async () => {
+  serve(
+    baseHandlers({
+      'GET /api/v1/splits': () =>
+        json(200, {
+          incoming: [
+            {
+              id: 'su1',
+              direction: 'incoming',
+              status: 'sender_updated',
+              version: 2,
+              proposed_kind: 'expense_paid_by_friend',
+              occurred_on: '2026-12-24',
+              description: 'Edited Dinner',
+              amount: { amount_minor: 35000, currency: 'KRW' },
+              peer_display_name: 'Long',
+              counterparty_id: 'p1',
+              entry_id: 'e1',
+              recipient_entry_void: false,
+              needs_account_pick: false,
+              updated_at: '2026-12-24T01:00:00Z',
+            },
+          ],
+          outgoing: [],
+          pending_count: 1,
+        }),
+    }),
+  )
+  renderAt('/splits')
+  expect(await screen.findByRole('option', { name: 'Keep current category' })).toBeTruthy()
+})

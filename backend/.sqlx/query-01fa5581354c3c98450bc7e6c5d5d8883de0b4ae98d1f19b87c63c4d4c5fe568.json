@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT clear_split_notifications($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "clear_split_notifications",
+        "type_info": "Void",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "01fa5581354c3c98450bc7e6c5d5d8883de0b4ae98d1f19b87c63c4d4c5fe568"
+}

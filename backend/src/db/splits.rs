@@ -342,8 +342,11 @@ async fn mark_proposal_voided_or_cancelled(
                  WHERE id = $1",
                 p.id,
             )
-            .execute(tx)
+            .execute(&mut *tx)
             .await?;
+            sqlx::query!("SELECT clear_split_notifications($1)", p.id)
+                .execute(tx)
+                .await?;
         }
         ProposalStatus::Accepted | ProposalStatus::SenderUpdated => {
             sqlx::query!(
@@ -639,28 +642,6 @@ pub async fn sync_after_void(
     Ok(())
 }
 
-async fn has_compatible_own_account(
-    tx: &mut PgConnection,
-    recipient_entry_id: Uuid,
-    currency: &str,
-) -> sqlx::Result<bool> {
-    sqlx::query_scalar!(
-        r#"SELECT EXISTS (
-               SELECT 1
-               FROM postings p
-               JOIN accounts a ON a.id = p.account_id
-               WHERE p.entry_id = $1
-                 AND a.kind IN ('bank', 'cash', 'wallet', 'deposit', 'other_asset')
-                 AND NOT a.archived
-                 AND a.currency = $2
-           ) AS "exists!""#,
-        recipient_entry_id,
-        currency,
-    )
-    .fetch_one(tx)
-    .await
-}
-
 async fn build_view_query(
     tx: &mut PgConnection,
     user_id: Uuid,
@@ -673,6 +654,15 @@ async fn build_view_query(
                   p.recipient_counterparty_id AS counterparty_id,
                   p.recipient_entry_id,
                   COALESCE(e.status = 'void', false) AS "recipient_entry_void!",
+                  EXISTS (
+                      SELECT 1
+                      FROM postings ps
+                      JOIN accounts a ON a.id = ps.account_id
+                      WHERE ps.entry_id = p.recipient_entry_id
+                        AND a.kind IN ('bank', 'cash', 'wallet', 'deposit', 'other_asset')
+                        AND NOT a.archived
+                        AND a.currency = p.currency
+                  ) AS "has_compatible_account!",
                   p.updated_at
            FROM split_proposals p
            JOIN users u ON u.id = p.sender_user_id
@@ -691,42 +681,38 @@ async fn build_view_query(
     .fetch_all(&mut *tx)
     .await?;
 
-    let mut incoming = Vec::with_capacity(incoming_rows.len());
-    for r in incoming_rows {
-        let proposed_kind = ProposedKind::parse(&r.proposed_kind).expect("db kind check");
-        let status = ProposalStatus::parse(&r.status).expect("db status check");
-        let needs_account_pick = if proposed_kind.needs_account()
-            && matches!(
+    let incoming = incoming_rows
+        .into_iter()
+        .map(|r| {
+            let proposed_kind = ProposedKind::parse(&r.proposed_kind).expect("db kind check");
+            let status = ProposalStatus::parse(&r.status).expect("db status check");
+            let needs_account_pick = proposed_kind.needs_account()
+                && matches!(
+                    status,
+                    ProposalStatus::Pending | ProposalStatus::SenderUpdated
+                )
+                && !r.has_compatible_account;
+            SplitProposalView {
+                id: r.id,
+                direction: SplitDirection::Incoming,
                 status,
-                ProposalStatus::Pending | ProposalStatus::SenderUpdated
-            ) {
-            match r.recipient_entry_id {
-                Some(entry_id) => !has_compatible_own_account(tx, entry_id, &r.currency).await?,
-                None => true,
+                version: r.version,
+                proposed_kind,
+                occurred_on: r.occurred_on,
+                description: r.description,
+                amount: Money {
+                    amount_minor: r.amount_minor,
+                    currency: r.currency,
+                },
+                peer_display_name: r.peer_display_name,
+                counterparty_id: r.counterparty_id,
+                entry_id: r.recipient_entry_id,
+                recipient_entry_void: r.recipient_entry_void,
+                needs_account_pick,
+                updated_at: r.updated_at,
             }
-        } else {
-            false
-        };
-        incoming.push(SplitProposalView {
-            id: r.id,
-            direction: SplitDirection::Incoming,
-            status,
-            version: r.version,
-            proposed_kind,
-            occurred_on: r.occurred_on,
-            description: r.description,
-            amount: Money {
-                amount_minor: r.amount_minor,
-                currency: r.currency,
-            },
-            peer_display_name: r.peer_display_name,
-            counterparty_id: r.counterparty_id,
-            entry_id: r.recipient_entry_id,
-            recipient_entry_void: r.recipient_entry_void,
-            needs_account_pick,
-            updated_at: r.updated_at,
-        });
-    }
+        })
+        .collect();
 
     let outgoing_rows = sqlx::query!(
         r#"SELECT p.id, p.status, p.version, p.proposed_kind, p.occurred_on,

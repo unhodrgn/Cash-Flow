@@ -257,32 +257,10 @@ pub async fn update(
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     // Before reading, so the entry cannot change under the checks.
     db::users::lock(&mut tx, user.id).await?;
-    let before = view(&mut tx, id).await?;
-    if before.status == "void" {
-        return Err(ApiError::conflict("entry_void"));
-    }
-    let Some(old) = &before.event else {
-        return Err(ApiError::conflict("account_opening"));
-    };
-    let opening = |e: &EventInput| matches!(e, EventInput::OpeningBalance { .. });
-    if opening(old) != opening(&req.event) {
-        return Err(invalid("type", "not_allowed"));
-    }
-    let refunds = db::entries::refunds(&mut tx, id).await?;
-    if !refunds.is_empty() && discriminant(old) != discriminant(&req.event) {
-        return Err(ApiError::conflict("has_refunds"));
-    }
-    if refunds.iter().any(|r| req.occurred_on > r.occurred_on) {
-        return Err(invalid("occurred_on", "after_refund"));
-    }
-    if matches!(&req.event, EventInput::Refund { refund_of, .. } if *refund_of == Some(id)) {
-        return Err(invalid("refund_of", "not_refundable"));
-    }
-
-    let after = edit(
+    let (before, after) = update_checked(
         &mut tx,
         user.id,
-        &before,
+        id,
         req.occurred_on,
         &req.description,
         &req.event,
@@ -291,16 +269,6 @@ pub async fn update(
     if after == before {
         // Without a commit, so nothing is written.
         return Ok(Json(after));
-    }
-    // A refund always has its purchase's category (decision 0003, Q19).
-    if category(&after) != category(&before) {
-        // One that is only the friends' has no category to move.
-        let has_category = |r: &&EntryView| r.postings.iter().any(|p| p.category_key.is_some());
-        for refund in refunds.iter().filter(has_category) {
-            let event = refund.event.as_ref().expect("a refund has an event");
-            let (on, description) = (refund.occurred_on, &refund.description);
-            edit(&mut tx, user.id, refund, on, description, event).await?;
-        }
     }
     db::splits::sync_after_save(
         &mut tx,
@@ -316,6 +284,55 @@ pub async fn update(
     let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
     tx.commit().await?;
     Ok(Json(after))
+}
+
+/// Validates and updates `id` inside an existing locked user transaction, cascading category edits
+/// to linked refunds (decision 0003, Q19). Returns `(before, after)`.
+pub(crate) async fn update_checked(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+    occurred_on: Date,
+    description: &str,
+    event: &EventInput,
+) -> Result<(EntryView, EntryView), ApiError> {
+    let before = view(tx, id).await?;
+    if before.status == "void" {
+        return Err(ApiError::conflict("entry_void"));
+    }
+    let Some(old) = &before.event else {
+        return Err(ApiError::conflict("account_opening"));
+    };
+    let opening = |e: &EventInput| matches!(e, EventInput::OpeningBalance { .. });
+    if opening(old) != opening(event) {
+        return Err(invalid("type", "not_allowed"));
+    }
+    let refunds = db::entries::refunds(tx, id).await?;
+    if !refunds.is_empty() && discriminant(old) != discriminant(event) {
+        return Err(ApiError::conflict("has_refunds"));
+    }
+    if refunds.iter().any(|r| occurred_on > r.occurred_on) {
+        return Err(invalid("occurred_on", "after_refund"));
+    }
+    if matches!(event, EventInput::Refund { refund_of, .. } if *refund_of == Some(id)) {
+        return Err(invalid("refund_of", "not_refundable"));
+    }
+
+    let after = edit(tx, user_id, &before, occurred_on, description, event).await?;
+    if after == before {
+        return Ok((before, after));
+    }
+    // A refund always has its purchase's category (decision 0003, Q19).
+    if category(&after) != category(&before) {
+        // One that is only the friends' has no category to move.
+        let has_category = |r: &&EntryView| r.postings.iter().any(|p| p.category_key.is_some());
+        for refund in refunds.iter().filter(has_category) {
+            let refund_event = refund.event.as_ref().expect("a refund has an event");
+            let (on, desc) = (refund.occurred_on, &refund.description);
+            edit(tx, user_id, refund, on, desc, refund_event).await?;
+        }
+    }
+    Ok((before, after))
 }
 
 #[utoipa::path(

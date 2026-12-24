@@ -491,6 +491,7 @@
     "accept": "接受",
     "decline": "拒绝",
     "applyUpdate": "应用更新",
+    "keepCategory": "保留当前分类",
     "keepMine": "保留我的记录",
     "voidMine": "删除我的副本",
     "viewEntry": "打开记录",

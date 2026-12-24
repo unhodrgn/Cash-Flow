@@ -491,6 +491,7 @@
     "accept": "Accept",
     "decline": "Decline",
     "applyUpdate": "Apply update",
+    "keepCategory": "Keep current category",
     "keepMine": "Keep mine",
     "voidMine": "Void my copy",
     "viewEntry": "Open entry",

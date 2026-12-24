@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.status, p.version, p.proposed_kind, p.occurred_on,\n                  p.description, p.amount_minor, p.currency::text AS \"currency!\",\n                  u.display_name AS \"peer_display_name!\",\n                  p.recipient_counterparty_id AS counterparty_id,\n                  p.recipient_entry_id,\n                  COALESCE(e.status = 'void', false) AS \"recipient_entry_void!\",\n                  p.updated_at\n           FROM split_proposals p\n           JOIN users u ON u.id = p.sender_user_id\n           LEFT JOIN entries e ON e.id = p.recipient_entry_id\n           WHERE p.recipient_user_id = $1\n             AND ($2::uuid IS NULL OR p.id = $2)\n           ORDER BY\n             CASE WHEN p.status IN ('pending', 'sender_updated', 'sender_voided') THEN 0 ELSE 1 END,\n             p.updated_at DESC,\n             p.id DESC\n           LIMIT $3",
+  "query": "SELECT p.id, p.status, p.version, p.proposed_kind, p.occurred_on,\n                  p.description, p.amount_minor, p.currency::text AS \"currency!\",\n                  u.display_name AS \"peer_display_name!\",\n                  p.recipient_counterparty_id AS counterparty_id,\n                  p.recipient_entry_id,\n                  COALESCE(e.status = 'void', false) AS \"recipient_entry_void!\",\n                  EXISTS (\n                      SELECT 1\n                      FROM postings ps\n                      JOIN accounts a ON a.id = ps.account_id\n                      WHERE ps.entry_id = p.recipient_entry_id\n                        AND a.kind IN ('bank', 'cash', 'wallet', 'deposit', 'other_asset')\n                        AND NOT a.archived\n                        AND a.currency = p.currency\n                  ) AS \"has_compatible_account!\",\n                  p.updated_at\n           FROM split_proposals p\n           JOIN users u ON u.id = p.sender_user_id\n           LEFT JOIN entries e ON e.id = p.recipient_entry_id\n           WHERE p.recipient_user_id = $1\n             AND ($2::uuid IS NULL OR p.id = $2)\n           ORDER BY\n             CASE WHEN p.status IN ('pending', 'sender_updated', 'sender_voided') THEN 0 ELSE 1 END,\n             p.updated_at DESC,\n             p.id DESC\n           LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -127,6 +127,12 @@
       },
       {
         "ordinal": 12,
+        "name": "has_compatible_account!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -157,8 +163,9 @@
       false,
       true,
       null,
+      null,
       false
     ]
   },
-  "hash": "a4a7c6cb5a5a046c78fe8c4a58e1892d53f6f98552c33649438c65b8ab77fc92"
+  "hash": "faca7599d7c4e5620066086fc1811c138f5cac6af0125a315b1edada84ef6afe"
 }

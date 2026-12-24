@@ -491,6 +491,7 @@
     "accept": "수락",
     "decline": "거절",
     "applyUpdate": "변경 적용",
+    "keepCategory": "현재 카테고리 유지",
     "keepMine": "내 내역 유지",
     "voidMine": "내 내역 삭제",
     "viewEntry": "내역 보기",

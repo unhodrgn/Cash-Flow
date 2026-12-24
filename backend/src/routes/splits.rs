@@ -422,8 +422,15 @@ pub async fn accept(
                 return Err(ApiError::conflict("entry_void"));
             }
             let event = build_recipient_event(&p, &req, before.event.as_ref())?;
-            let after =
-                entries::edit(&mut tx, user.id, &before, occurred_on, description, &event).await?;
+            let (before, after) = entries::update_checked(
+                &mut tx,
+                user.id,
+                existing_id,
+                occurred_on,
+                description,
+                &event,
+            )
+            .await?;
             let old_month = month_start(before.occurred_on);
             let new_month = month_start(after.occurred_on);
             let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, old_month).await?;

@@ -630,3 +630,248 @@ async fn timezone_clamp_accepts_ahead_sender_date(pool: PgPool) {
         .await;
     assert_eq!(b_entry["occurred_on"], b_today.to_string());
 }
+
+#[sqlx::test]
+async fn sender_updated_refund_guards_entry_void_pending_cancel_archive_preview_and_rate_limit(
+    pool: PgPool,
+) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let b = User::new(&state, &pool, "b@x.com").await;
+    let (a_cp, _b_cp) = link_pair(&a, &b, "Minh", "Long").await;
+    let a_bank = a.bank().await;
+    let b_bank = b.bank().await;
+
+    // 1. sender_updated enforces has_refunds, after_refund, and cascades refund category.
+    let e = a
+        .saved(json!({
+            "occurred_on": "2026-03-01",
+            "description": "Jacket",
+            "type": "pay_for",
+            "from": a_bank,
+            "counterparty_id": a_cp,
+            "amount": krw(100_000),
+        }))
+        .await;
+    let pid = splits_of(&b).await["incoming"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (st, acc) = b
+        .call(
+            "POST",
+            &format!("/api/v1/splits/{pid}/accept"),
+            Some(json!({ "category": "food" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{acc}");
+    let b_entry_id = acc["entry_id"].clone();
+    let b_refund = b
+        .saved(json!({
+            "occurred_on": "2026-03-05",
+            "description": "Partial refund",
+            "type": "refund",
+            "to": b_bank,
+            "refund_of": b_entry_id,
+            "amount": krw(20_000),
+        }))
+        .await;
+
+    // A changes type to lend -> B apply-update blocked by 409 has_refunds.
+    a.edited(
+        &e["id"],
+        json!({
+            "occurred_on": "2026-03-01",
+            "description": "Jacket Loan",
+            "type": "lend",
+            "from": a_bank,
+            "counterparty_id": a_cp,
+            "amount": krw(100_000),
+        }),
+    )
+    .await;
+    let (st, err) = b
+        .call(
+            "POST",
+            &format!("/api/v1/splits/{pid}/accept"),
+            Some(json!({ "account_id": b_bank })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["error"]["code"], "has_refunds");
+
+    // A moves purchase date after B's refund date -> blocked by 422 after_refund.
+    a.edited(
+        &e["id"],
+        json!({
+            "occurred_on": "2026-03-10",
+            "description": "Jacket",
+            "type": "pay_for",
+            "from": a_bank,
+            "counterparty_id": a_cp,
+            "amount": krw(100_000),
+        }),
+    )
+    .await;
+    let (st, err) = b
+        .call(
+            "POST",
+            &format!("/api/v1/splits/{pid}/accept"),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert_eq!(err["error"]["fields"]["occurred_on"], "after_refund");
+
+    // A edits amount on 2026-03-01 and B changes category -> refund category moves to living.
+    a.edited(
+        &e["id"],
+        json!({
+            "occurred_on": "2026-03-01",
+            "description": "Jacket v2",
+            "type": "pay_for",
+            "from": a_bank,
+            "counterparty_id": a_cp,
+            "amount": krw(90_000),
+        }),
+    )
+    .await;
+    let (st, upd) = b
+        .call(
+            "POST",
+            &format!("/api/v1/splits/{pid}/accept"),
+            Some(json!({ "category": "living" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{upd}");
+    let r_view = b
+        .get(&format!(
+            "/api/v1/entries/{}",
+            b_refund["id"].as_str().unwrap()
+        ))
+        .await;
+    assert!(
+        r_view["postings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["category_key"] == "living"),
+        "{r_view}"
+    );
+
+    // 2. sender_updated returns 409 entry_void after B voids their copy manually.
+    b.void(&b_refund["id"]).await;
+    b.void(&b_entry_id).await;
+    a.edited(
+        &e["id"],
+        json!({
+            "occurred_on": "2026-03-01",
+            "description": "Jacket v3",
+            "type": "pay_for",
+            "from": a_bank,
+            "counterparty_id": a_cp,
+            "amount": krw(85_000),
+        }),
+    )
+    .await;
+    let (st, err) = b
+        .call(
+            "POST",
+            &format!("/api/v1/splits/{pid}/accept"),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["error"]["code"], "entry_void");
+
+    // 3. Voiding a pending proposal cancels it and clears B's unread split notification.
+    b.call("POST", "/api/v1/notifications/read-all", None).await;
+    assert_eq!(b.get("/api/v1/notifications").await["unread_count"], 0);
+    let e_pending = a
+        .saved(json!({
+            "occurred_on": "2026-03-02",
+            "description": "Mistake",
+            "type": "pay_for",
+            "from": a_bank,
+            "counterparty_id": a_cp,
+            "amount": krw(5_000),
+        }))
+        .await;
+    assert_eq!(b.get("/api/v1/notifications").await["unread_count"], 1);
+    a.void(&e_pending["id"]).await;
+    assert_eq!(b.get("/api/v1/notifications").await["unread_count"], 0);
+
+    // 4. preview hides invite for already-linked peer (b) and after sender archives counterparty (c).
+    let c = User::new(&state, &pool, "c@x.com").await;
+    let a_other = a.person("SoonArchived").await;
+    let (st, inv) = a
+        .call(
+            "POST",
+            &format!(
+                "/api/v1/counterparties/{}/link-invite",
+                a_other.as_str().unwrap()
+            ),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{inv}");
+    let inv_code = inv["code"].as_str().unwrap();
+    // Already-linked B gets 404.
+    let (st, err) = b
+        .call(
+            "GET",
+            &format!("/api/v1/counterparties/link-invites/{inv_code}"),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{err}");
+    assert_eq!(err["error"]["code"], "link_invite_invalid");
+    // Unlinked C gets 200 before archive, 404 after archive.
+    let (st, _) = c
+        .call(
+            "GET",
+            &format!("/api/v1/counterparties/link-invites/{inv_code}"),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    a.call(
+        "PATCH",
+        &format!("/api/v1/counterparties/{}", a_other.as_str().unwrap()),
+        Some(json!({ "archived": true })),
+    )
+    .await;
+    let (st, err) = c
+        .call(
+            "GET",
+            &format!("/api/v1/counterparties/link-invites/{inv_code}"),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{err}");
+    assert_eq!(err["error"]["code"], "link_invite_invalid");
+
+    // 5. Rate limit on preview/accept invite (20 calls / 5m allowed; 21st returns 429).
+    let d = User::new(&state, &pool, "d@x.com").await;
+    for _ in 0..20 {
+        let (st, _) = d
+            .call(
+                "GET",
+                &format!("/api/v1/counterparties/link-invites/{inv_code}"),
+                None,
+            )
+            .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+    }
+    let (st, headers, err) = send(
+        &state,
+        "GET",
+        &format!("/api/v1/counterparties/link-invites/{inv_code}"),
+        None,
+        Some(&d.cookie),
+    )
+    .await;
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS, "{err}");
+    assert_eq!(err["error"]["code"], "rate_limited");
+    assert!(headers.contains_key(header::RETRY_AFTER));
+}
