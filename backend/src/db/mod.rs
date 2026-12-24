@@ -10,6 +10,7 @@ pub mod fx;
 pub mod identities;
 pub mod import;
 pub mod invites;
+pub mod notifications;
 pub mod reports;
 pub mod sessions;
 pub mod users;

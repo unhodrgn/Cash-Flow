@@ -160,6 +160,60 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         StatusCode::OK
     );
 
+    // Budget (with a later clearing sentinel) and recurring bill (with skipped + paid occurrences).
+    assert_eq!(
+        a.call(
+            "PUT",
+            "/api/v1/budgets",
+            Some(json!({
+                "category_key": "living",
+                "currency": "KRW",
+                "month": "2026-01",
+                "amount_minor": 300_000,
+            })),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        a.call(
+            "DELETE",
+            "/api/v1/budgets?category_key=living&currency=KRW&month=2026-02",
+            None,
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    let (st, bill) = a
+        .call(
+            "POST",
+            "/api/v1/bills",
+            Some(json!({
+                "name": "Mobile",
+                "category_key": "telecom",
+                "account_id": krw_bank,
+                "amount_minor": 45_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "due_day": 15,
+                "next_due_on": "2026-01-15",
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{bill}");
+    assert_eq!(
+        a.call(
+            "POST",
+            &format!("/api/v1/bills/{}/skip", bill["id"].as_str().unwrap()),
+            None,
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
     let cf_before = a
         .get("/api/v1/reports/cash-flow?from=2026-01-01&to=2026-01-31")
         .await;
@@ -167,6 +221,9 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         .get("/api/v1/reports/consumption?from=2026-01-01&to=2026-01-31")
         .await;
     let bs_before = a.get("/api/v1/reports/balance-sheet?on=2026-01-31").await;
+    let budgets_before = a.get("/api/v1/budgets?month=2026-01").await;
+    let budgets_feb_before = a.get("/api/v1/budgets?month=2026-02").await;
+    let bills_before = a.get("/api/v1/bills").await;
     let exported = a.get("/api/v1/export/json").await;
 
     // Delete A and sign up a fresh account A2 with a different display name.
@@ -192,6 +249,8 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         "accounts",
         "entries",
         "fx_overrides",
+        "budgets",
+        "recurring_bills",
     ] {
         assert!(
             summary[key]["imported"].as_u64().unwrap() > 0,
@@ -214,6 +273,15 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         a2.get("/api/v1/reports/balance-sheet?on=2026-01-31").await,
         bs_before
     );
+    assert_eq!(
+        a2.get("/api/v1/budgets?month=2026-01").await,
+        budgets_before
+    );
+    assert_eq!(
+        a2.get("/api/v1/budgets?month=2026-02").await,
+        budgets_feb_before
+    );
+    assert_eq!(a2.get("/api/v1/bills").await, bills_before);
     // Settings are never overwritten by import.
     assert_eq!(a2.get("/api/v1/me").await["display_name"], "NewName");
 
@@ -226,6 +294,8 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         "accounts",
         "entries",
         "fx_overrides",
+        "budgets",
+        "recurring_bills",
     ] {
         assert_eq!(second[key]["imported"], 0, "{key}: {second}");
         assert_eq!(
@@ -429,4 +499,27 @@ async fn unsupported_version_unknown_fields_and_auth_guards(pool: PgPool) {
     );
     let (st, _) = post_import_raw(&state, padded, Some(&a.cookie), true).await;
     assert_eq!(st, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn imports_legacy_v1_json_without_budgets_or_bills(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let legacy = json!({
+        "version": 1,
+        "exported_at": "2026-03-01T00:00:00Z",
+        "settings": { "display_name": "Legacy", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+        "categories": [],
+        "counterparties": [],
+        "accounts": [],
+        "entries": [],
+        "fx_overrides": []
+    });
+    let (st, summary) = a.call("POST", "/api/v1/import", Some(legacy)).await;
+    assert_eq!(st, StatusCode::OK, "{summary}");
+    assert_eq!(summary["budgets"], json!({ "imported": 0, "skipped": 0 }));
+    assert_eq!(
+        summary["recurring_bills"],
+        json!({ "imported": 0, "skipped": 0 })
+    );
 }

@@ -10,6 +10,7 @@ mod extract;
 pub(crate) mod health;
 pub(crate) mod import;
 pub(crate) mod me;
+pub(crate) mod notifications;
 pub(crate) mod oauth;
 pub(crate) mod rates;
 pub(crate) mod reports;
@@ -66,6 +67,12 @@ pub fn router() -> Router<AppState> {
             get(counterparties::list).post(counterparties::create),
         )
         .route("/counterparties/{id}", patch(counterparties::update))
+        .route("/notifications", get(notifications::list))
+        .route(
+            "/notifications/read-all",
+            post(notifications::mark_all_read),
+        )
+        .route("/notifications/{id}/read", post(notifications::mark_read))
         .route("/rates", get(rates::list))
         .route("/rates/own", get(rates::list_own).put(rates::save_own))
         .route("/rates/own/{id}", delete(rates::delete_own))

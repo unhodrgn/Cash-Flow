@@ -317,6 +317,9 @@ pub async fn update(
         },
     )
     .await?;
+    if !draft.active || draft.next_due_on != existing.next_due_on {
+        db::notifications::mark_bill_cycle_read(&mut tx, existing.id, existing.next_due_on).await?;
+    }
     let today = db::users::today(&mut tx, user.id).await?;
     let bill = db::bills::get(&mut tx, id, today)
         .await?
@@ -486,6 +489,10 @@ pub async fn pay(
     })?;
     let next_due = advance_due_date(stored.next_due_on, stored.frequency, stored.due_day);
     db::bills::set_next_due_on(&mut tx, stored.id, next_due).await?;
+    db::notifications::mark_bill_cycle_read(&mut tx, stored.id, stored.next_due_on).await?;
+    let month =
+        Date::from_calendar_date(occurred_on.year(), occurred_on.month(), 1).expect("valid month");
+    db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
 
     let bill = db::bills::get(&mut tx, stored.id, today)
         .await?
@@ -540,6 +547,7 @@ pub async fn skip(
     })?;
     let next_due = advance_due_date(stored.next_due_on, stored.frequency, stored.due_day);
     db::bills::set_next_due_on(&mut tx, stored.id, next_due).await?;
+    db::notifications::mark_bill_cycle_read(&mut tx, stored.id, stored.next_due_on).await?;
     let today = db::users::today(&mut tx, user.id).await?;
     let bill = db::bills::get(&mut tx, stored.id, today)
         .await?

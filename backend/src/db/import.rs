@@ -98,6 +98,18 @@ pub async fn import_ledger(
             .into_iter()
             .collect();
 
+    let mut existing_budgets: HashSet<Uuid> = sqlx::query_scalar!("SELECT id FROM budgets")
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
+
+    let mut existing_bills: HashSet<Uuid> = sqlx::query_scalar!("SELECT id FROM recurring_bills")
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
+
     let mut summary = ImportSummary::default();
 
     // 1. Categories (parents ordered before children by domain::import::validate).
@@ -327,6 +339,104 @@ pub async fn import_ledger(
         .map_err(|e| map_write_err(e, "fx_overrides"))?;
         existing_fx_overrides.insert(ov.raw.id);
         summary.fx_overrides.imported += 1;
+    }
+
+    // 7. Monthly category budgets (including zero clearing sentinels).
+    for b in &data.budgets {
+        if existing_budgets.contains(&b.id) {
+            summary.budgets.skipped += 1;
+            continue;
+        }
+        sqlx::query!(
+            "INSERT INTO budgets (id, user_id, category_key, currency, effective_month, amount_minor)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+            b.id,
+            user_id,
+            b.category_key,
+            b.currency,
+            b.effective_month,
+            b.amount_minor,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| map_write_err(e, "budgets"))?;
+        existing_budgets.insert(b.id);
+        summary.budgets.imported += 1;
+    }
+
+    // 8. Recurring bills and their cycle occurrences.
+    for bill in &data.recurring_bills {
+        if existing_bills.contains(&bill.id) {
+            summary.recurring_bills.skipped += 1;
+            continue;
+        }
+        let target_account_id = match bill.account_id {
+            Some(aid) => {
+                let resolved = account_id_map
+                    .get(&aid)
+                    .copied()
+                    .or_else(|| existing_account_currency.contains_key(&aid).then_some(aid))
+                    .ok_or(ImportDbError::Validation("recurring_bills", "not_found"))?;
+                let account_cur = existing_account_currency
+                    .get(&resolved)
+                    .ok_or(ImportDbError::Validation("recurring_bills", "not_found"))?;
+                if account_cur != &bill.currency {
+                    return Err(ImportDbError::Validation(
+                        "recurring_bills",
+                        "currency_mismatch",
+                    ));
+                }
+                Some(resolved)
+            }
+            None => None,
+        };
+        sqlx::query!(
+            "INSERT INTO recurring_bills (
+                id, user_id, name, category_key, account_id, amount_minor, currency,
+                frequency, due_day, next_due_on, remind_days_before, active, note
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+            bill.id,
+            user_id,
+            bill.name,
+            bill.category_key,
+            target_account_id,
+            bill.amount_minor,
+            bill.currency,
+            bill.frequency,
+            bill.due_day,
+            bill.next_due_on,
+            bill.remind_days_before,
+            bill.active,
+            bill.note,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| map_write_err(e, "recurring_bills"))?;
+
+        for occ in &bill.occurrences {
+            if let Some(entry_id) = occ.entry_id
+                && !existing_entries.contains(&entry_id)
+            {
+                return Err(ImportDbError::Validation("recurring_bills", "not_found"));
+            }
+            sqlx::query!(
+                "INSERT INTO bill_occurrences (id, user_id, bill_id, due_on, status, entry_id, acted_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                occ.id,
+                user_id,
+                bill.id,
+                occ.due_on,
+                occ.status,
+                occ.entry_id,
+                occ.acted_at,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| map_write_err(e, "recurring_bills"))?;
+        }
+
+        existing_bills.insert(bill.id);
+        summary.recurring_bills.imported += 1;
     }
 
     Ok(summary)

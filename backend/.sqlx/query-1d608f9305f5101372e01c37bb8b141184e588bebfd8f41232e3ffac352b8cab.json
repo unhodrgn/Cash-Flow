@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (now() AT TIME ZONE timezone)::date AS \"today!\",\n                  EXTRACT(HOUR FROM (now() AT TIME ZONE timezone))::smallint AS \"local_hour!\",\n                  daily_reminder_enabled,\n                  daily_reminder_hour\n           FROM users\n           WHERE id = $1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "today!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "local_hour!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "daily_reminder_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "daily_reminder_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "daily_reminder_hour",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "daily_reminder_hour"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "1d608f9305f5101372e01c37bb8b141184e588bebfd8f41232e3ffac352b8cab"
+}

@@ -2928,6 +2928,160 @@
         }
       }
     },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "list_notifications",
+        "responses": {
+          "200": {
+            "description": "Latest in-app notifications and unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "mark_all_notifications_read",
+        "responses": {
+          "204": {
+            "description": "All unread notifications marked as read"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "mark_notification_read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification marked as read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rates": {
       "get": {
         "tags": [
@@ -5201,6 +5355,71 @@
         },
         "additionalProperties": false
       },
+      "ExportBillOccurrence": {
+        "type": "object",
+        "required": [
+          "id",
+          "due_on",
+          "status",
+          "acted_at"
+        ],
+        "properties": {
+          "acted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportBudget": {
+        "type": "object",
+        "required": [
+          "id",
+          "category_key",
+          "currency",
+          "effective_month",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_key": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "effective_month": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExportCategory": {
         "type": "object",
         "required": [
@@ -5279,6 +5498,12 @@
               "$ref": "#/components/schemas/ExportAccount"
             }
           },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportBudget"
+            }
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -5305,6 +5530,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportFxOverride"
+            }
+          },
+          "recurring_bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportRecurringBill"
             }
           },
           "settings": {
@@ -5436,6 +5667,78 @@
         },
         "additionalProperties": false
       },
+      "ExportRecurringBill": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "category_key",
+          "amount_minor",
+          "currency",
+          "frequency",
+          "due_day",
+          "next_due_on",
+          "remind_days_before",
+          "active"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_key": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "frequency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportBillOccurrence"
+            }
+          },
+          "remind_days_before": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExportSettings": {
         "type": "object",
         "required": [
@@ -5512,10 +5815,15 @@
           "counterparties",
           "accounts",
           "entries",
-          "fx_overrides"
+          "fx_overrides",
+          "budgets",
+          "recurring_bills"
         ],
         "properties": {
           "accounts": {
+            "$ref": "#/components/schemas/ImportCount"
+          },
+          "budgets": {
             "$ref": "#/components/schemas/ImportCount"
           },
           "categories": {
@@ -5528,6 +5836,9 @@
             "$ref": "#/components/schemas/ImportCount"
           },
           "fx_overrides": {
+            "$ref": "#/components/schemas/ImportCount"
+          },
+          "recurring_bills": {
             "$ref": "#/components/schemas/ImportCount"
           }
         }
@@ -5641,6 +5952,219 @@
             }
           }
         ]
+      },
+      "NotificationList": {
+        "type": "object",
+        "required": [
+          "unread_count",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationView"
+            }
+          },
+          "unread_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NotificationPayload": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "bill_id",
+              "bill_name",
+              "due_on",
+              "amount",
+              "days_until_due",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "bill_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bill_name": {
+                "type": "string"
+              },
+              "days_until_due": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "due_on": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bill_due"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "bill_id",
+              "bill_name",
+              "due_on",
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "bill_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "bill_name": {
+                "type": "string"
+              },
+              "due_on": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bill_overdue"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "category_key",
+              "month",
+              "budget",
+              "spent",
+              "used_percent",
+              "kind"
+            ],
+            "properties": {
+              "budget": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "category_key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "budget_warning"
+                ]
+              },
+              "month": {
+                "type": "string"
+              },
+              "spent": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "used_percent": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "category_key",
+              "month",
+              "budget",
+              "spent",
+              "over",
+              "used_percent",
+              "kind"
+            ],
+            "properties": {
+              "budget": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "category_key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "budget_exceeded"
+                ]
+              },
+              "month": {
+                "type": "string"
+              },
+              "over": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "spent": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "used_percent": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "date",
+              "kind"
+            ],
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "daily_reminder"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "NotificationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "payload"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/NotificationPayload"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "OtherShare": {
         "type": "object",

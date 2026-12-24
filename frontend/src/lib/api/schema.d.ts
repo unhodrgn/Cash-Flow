@@ -420,6 +420,54 @@ export interface paths {
         patch: operations["patch_me"];
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mark_all_notifications_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mark_notification_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rates": {
         parameters: {
             query?: never;
@@ -1012,6 +1060,27 @@ export interface components {
             /** Format: int32 */
             sort_order: number;
         };
+        ExportBillOccurrence: {
+            /** Format: date-time */
+            acted_at: string;
+            /** Format: date */
+            due_on: string;
+            /** Format: uuid */
+            entry_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            status: string;
+        };
+        ExportBudget: {
+            /** Format: int64 */
+            amount_minor: number;
+            category_key: string;
+            currency: string;
+            /** Format: date */
+            effective_month: string;
+            /** Format: uuid */
+            id: string;
+        };
         ExportCategory: {
             archived: boolean;
             key: string;
@@ -1028,12 +1097,14 @@ export interface components {
         };
         ExportDocument: {
             accounts: components["schemas"]["ExportAccount"][];
+            budgets?: components["schemas"]["ExportBudget"][];
             categories: components["schemas"]["ExportCategory"][];
             counterparties: components["schemas"]["ExportCounterparty"][];
             entries: components["schemas"]["ExportEntry"][];
             /** Format: date-time */
             exported_at: string;
             fx_overrides: components["schemas"]["ExportFxOverride"][];
+            recurring_bills?: components["schemas"]["ExportRecurringBill"][];
             settings: components["schemas"]["ExportSettings"];
             /** Format: int32 */
             version: number;
@@ -1072,6 +1143,27 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        ExportRecurringBill: {
+            /** Format: uuid */
+            account_id?: string | null;
+            active: boolean;
+            /** Format: int64 */
+            amount_minor: number;
+            category_key: string;
+            currency: string;
+            /** Format: int32 */
+            due_day: number;
+            frequency: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date */
+            next_due_on: string;
+            note?: string | null;
+            occurrences?: components["schemas"]["ExportBillOccurrence"][];
+            /** Format: int32 */
+            remind_days_before: number;
+        };
         ExportSettings: {
             base_currency: string;
             display_name: string;
@@ -1093,10 +1185,12 @@ export interface components {
         };
         ImportSummary: {
             accounts: components["schemas"]["ImportCount"];
+            budgets: components["schemas"]["ImportCount"];
             categories: components["schemas"]["ImportCount"];
             counterparties: components["schemas"]["ImportCount"];
             entries: components["schemas"]["ImportCount"];
             fx_overrides: components["schemas"]["ImportCount"];
+            recurring_bills: components["schemas"]["ImportCount"];
         };
         LoginRequest: {
             email: string;
@@ -1127,6 +1221,65 @@ export interface components {
             description?: string;
             /** Format: date */
             occurred_on: string;
+        };
+        NotificationList: {
+            items: components["schemas"]["NotificationView"][];
+            /** Format: int64 */
+            unread_count: number;
+        };
+        NotificationPayload: {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            bill_id: string;
+            bill_name: string;
+            /** Format: int32 */
+            days_until_due: number;
+            /** Format: date */
+            due_on: string;
+            /** @enum {string} */
+            kind: "bill_due";
+        } | {
+            amount: components["schemas"]["Money"];
+            /** Format: uuid */
+            bill_id: string;
+            bill_name: string;
+            /** Format: date */
+            due_on: string;
+            /** @enum {string} */
+            kind: "bill_overdue";
+        } | {
+            budget: components["schemas"]["Money"];
+            category_key: string;
+            /** @enum {string} */
+            kind: "budget_warning";
+            month: string;
+            spent: components["schemas"]["Money"];
+            /** Format: int64 */
+            used_percent: number;
+        } | {
+            budget: components["schemas"]["Money"];
+            category_key: string;
+            /** @enum {string} */
+            kind: "budget_exceeded";
+            month: string;
+            over: components["schemas"]["Money"];
+            spent: components["schemas"]["Money"];
+            /** Format: int64 */
+            used_percent: number;
+        } | {
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            kind: "daily_reminder";
+        };
+        NotificationView: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            payload: components["schemas"]["NotificationPayload"];
+            /** Format: date-time */
+            read_at?: string | null;
         };
         OtherShare: {
             amount: components["schemas"]["Money"];
@@ -3673,6 +3826,147 @@ export interface operations {
             };
             /** @description validation */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest in-app notifications and unread count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationList"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    mark_all_notifications_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All unread notifications marked as read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    mark_notification_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notification marked as read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

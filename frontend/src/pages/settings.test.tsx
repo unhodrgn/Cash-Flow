@@ -382,6 +382,8 @@ it('imports json backup and shows imported and skipped counts', async () => {
         accounts: { imported: 2, skipped: 1 },
         entries: { imported: 3, skipped: 2 },
         fx_overrides: { imported: 0, skipped: 0 },
+        budgets: { imported: 0, skipped: 0 },
+        recurring_bills: { imported: 0, skipped: 0 },
       })
     }
     return json(404, { error: { code: 'not_found', message: '' } })

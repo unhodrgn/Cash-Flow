@@ -2,7 +2,7 @@ use utoipa::OpenApi;
 
 use crate::routes::{
     accounts, auth, bills, budgets, categories, counterparties, entries, export, health, import,
-    me, oauth, rates, reports,
+    me, notifications, oauth, rates, reports,
 };
 
 #[derive(OpenApi)]
@@ -41,6 +41,9 @@ use crate::routes::{
         bills::delete,
         bills::pay,
         bills::skip,
+        notifications::list,
+        notifications::mark_read,
+        notifications::mark_all_read,
         rates::list,
         rates::list_own,
         rates::save_own,

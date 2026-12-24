@@ -19,6 +19,10 @@ pub struct ExportDocument {
     pub accounts: Vec<ExportAccount>,
     pub entries: Vec<ExportEntry>,
     pub fx_overrides: Vec<ExportFxOverride>,
+    #[serde(default)]
+    pub budgets: Vec<ExportBudget>,
+    #[serde(default)]
+    pub recurring_bills: Vec<ExportRecurringBill>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -101,6 +105,46 @@ pub struct ExportFxOverride {
     pub from: String,
     pub to: String,
     pub rate: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExportBudget {
+    pub id: Uuid,
+    pub category_key: String,
+    pub currency: String,
+    pub effective_month: Date,
+    pub amount_minor: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExportBillOccurrence {
+    pub id: Uuid,
+    pub due_on: Date,
+    pub status: String,
+    pub entry_id: Option<Uuid>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub acted_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExportRecurringBill {
+    pub id: Uuid,
+    pub name: String,
+    pub category_key: String,
+    pub account_id: Option<Uuid>,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub frequency: String,
+    pub due_day: i16,
+    pub next_due_on: Date,
+    pub remind_days_before: i16,
+    pub active: bool,
+    pub note: Option<String>,
+    #[serde(default)]
+    pub occurrences: Vec<ExportBillOccurrence>,
 }
 
 pub struct CsvRow {

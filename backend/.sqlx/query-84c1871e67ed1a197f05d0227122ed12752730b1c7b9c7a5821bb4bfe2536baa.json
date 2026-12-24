@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO recurring_bills (\n                id, user_id, name, category_key, account_id, amount_minor, currency,\n                frequency, due_day, next_due_on, remind_days_before, active, note\n             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Bpchar",
+        "Text",
+        "Int2",
+        "Date",
+        "Int2",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84c1871e67ed1a197f05d0227122ed12752730b1c7b9c7a5821bb4bfe2536baa"
+}

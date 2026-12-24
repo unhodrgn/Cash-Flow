@@ -92,6 +92,52 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
         .await;
     assert_eq!(st, StatusCode::OK);
 
+    // Planning rows: budget + recurring bill (exported) and notification (never exported).
+    assert_eq!(
+        a.call(
+            "PUT",
+            "/api/v1/budgets",
+            Some(json!({
+                "category_key": "living",
+                "currency": "KRW",
+                "month": "2026-03",
+                "amount_minor": 300_000,
+            })),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (st, bill) = a
+        .call(
+            "POST",
+            "/api/v1/bills",
+            Some(json!({
+                "name": "Internet",
+                "category_key": "telecom",
+                "account_id": bank,
+                "amount_minor": 30_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "next_due_on": "2026-04-01",
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{bill}");
+    let a_id: uuid::Uuid = a.get("/api/v1/me").await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
+         VALUES ($1, 'daily_reminder', 'notif-secret-marker', '{\"date\":\"2026-03-01\"}'::jsonb)",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let (status, headers, raw) = get_raw(&state, "/api/v1/export/json", Some(&a.cookie)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
@@ -115,6 +161,8 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
         "google-secret-id",
         "password_hash",
         "a@x.com",
+        "notif-secret-marker",
+        "notifications",
     ] {
         assert!(!raw.contains(forbidden), "leaked {forbidden}");
     }
@@ -135,10 +183,15 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
         "accounts",
         "entries",
         "fx_overrides",
+        "budgets",
+        "recurring_bills",
     ]
     .into_iter()
     .collect();
     assert_eq!(top_keys, expected_keys);
+    assert_eq!(doc["budgets"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["recurring_bills"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["recurring_bills"][0]["name"], "Internet");
     assert_eq!(doc["version"], 1);
     assert!(doc["exported_at"].as_str().unwrap().contains('T'));
 

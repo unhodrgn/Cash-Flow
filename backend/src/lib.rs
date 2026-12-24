@@ -4,6 +4,7 @@ pub mod db;
 pub mod domain;
 pub mod error;
 pub mod fx;
+pub mod notifications;
 pub mod openapi;
 pub mod routes;
 pub mod state;

@@ -8,6 +8,7 @@ pub mod export;
 pub mod fx;
 pub mod import;
 pub mod input;
+pub mod notifications;
 
 use std::collections::HashMap;
 

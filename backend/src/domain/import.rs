@@ -8,9 +8,10 @@ use utoipa::ToSchema;
 
 use super::{
     Kind, MAX_AMOUNT_MINOR, RuleError,
+    bills::{BillFrequency, validate_bill_date},
     export::{
-        EXPORT_VERSION, ExportAccount, ExportCategory, ExportCounterparty, ExportDocument,
-        ExportEntry, ExportFxOverride,
+        EXPORT_VERSION, ExportAccount, ExportBudget, ExportCategory, ExportCounterparty,
+        ExportDocument, ExportEntry, ExportFxOverride, ExportRecurringBill,
     },
     fx::{minor_unit, parse_rate},
 };
@@ -50,6 +51,8 @@ pub struct ImportSummary {
     pub accounts: ImportCount,
     pub entries: ImportCount,
     pub fx_overrides: ImportCount,
+    pub budgets: ImportCount,
+    pub recurring_bills: ImportCount,
 }
 
 pub struct ValidatedFxOverride {
@@ -64,6 +67,8 @@ pub struct ValidatedImport {
     pub accounts: Vec<ExportAccount>,
     pub entries: Vec<ExportEntry>,
     pub fx_overrides: Vec<ValidatedFxOverride>,
+    pub budgets: Vec<ExportBudget>,
+    pub recurring_bills: Vec<ExportRecurringBill>,
 }
 
 fn err(field: &'static str, reason: &'static str) -> RuleError {
@@ -218,12 +223,60 @@ pub fn validate(doc: ExportDocument) -> Result<ValidatedImport, RuleError> {
         fx_overrides.push(ValidatedFxOverride { raw: ov, rate });
     }
 
+    // Budgets: unique ids, valid category key/currency, first day of month, 0..=MAX_AMOUNT_MINOR.
+    let mut budget_ids = HashSet::new();
+    for b in &doc.budgets {
+        if !budget_ids.insert(b.id)
+            || !valid_text(&b.category_key, 100)
+            || minor_unit(&b.currency).is_none()
+            || b.effective_month.day() != 1
+            || !(0..=MAX_AMOUNT_MINOR).contains(&b.amount_minor)
+        {
+            return Err(err("budgets", "invalid"));
+        }
+    }
+
+    // Recurring bills & nested occurrences.
+    let mut bill_ids = HashSet::new();
+    let mut occurrence_ids = HashSet::new();
+    let mut recurring_bills = doc.recurring_bills;
+    for bill in &mut recurring_bills {
+        bill.name = bill.name.trim().to_string();
+        if !bill_ids.insert(bill.id)
+            || !valid_text(&bill.name, 50)
+            || !valid_text(&bill.category_key, 100)
+            || minor_unit(&bill.currency).is_none()
+            || !(1..=MAX_AMOUNT_MINOR).contains(&bill.amount_minor)
+            || BillFrequency::parse(&bill.frequency).is_none()
+            || !(1..=31).contains(&bill.due_day)
+            || !validate_bill_date(bill.next_due_on)
+            || !(0..=30).contains(&bill.remind_days_before)
+        {
+            return Err(err("recurring_bills", "invalid"));
+        }
+        if let Some(note) = &bill.note
+            && (note.contains('\0') || note.chars().count() > 200)
+        {
+            return Err(err("recurring_bills", "invalid"));
+        }
+        let mut due_dates = HashSet::new();
+        for occ in &bill.occurrences {
+            let valid_status = (occ.status == "paid" && occ.entry_id.is_some())
+                || (occ.status == "skipped" && occ.entry_id.is_none());
+            if !occurrence_ids.insert(occ.id) || !due_dates.insert(occ.due_on) || !valid_status {
+                return Err(err("recurring_bills", "invalid"));
+            }
+        }
+    }
+
     Ok(ValidatedImport {
         categories,
         counterparties,
         accounts,
         entries: doc.entries,
         fx_overrides,
+        budgets: doc.budgets,
+        recurring_bills,
     })
 }
 
@@ -316,6 +369,8 @@ mod tests {
                 to: "KRW".into(),
                 rate: "190.5".into(),
             }],
+            budgets: vec![],
+            recurring_bills: vec![],
         }
     }
 
@@ -413,5 +468,23 @@ mod tests {
             .unwrap();
         let parent_idx = out.accounts.iter().position(|a| a.id == parent_id).unwrap();
         assert!(parent_idx < child_idx);
+    }
+
+    #[test]
+    fn legacy_v1_json_without_budgets_or_bills_validates() {
+        let raw = r#"{
+            "version": 1,
+            "exported_at": "2026-03-01T00:00:00Z",
+            "settings": { "display_name": "Ann", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+            "categories": [],
+            "counterparties": [],
+            "accounts": [],
+            "entries": [],
+            "fx_overrides": []
+        }"#;
+        let doc: ExportDocument = serde_json::from_str(raw).unwrap();
+        let validated = validate(doc).unwrap();
+        assert!(validated.budgets.is_empty());
+        assert!(validated.recurring_bills.is_empty());
     }
 }

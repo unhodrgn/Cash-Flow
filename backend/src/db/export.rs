@@ -10,8 +10,9 @@ use uuid::Uuid;
 use crate::{
     db::users,
     domain::export::{
-        CsvRow, EXPORT_VERSION, ExportAccount, ExportCategory, ExportCounterparty, ExportDocument,
-        ExportEntry, ExportEntryLink, ExportFxOverride, ExportPosting, ExportSettings,
+        CsvRow, EXPORT_VERSION, ExportAccount, ExportBillOccurrence, ExportBudget, ExportCategory,
+        ExportCounterparty, ExportDocument, ExportEntry, ExportEntryLink, ExportFxOverride,
+        ExportPosting, ExportRecurringBill, ExportSettings,
     },
 };
 
@@ -139,6 +140,64 @@ pub async fn export_json(
         })
         .collect();
 
+    let budgets = sqlx::query_as!(
+        ExportBudget,
+        r#"SELECT id, category_key, currency::text AS "currency!", effective_month, amount_minor
+           FROM budgets
+           ORDER BY effective_month, category_key, currency, id"#,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let occ_rows = sqlx::query!(
+        "SELECT id, bill_id, due_on, status, entry_id, acted_at
+         FROM bill_occurrences
+         ORDER BY bill_id, due_on, id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut occ_by_bill: HashMap<Uuid, Vec<ExportBillOccurrence>> = HashMap::new();
+    for o in occ_rows {
+        occ_by_bill
+            .entry(o.bill_id)
+            .or_default()
+            .push(ExportBillOccurrence {
+                id: o.id,
+                due_on: o.due_on,
+                status: o.status,
+                entry_id: o.entry_id,
+                acted_at: o.acted_at,
+            });
+    }
+
+    let bill_rows = sqlx::query!(
+        r#"SELECT id, name, category_key, account_id, amount_minor,
+                  currency::text AS "currency!", frequency, due_day,
+                  next_due_on, remind_days_before, active, note
+           FROM recurring_bills
+           ORDER BY created_at, id"#,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let recurring_bills = bill_rows
+        .into_iter()
+        .map(|b| ExportRecurringBill {
+            occurrences: occ_by_bill.remove(&b.id).unwrap_or_default(),
+            id: b.id,
+            name: b.name,
+            category_key: b.category_key,
+            account_id: b.account_id,
+            amount_minor: b.amount_minor,
+            currency: b.currency,
+            frequency: b.frequency,
+            due_day: b.due_day,
+            next_due_on: b.next_due_on,
+            remind_days_before: b.remind_days_before,
+            active: b.active,
+            note: b.note,
+        })
+        .collect();
+
     Ok((
         today,
         ExportDocument {
@@ -150,6 +209,8 @@ pub async fn export_json(
             accounts,
             entries,
             fx_overrides,
+            budgets,
+            recurring_bills,
         },
     ))
 }
