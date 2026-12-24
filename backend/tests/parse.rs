@@ -423,3 +423,185 @@ async fn burst_rate_limit_returns_429(pool: PgPool) {
     assert_eq!(err["error"]["code"], "rate_limited");
     assert!(headers.contains_key(header::RETRY_AFTER));
 }
+
+// Minimal valid 12-byte PNG header bytes encoded as standard base64.
+const TINY_PNG_B64: &str = "iVBORw0KGgoAAAANSg==";
+
+#[sqlx::test]
+async fn receipt_guards_validation_and_not_configured(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+
+    let (st, _, _) = send(
+        &state,
+        "POST",
+        "/api/v1/entries/parse-receipt",
+        Some(json!({ "image_base64": TINY_PNG_B64 })),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/entries/parse-receipt")
+        .header(header::COOKIE, format!("cashflow_session={}", a.cookie))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(format!(
+            r#"{{"image_base64":"{TINY_PNG_B64}"}}"#
+        )))
+        .unwrap();
+    let res = app(state.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": TINY_PNG_B64, "extra": 1 })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["code"], "invalid_body");
+
+    // Spoofed SVG disguised with a JPEG data URI header is rejected by magic bytes.
+    let svg_spoof =
+        "data:image/jpeg;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==";
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": svg_spoof })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert_eq!(err["error"]["fields"]["image_base64"], "invalid");
+    assert_eq!(ai_usage_count(&pool, a_id).await, 0);
+
+    // Valid PNG when AI_API_KEY is unset returns 503 without incrementing ai_usage.
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": TINY_PNG_B64 })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{err}");
+    assert_eq!(err["error"]["code"], "ai_not_configured");
+    assert_eq!(ai_usage_count(&pool, a_id).await, 0);
+}
+
+#[sqlx::test]
+async fn receipt_ai_happy_path_privacy_error_refund_and_shared_quota(pool: PgPool) {
+    let mock = MockAi::default();
+    mock.responses.lock().unwrap().push(chat_json_reply(json!({
+        "type": "expense",
+        "occurred_on": "2026-03-08",
+        "description": "Olive Young",
+        "amount": 15000,
+        "currency": "KRW",
+        "category_key": "household"
+    })));
+    mock.responses
+        .lock()
+        .unwrap()
+        .push((StatusCode::INTERNAL_SERVER_ERROR, json!({ "err": "boom" })));
+    let url = start_mock_ai(mock.clone()).await;
+    let base = state(&pool).await;
+    let ai_state = with_ai(&base, url, 2);
+    let a = User::new(&ai_state, &pool, "a@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+    let woori = a
+        .create(
+            "/api/v1/accounts",
+            json!({
+                "name": "Woori",
+                "kind": "bank",
+                "currency": "KRW",
+                "opened_on": "2026-01-01",
+                "opening_balance": krw(888_888),
+            }),
+        )
+        .await;
+    a.saved(json!({
+        "occurred_on": "2026-03-01",
+        "description": "private_past_entry",
+        "type": "expense",
+        "from": woori,
+        "category": "food",
+        "amount": krw(10_000),
+    }))
+    .await;
+
+    // 1. Happy path: spoofed `image/jpeg` header is overwritten with detected `image/png`.
+    let (st, res) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": format!("data:image/jpeg;base64,{TINY_PNG_B64}") })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{res}");
+    assert_eq!(res["source"], "ai");
+    assert_eq!(res["draft"]["description"], "Olive Young");
+    assert_eq!(res["draft"]["amount_minor"], 15_000);
+    assert_eq!(res["draft"]["currency"], "KRW");
+    assert_eq!(res["draft"]["category_key"], "household");
+    assert_eq!(ai_usage_count(&pool, a_id).await, 1);
+
+    let captured_req = mock.requests.lock().unwrap()[0].clone();
+    let sys_prompt = captured_req["messages"][0]["content"].as_str().unwrap();
+    assert!(sys_prompt.contains("Woori"));
+    for forbidden in ["888888", "private_past_entry", "a@x.com", "Ann"] {
+        assert!(!sys_prompt.contains(forbidden), "{forbidden} leaked");
+    }
+    let img_url = captured_req["messages"][1]["content"][1]["image_url"]["url"]
+        .as_str()
+        .unwrap();
+    assert!(
+        img_url.starts_with(&format!("data:image/png;base64,{TINY_PNG_B64}")),
+        "{img_url}"
+    );
+
+    // 2. Provider 500 refunds quota and returns 502 ai_unavailable.
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": TINY_PNG_B64 })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_GATEWAY, "{err}");
+    assert_eq!(err["error"]["code"], "ai_unavailable");
+    assert_eq!(ai_usage_count(&pool, a_id).await, 1);
+
+    // 3. Exhaust remaining shared daily slot with text parse, then receipt OCR gets 429 without hitting mock.
+    mock.responses.lock().unwrap().push(chat_json_reply(json!({
+        "type": "expense",
+        "description": "Coffee",
+        "amount": 4500,
+        "currency": "KRW"
+    })));
+    let (st, _) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse",
+            Some(json!({ "text": "coffee 4500" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(ai_usage_count(&pool, a_id).await, 2);
+    let hits_before = mock.hits.load(Ordering::SeqCst);
+
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": TINY_PNG_B64 })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS, "{err}");
+    assert_eq!(err["error"]["code"], "ai_quota_reached");
+    assert_eq!(mock.hits.load(Ordering::SeqCst), hits_before);
+}

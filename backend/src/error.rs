@@ -134,6 +134,18 @@ impl ApiError {
         )
     }
 
+    pub fn too_many_requests(code: &'static str) -> Self {
+        Self::new(StatusCode::TOO_MANY_REQUESTS, code, "Too many requests")
+    }
+
+    pub fn bad_gateway(code: &'static str) -> Self {
+        Self::new(StatusCode::BAD_GATEWAY, code, "Upstream service error")
+    }
+
+    pub fn service_unavailable(code: &'static str) -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, code, "Service unavailable")
+    }
+
     /// `Retry-After` is whole seconds, rounded up, at least 1.
     pub fn rate_limited(retry_after: Duration) -> Self {
         Self {

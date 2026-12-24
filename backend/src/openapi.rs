@@ -23,6 +23,7 @@ use crate::routes::{
         entries::create,
         entries::list,
         parse::parse_entry,
+        parse::parse_receipt,
         entries::to_confirm,
         entries::get,
         entries::update,

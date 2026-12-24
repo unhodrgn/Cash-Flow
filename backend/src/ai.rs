@@ -1,6 +1,6 @@
-//! Minimal OpenAI-compatible Chat Completions client (decision 0010).
-//! Reusable for natural-language entry parsing (Step 8.2) and receipt OCR (Step 8.3).
-//! Never logs user input, prompts, response bodies, or API keys.
+//! Minimal OpenAI-compatible Chat Completions client (decisions 0010 & 0011).
+//! Supports text parsing (Step 8.2) and multimodal receipt OCR (Step 8.3).
+//! Never logs user input, images, prompts, response bodies, or API keys.
 
 use std::time::Duration;
 
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::config::AiConfig;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
+const VISION_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiError {
@@ -19,11 +20,11 @@ pub enum AiError {
 }
 
 #[derive(Serialize)]
-struct ChatRequest<'a> {
+struct ChatRequest<'a, C: Serialize> {
     model: &'a str,
     temperature: u8,
     response_format: ResponseFormat,
-    messages: [Message<'a>; 2],
+    messages: [Message<C>; 2],
 }
 
 #[derive(Serialize)]
@@ -33,9 +34,21 @@ struct ResponseFormat {
 }
 
 #[derive(Serialize)]
-struct Message<'a> {
+struct Message<C: Serialize> {
     role: &'static str,
-    content: &'a str,
+    content: C,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum VisionPart<'a> {
+    Text { text: &'a str },
+    ImageUrl { image_url: ImageUrl<'a> },
+}
+
+#[derive(Serialize)]
+struct ImageUrl<'a> {
+    url: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -66,36 +79,17 @@ fn strip_code_fence(raw: &str) -> &str {
     body.strip_suffix("```").map_or(trimmed, str::trim)
 }
 
-/// Calls an OpenAI-compatible `/chat/completions` endpoint expecting a JSON object response.
-pub async fn chat_json<T: DeserializeOwned>(
+async fn send_chat_json<T: DeserializeOwned, B: Serialize>(
     http: &reqwest::Client,
     cfg: &AiConfig,
-    system: &str,
-    user: &str,
+    timeout: Duration,
+    body: &B,
 ) -> Result<T, AiError> {
-    let body = ChatRequest {
-        model: &cfg.model,
-        temperature: 0,
-        response_format: ResponseFormat {
-            kind: "json_object",
-        },
-        messages: [
-            Message {
-                role: "system",
-                content: system,
-            },
-            Message {
-                role: "user",
-                content: user,
-            },
-        ],
-    };
-
     let res = http
         .post(&cfg.api_url)
         .bearer_auth(&cfg.api_key)
-        .timeout(REQUEST_TIMEOUT)
-        .json(&body)
+        .timeout(timeout)
+        .json(body)
         .send()
         .await
         .map_err(|e| {
@@ -126,6 +120,68 @@ pub async fn chat_json<T: DeserializeOwned>(
         .ok_or(AiError::InvalidOutput)?;
     let cleaned = strip_code_fence(&content);
     serde_json::from_str(cleaned).map_err(|_| AiError::InvalidOutput)
+}
+
+/// Calls an OpenAI-compatible `/chat/completions` endpoint expecting a JSON object response.
+pub async fn chat_json<T: DeserializeOwned>(
+    http: &reqwest::Client,
+    cfg: &AiConfig,
+    system: &str,
+    user: &str,
+) -> Result<T, AiError> {
+    let body = ChatRequest {
+        model: &cfg.model,
+        temperature: 0,
+        response_format: ResponseFormat {
+            kind: "json_object",
+        },
+        messages: [
+            Message {
+                role: "system",
+                content: serde_json::json!(system),
+            },
+            Message {
+                role: "user",
+                content: serde_json::json!(user),
+            },
+        ],
+    };
+    send_chat_json(http, cfg, REQUEST_TIMEOUT, &body).await
+}
+
+/// Calls an OpenAI-compatible multimodal `/chat/completions` endpoint with a receipt image data URI.
+pub async fn chat_vision_json<T: DeserializeOwned>(
+    http: &reqwest::Client,
+    cfg: &AiConfig,
+    system: &str,
+    user_text: &str,
+    image_data_uri: &str,
+) -> Result<T, AiError> {
+    let body = ChatRequest {
+        model: &cfg.model,
+        temperature: 0,
+        response_format: ResponseFormat {
+            kind: "json_object",
+        },
+        messages: [
+            Message {
+                role: "system",
+                content: serde_json::json!(system),
+            },
+            Message {
+                role: "user",
+                content: serde_json::json!([
+                    VisionPart::Text { text: user_text },
+                    VisionPart::ImageUrl {
+                        image_url: ImageUrl {
+                            url: image_data_uri
+                        },
+                    },
+                ]),
+            },
+        ],
+    };
+    send_chat_json(http, cfg, VISION_TIMEOUT, &body).await
 }
 
 #[cfg(test)]

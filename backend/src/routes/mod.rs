@@ -56,6 +56,12 @@ pub fn router() -> Router<AppState> {
         .route("/accounts/{id}", patch(accounts::update))
         .route("/entries", get(entries::list).post(entries::create))
         .route("/entries/parse", post(parse::parse_entry))
+        .route(
+            "/entries/parse-receipt",
+            post(parse::parse_receipt).layer(axum::extract::DefaultBodyLimit::max(
+                crate::domain::receipt::RECEIPT_BODY_LIMIT,
+            )),
+        )
         .route("/entries/to-confirm", get(entries::to_confirm))
         .route("/entries/{id}", get(entries::get).put(entries::update))
         .route("/entries/{id}/void", post(entries::void))

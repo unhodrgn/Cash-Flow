@@ -10,6 +10,7 @@ pub mod import;
 pub mod input;
 pub mod nl_parser;
 pub mod notifications;
+pub mod receipt;
 
 use std::collections::HashMap;
 
