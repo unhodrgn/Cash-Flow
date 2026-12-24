@@ -505,3 +505,61 @@ async fn mark_read_mark_all_read_and_rls_isolation(pool: PgPool) {
     assert_eq!(st, StatusCode::NO_CONTENT);
     assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 0);
 }
+
+#[sqlx::test]
+async fn sync_all_prunes_expired_sessions_and_inactive_link_invites(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+    let cp_id = uuid(&a.person("Minh").await);
+
+    // Insert 1 expired session alongside User::new's live session.
+    sqlx::query(
+        "INSERT INTO sessions (user_id, token_hash, expires_at, last_seen_at)
+         VALUES ($1, decode(repeat('aa', 32), 'hex'), now() - interval '1 hour', now() - interval '2 hours')",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Insert 1 revoked/expired link invite and 1 active live link invite.
+    sqlx::query(
+        "INSERT INTO counterparty_link_invites (code_hash, sender_user_id, sender_counterparty_id, expires_at, revoked_at)
+         VALUES (decode(repeat('bb', 32), 'hex'), $1, $2, now() - interval '1 hour', now() - interval '1 hour')",
+    )
+    .bind(a_id)
+    .bind(cp_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO counterparty_link_invites (code_hash, sender_user_id, sender_counterparty_id, expires_at)
+         VALUES (decode(repeat('cc', 32), 'hex'), $1, $2, now() + interval '7 days')",
+    )
+    .bind(a_id)
+    .bind(cp_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    cashflow_api::notifications::sync_all(&state.pool)
+        .await
+        .unwrap();
+
+    let session_count: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1")
+        .bind(a_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(session_count, 1, "expired session pruned, live kept");
+
+    let invite_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM counterparty_link_invites WHERE sender_user_id = $1",
+    )
+    .bind(a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(invite_count, 1, "inactive invite pruned, active kept");
+}

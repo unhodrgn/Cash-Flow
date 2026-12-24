@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM counterparty_link_invites\n         WHERE expires_at <= now() OR revoked_at IS NOT NULL OR accepted_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1b831a6c5e3ae9839d908110c2af8abcf6a3887b6c05b99e8175695a89bb9289"
+}

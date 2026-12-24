@@ -7,7 +7,10 @@ use uuid::Uuid;
 
 use crate::{
     db::users,
-    domain::import::{ImportSummary, ValidatedImport},
+    domain::{
+        Kind, categories as default_categories,
+        import::{ImportSummary, ValidatedImport},
+    },
 };
 
 pub enum ImportDbError {
@@ -51,12 +54,17 @@ pub async fn import_ledger(
     users::lock(tx, user_id).await?;
 
     // Preload RLS-scoped rows for idempotency checks and natural-key remapping.
-    let mut existing_categories: HashSet<String> =
-        sqlx::query_scalar!("SELECT key FROM user_categories")
-            .fetch_all(&mut *tx)
-            .await?
-            .into_iter()
-            .collect();
+    let category_rows = sqlx::query!("SELECT key, kind, parent_key FROM user_categories")
+        .fetch_all(&mut *tx)
+        .await?;
+    let mut existing_categories: HashSet<String> = HashSet::with_capacity(category_rows.len());
+    let mut expense_category_parents: HashMap<String, Option<String>> = HashMap::new();
+    for row in category_rows {
+        if row.kind == "expense" {
+            expense_category_parents.insert(row.key.clone(), row.parent_key);
+        }
+        existing_categories.insert(row.key);
+    }
 
     let mut existing_counterparties: HashSet<Uuid> =
         sqlx::query_scalar!("SELECT id FROM counterparties")
@@ -139,6 +147,9 @@ pub async fn import_ledger(
         .await
         .map_err(|e| map_write_err(e, "categories"))?;
         existing_categories.insert(cat.key.clone());
+        if cat.kind == "expense" {
+            expense_category_parents.insert(cat.key.clone(), cat.parent_key.clone());
+        }
         summary.categories.imported += 1;
     }
 
@@ -354,6 +365,15 @@ pub async fn import_ledger(
             summary.budgets.skipped += 1;
             continue;
         }
+        let valid_budget_cat = !default_categories::is_system(&b.category_key)
+            && (expense_category_parents
+                .get(&b.category_key)
+                .is_some_and(Option::is_none)
+                || default_categories::find(Kind::Expense, &b.category_key)
+                    .is_some_and(|c| c.parent.is_none()));
+        if !valid_budget_cat {
+            return Err(ImportDbError::Validation("budgets", "not_found"));
+        }
         sqlx::query!(
             "INSERT INTO budgets (id, user_id, category_key, currency, effective_month, amount_minor)
              VALUES ($1, $2, $3, $4, $5, $6)",
@@ -376,6 +396,12 @@ pub async fn import_ledger(
         if existing_bills.contains(&bill.id) {
             summary.recurring_bills.skipped += 1;
             continue;
+        }
+        let valid_bill_cat = bill.category_key != "uncategorised"
+            && (expense_category_parents.contains_key(&bill.category_key)
+                || default_categories::find(Kind::Expense, &bill.category_key).is_some());
+        if !valid_bill_cat {
+            return Err(ImportDbError::Validation("recurring_bills", "not_found"));
         }
         let target_account_id = match bill.account_id {
             Some(aid) => {

@@ -11,6 +11,7 @@ const INTERVAL: Duration = Duration::from_secs(3600);
 /// Runs notification sync for every live user, each inside their own RLS-scoped transaction.
 pub async fn sync_all(pool: &PgPool) -> Result<usize, sqlx::Error> {
     let mut tx = db::app_tx(pool).await?;
+    let _ = db::sessions::prune_expired(&mut tx).await?;
     let user_ids: Vec<uuid::Uuid> =
         sqlx::query_scalar!("SELECT id FROM users WHERE deleted_at IS NULL")
             .fetch_all(&mut *tx)
@@ -22,6 +23,7 @@ pub async fn sync_all(pool: &PgPool) -> Result<usize, sqlx::Error> {
         match async {
             let mut utx = db::user_tx(pool, user_id).await?;
             db::notifications::sync_for_user(&mut utx, user_id).await?;
+            let _ = db::splits::prune_inactive_invites(&mut utx).await?;
             utx.commit().await
         }
         .await

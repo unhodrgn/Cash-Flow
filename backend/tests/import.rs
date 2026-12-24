@@ -548,3 +548,93 @@ async fn imports_legacy_v1_json_without_budgets_or_bills(pool: PgPool) {
         json!({ "imported": 0, "skipped": 0 })
     );
 }
+
+#[sqlx::test]
+async fn rejects_unknown_or_invalid_category_keys_in_budgets_and_bills(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+
+    let base_doc = |budgets: Value, bills: Value, categories: Value| {
+        json!({
+            "version": 1,
+            "exported_at": "2026-03-01T00:00:00Z",
+            "settings": { "display_name": "A", "locale": "en", "base_currency": "KRW", "timezone": "UTC" },
+            "categories": categories,
+            "counterparties": [],
+            "accounts": [],
+            "entries": [],
+            "fx_overrides": [],
+            "budgets": budgets,
+            "recurring_bills": bills,
+            "planned_cash_items": []
+        })
+    };
+
+    // Budgets reject unknown, child, and income categories.
+    for bad_key in ["c_missing", "food", "salary"] {
+        let doc = base_doc(
+            json!([{
+                "id": Uuid::new_v4(),
+                "category_key": bad_key,
+                "currency": "KRW",
+                "effective_month": "2026-03-01",
+                "amount_minor": 100_000
+            }]),
+            json!([]),
+            json!([]),
+        );
+        let (st, err) = a.call("POST", "/api/v1/import", Some(doc)).await;
+        assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{bad_key}: {err}");
+        assert_eq!(err["error"]["fields"]["budgets"], "not_found");
+    }
+
+    // Bills reject unknown and uncategorised categories.
+    for bad_key in ["c_missing", "uncategorised"] {
+        let doc = base_doc(
+            json!([]),
+            json!([{
+                "id": Uuid::new_v4(),
+                "name": "Bad Bill",
+                "category_key": bad_key,
+                "account_id": null,
+                "amount_minor": 10_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "due_day": 1,
+                "next_due_on": "2026-04-01",
+                "remind_days_before": 3,
+                "active": true,
+                "note": null,
+                "occurrences": []
+            }]),
+            json!([]),
+        );
+        let (st, err) = a.call("POST", "/api/v1/import", Some(doc)).await;
+        assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{bad_key}: {err}");
+        assert_eq!(err["error"]["fields"]["recurring_bills"], "not_found");
+    }
+
+    // Custom expense category included in the same backup succeeds for a recurring bill.
+    let valid_doc = base_doc(
+        json!([]),
+        json!([{
+            "id": Uuid::new_v4(),
+            "name": "Pet Care",
+            "category_key": "c_pets",
+            "account_id": null,
+            "amount_minor": 25_000,
+            "currency": "KRW",
+            "frequency": "monthly",
+            "due_day": 5,
+            "next_due_on": "2026-04-05",
+            "remind_days_before": 3,
+            "active": true,
+            "note": null,
+            "occurrences": []
+        }]),
+        json!([{ "key": "c_pets", "kind": "expense", "parent_key": null, "name": "Pets", "archived": false }]),
+    );
+    let (st, summary) = a.call("POST", "/api/v1/import", Some(valid_doc)).await;
+    assert_eq!(st, StatusCode::OK, "{summary}");
+    assert_eq!(summary["recurring_bills"]["imported"], 1);
+}

@@ -187,6 +187,16 @@ pub async fn accept_link_invite(
     .await
 }
 
+pub async fn prune_inactive_invites(tx: &mut PgConnection) -> sqlx::Result<u64> {
+    let res = sqlx::query!(
+        "DELETE FROM counterparty_link_invites
+         WHERE expires_at <= now() OR revoked_at IS NOT NULL OR accepted_at IS NOT NULL"
+    )
+    .execute(tx)
+    .await?;
+    Ok(res.rows_affected())
+}
+
 /// Revokes any open invites and deletes the counterparty link (historical entries remain intact).
 pub async fn delete_link_for_counterparty(
     tx: &mut PgConnection,

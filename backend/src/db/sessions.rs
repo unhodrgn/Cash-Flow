@@ -57,3 +57,10 @@ pub async fn delete_all(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()
         .await?;
     Ok(())
 }
+
+pub async fn prune_expired(tx: &mut PgConnection) -> sqlx::Result<u64> {
+    let res = sqlx::query!("DELETE FROM sessions WHERE expires_at <= now()")
+        .execute(tx)
+        .await?;
+    Ok(res.rows_affected())
+}
