@@ -124,6 +124,21 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
         )
         .await;
     assert_eq!(st, StatusCode::CREATED, "{bill}");
+    let (st, _) = a
+        .call(
+            "POST",
+            "/api/v1/planned-items",
+            Some(json!({
+                "name": "Salary",
+                "direction": "inflow",
+                "amount_minor": 3_000_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "next_on": "2026-04-25",
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
     let a_id: uuid::Uuid = a.get("/api/v1/me").await["id"]
         .as_str()
         .unwrap()
@@ -185,6 +200,7 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
         "fx_overrides",
         "budgets",
         "recurring_bills",
+        "planned_cash_items",
     ]
     .into_iter()
     .collect();
@@ -192,6 +208,8 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
     assert_eq!(doc["budgets"].as_array().unwrap().len(), 1);
     assert_eq!(doc["recurring_bills"].as_array().unwrap().len(), 1);
     assert_eq!(doc["recurring_bills"][0]["name"], "Internet");
+    assert_eq!(doc["planned_cash_items"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["planned_cash_items"][0]["name"], "Salary");
     assert_eq!(doc["version"], 1);
     assert!(doc["exported_at"].as_str().unwrap().contains('T'));
 

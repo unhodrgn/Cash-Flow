@@ -3627,6 +3627,302 @@
         }
       }
     },
+    "/api/v1/planned-items": {
+      "get": {
+        "tags": [
+          "planned_items"
+        ],
+        "operationId": "list_planned_items",
+        "responses": {
+          "200": {
+            "description": "Planned cash items ordered by active status and next date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedCashItemView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "planned_items"
+        ],
+        "operationId": "create_planned_item",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlannedItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new planned cash item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedCashItemView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/planned-items/{id}": {
+      "put": {
+        "tags": [
+          "planned_items"
+        ],
+        "operationId": "update_planned_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Planned item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlannedItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated planned cash item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedCashItemView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "planned_items"
+        ],
+        "operationId": "delete_planned_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Planned item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rates": {
       "get": {
         "tags": [
@@ -4128,6 +4424,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsumptionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/forecast": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "forecast",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Forecast horizon in days (1..=365, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forward-looking cash forecast per currency plus optional converted summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastReport"
                 }
               }
             }
@@ -5238,6 +5597,52 @@
           }
         }
       },
+      "ConvertedForecast": {
+        "type": "object",
+        "required": [
+          "opening_cash",
+          "total_inflow",
+          "total_outflow",
+          "closing_cash",
+          "lowest_cash",
+          "lowest_on",
+          "rates"
+        ],
+        "properties": {
+          "closing_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "first_shortfall_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "lowest_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lowest_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "opening_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateView"
+            }
+          },
+          "total_inflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total_outflow": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
       "ConvertedTotal": {
         "type": "object",
         "required": [
@@ -5425,6 +5830,60 @@
         },
         "additionalProperties": false
       },
+      "CreatePlannedItem": {
+        "type": "object",
+        "required": [
+          "name",
+          "direction",
+          "amount_minor",
+          "currency",
+          "frequency",
+          "next_on"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/PlannedDirection"
+          },
+          "due_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/PlannedFrequency"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CurrencyBudget": {
         "type": "object",
         "required": [
@@ -5467,6 +5926,56 @@
             ],
             "format": "int64",
             "description": "`None` when no category in this currency has an active budget."
+          }
+        }
+      },
+      "CurrencyForecast": {
+        "type": "object",
+        "required": [
+          "currency",
+          "opening_cash",
+          "total_inflow",
+          "total_outflow",
+          "closing_cash",
+          "lowest_cash",
+          "lowest_on",
+          "days"
+        ],
+        "properties": {
+          "closing_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastDay"
+            }
+          },
+          "first_shortfall_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "lowest_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lowest_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "opening_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total_inflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total_outflow": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },
@@ -6438,6 +6947,12 @@
               "$ref": "#/components/schemas/ExportFxOverride"
             }
           },
+          "planned_cash_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportPlannedCashItem"
+            }
+          },
           "recurring_bills": {
             "type": "array",
             "items": {
@@ -6542,6 +7057,67 @@
           },
           "to": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportPlannedCashItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "direction",
+          "amount_minor",
+          "currency",
+          "frequency",
+          "due_day",
+          "next_on",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "frequency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -6669,6 +7245,155 @@
         },
         "additionalProperties": false
       },
+      "ForecastDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "inflow",
+          "outflow",
+          "net",
+          "closing_cash",
+          "events"
+        ],
+        "properties": {
+          "closing_cash": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastEvent"
+            }
+          },
+          "inflow": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "outflow": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "ForecastEvent": {
+        "type": "object",
+        "required": [
+          "date",
+          "source",
+          "source_id",
+          "name",
+          "direction",
+          "amount",
+          "affects_cash",
+          "overdue"
+        ],
+        "properties": {
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "affects_cash": {
+            "type": "boolean"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "category_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/PlannedDirection"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ForecastSource"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ForecastReport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "days",
+          "currencies"
+        ],
+        "properties": {
+          "converted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConvertedForecast",
+                "description": "Present only when at least one foreign currency is listed and every needed rate exists."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyForecast"
+            }
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ForecastSource": {
+        "type": "string",
+        "enum": [
+          "bill",
+          "planned_item"
+        ]
+      },
       "Group": {
         "type": "string",
         "description": "The groups of the balance sheet in its order: up to `OtherAssets` assets, then liabilities.",
@@ -6723,7 +7448,8 @@
           "entries",
           "fx_overrides",
           "budgets",
-          "recurring_bills"
+          "recurring_bills",
+          "planned_cash_items"
         ],
         "properties": {
           "accounts": {
@@ -6742,6 +7468,9 @@
             "$ref": "#/components/schemas/ImportCount"
           },
           "fx_overrides": {
+            "$ref": "#/components/schemas/ImportCount"
+          },
+          "planned_cash_items": {
             "$ref": "#/components/schemas/ImportCount"
           },
           "recurring_bills": {
@@ -7454,6 +8183,78 @@
         },
         "additionalProperties": false
       },
+      "PlannedCashItemView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "direction",
+          "amount",
+          "frequency",
+          "due_day",
+          "next_on",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/PlannedDirection"
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/PlannedFrequency"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlannedDirection": {
+        "type": "string",
+        "enum": [
+          "inflow",
+          "outflow"
+        ]
+      },
+      "PlannedFrequency": {
+        "type": "string",
+        "enum": [
+          "once",
+          "weekly",
+          "monthly",
+          "quarterly",
+          "yearly"
+        ]
+      },
       "PostingView": {
         "type": "object",
         "description": "Debit positive, credit negative.",
@@ -7911,6 +8712,24 @@
             ]
           }
         }
+      },
+      "UpdatePlannedItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CreatePlannedItem"
+          },
+          {
+            "type": "object",
+            "required": [
+              "active"
+            ],
+            "properties": {
+              "active": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
       },
       "UpsertBudget": {
         "type": "object",

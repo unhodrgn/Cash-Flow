@@ -1,0 +1,129 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id,\n                  name,\n                  direction,\n                  amount_minor,\n                  currency::text AS \"currency!\",\n                  frequency,\n                  due_day,\n                  next_on,\n                  ends_on,\n                  note\n           FROM planned_cash_items\n           WHERE active\n           ORDER BY next_on, created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "direction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "direction"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "frequency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "frequency"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "due_day",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "due_day"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "next_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "next_on"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ends_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "ends_on"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "planned_cash_items",
+            "name": "note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "cffc971396dc4bda6d045c49a7aaa8efcaf85c29b08b05efe190b5a1d332bd37"
+}

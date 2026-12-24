@@ -213,6 +213,23 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         .0,
         StatusCode::OK
     );
+    assert_eq!(
+        a.call(
+            "POST",
+            "/api/v1/planned-items",
+            Some(json!({
+                "name": "Salary",
+                "direction": "inflow",
+                "amount_minor": 3_000_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "next_on": "2026-02-25",
+            })),
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
 
     let cf_before = a
         .get("/api/v1/reports/cash-flow?from=2026-01-01&to=2026-01-31")
@@ -224,6 +241,7 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
     let budgets_before = a.get("/api/v1/budgets?month=2026-01").await;
     let budgets_feb_before = a.get("/api/v1/budgets?month=2026-02").await;
     let bills_before = a.get("/api/v1/bills").await;
+    let planned_before = a.get("/api/v1/planned-items").await;
     let exported = a.get("/api/v1/export/json").await;
 
     // Delete A and sign up a fresh account A2 with a different display name.
@@ -251,6 +269,7 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         "fx_overrides",
         "budgets",
         "recurring_bills",
+        "planned_cash_items",
     ] {
         assert!(
             summary[key]["imported"].as_u64().unwrap() > 0,
@@ -282,6 +301,7 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         budgets_feb_before
     );
     assert_eq!(a2.get("/api/v1/bills").await, bills_before);
+    assert_eq!(a2.get("/api/v1/planned-items").await, planned_before);
     // Settings are never overwritten by import.
     assert_eq!(a2.get("/api/v1/me").await["display_name"], "NewName");
 
@@ -296,6 +316,7 @@ async fn round_trip_after_account_deletion_matches_all_reports(pool: PgPool) {
         "fx_overrides",
         "budgets",
         "recurring_bills",
+        "planned_cash_items",
     ] {
         assert_eq!(second[key]["imported"], 0, "{key}: {second}");
         assert_eq!(
@@ -520,6 +541,10 @@ async fn imports_legacy_v1_json_without_budgets_or_bills(pool: PgPool) {
     assert_eq!(summary["budgets"], json!({ "imported": 0, "skipped": 0 }));
     assert_eq!(
         summary["recurring_bills"],
+        json!({ "imported": 0, "skipped": 0 })
+    );
+    assert_eq!(
+        summary["planned_cash_items"],
         json!({ "imported": 0, "skipped": 0 })
     );
 }

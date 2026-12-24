@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id,\n                  b.name,\n                  b.category_key,\n                  b.amount_minor,\n                  b.currency::text AS \"currency!\",\n                  b.frequency,\n                  b.due_day,\n                  b.next_due_on,\n                  COALESCE(a.is_cash, true) AS \"affects_cash!\",\n                  a.name AS \"account_name?\"\n           FROM recurring_bills b\n           LEFT JOIN accounts a ON a.id = b.account_id\n           WHERE b.active\n           ORDER BY b.next_due_on, b.created_at, b.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "category_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "category_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "frequency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "frequency"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "due_day",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "due_day"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "next_due_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurring_bills",
+            "name": "next_due_on"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "affects_cash!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "account_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "a5def4ba6b6c0d5b4b5876dfe77bb439fd21d0c7ec01cb2c7d834b1b1bf9e292"
+}

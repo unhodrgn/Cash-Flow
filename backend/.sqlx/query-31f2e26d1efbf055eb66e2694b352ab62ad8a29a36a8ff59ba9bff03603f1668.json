@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.currency::text AS \"currency!\",\n                  COALESCE(sum(p.amount_minor), 0)::bigint AS \"amount!\"\n           FROM accounts a\n           LEFT JOIN (postings p JOIN entries e ON e.id = p.entry_id\n                          AND e.status <> 'void' AND e.occurred_on <= $1)\n               ON p.account_id = a.id\n           WHERE a.is_cash\n           GROUP BY a.currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "amount!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "31f2e26d1efbf055eb66e2694b352ab62ad8a29a36a8ff59ba9bff03603f1668"
+}

@@ -110,6 +110,13 @@ pub async fn import_ledger(
         .into_iter()
         .collect();
 
+    let mut existing_planned_items: HashSet<Uuid> =
+        sqlx::query_scalar!("SELECT id FROM planned_cash_items")
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
+
     let mut summary = ImportSummary::default();
 
     // 1. Categories (parents ordered before children by domain::import::validate).
@@ -437,6 +444,37 @@ pub async fn import_ledger(
 
         existing_bills.insert(bill.id);
         summary.recurring_bills.imported += 1;
+    }
+
+    // 9. Planned cash items for the forecast calendar.
+    for item in &data.planned_cash_items {
+        if existing_planned_items.contains(&item.id) {
+            summary.planned_cash_items.skipped += 1;
+            continue;
+        }
+        sqlx::query!(
+            "INSERT INTO planned_cash_items (
+                id, user_id, name, direction, amount_minor, currency,
+                frequency, due_day, next_on, ends_on, active, note
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            item.id,
+            user_id,
+            item.name,
+            item.direction,
+            item.amount_minor,
+            item.currency,
+            item.frequency,
+            item.due_day,
+            item.next_on,
+            item.ends_on,
+            item.active,
+            item.note,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| map_write_err(e, "planned_cash_items"))?;
+        existing_planned_items.insert(item.id);
+        summary.planned_cash_items.imported += 1;
     }
 
     Ok(summary)

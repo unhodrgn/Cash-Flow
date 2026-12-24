@@ -25,7 +25,7 @@ fn checked_money(amount_minor: i64, currency: &str) -> Option<Money> {
 
 /// Rates from each foreign currency in `currencies` to `base` on `on`.
 /// `None` when every currency is already `base` (or empty) or when any needed rate is missing.
-async fn lookup_rates(
+pub(crate) async fn lookup_rates(
     tx: &mut PgConnection,
     currencies: &[&str],
     base: &str,

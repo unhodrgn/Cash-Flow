@@ -13,6 +13,7 @@ pub(crate) mod me;
 pub(crate) mod notifications;
 pub(crate) mod oauth;
 pub(crate) mod parse;
+pub(crate) mod planned_items;
 pub(crate) mod rates;
 pub(crate) mod reports;
 pub(crate) mod splits;
@@ -47,6 +48,14 @@ pub fn router() -> Router<AppState> {
         .route("/bills/{id}", put(bills::update).delete(bills::delete))
         .route("/bills/{id}/pay", post(bills::pay))
         .route("/bills/{id}/skip", post(bills::skip))
+        .route(
+            "/planned-items",
+            get(planned_items::list).post(planned_items::create),
+        )
+        .route(
+            "/planned-items/{id}",
+            put(planned_items::update).delete(planned_items::delete),
+        )
         .route(
             "/budgets",
             get(budgets::get)
@@ -106,6 +115,7 @@ pub fn router() -> Router<AppState> {
         .route("/reports/cash-flow", get(reports::cash_flow))
         .route("/reports/consumption", get(reports::consumption))
         .route("/reports/balance-sheet", get(reports::balance_sheet))
+        .route("/reports/forecast", get(reports::forecast))
         .route("/export/json", get(export::export_json))
         .route("/export/csv", get(export::export_csv))
         .route(

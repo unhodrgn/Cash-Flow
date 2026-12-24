@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO planned_cash_items (\n                id, user_id, name, direction, amount_minor, currency,\n                frequency, due_day, next_on, ends_on, active, note\n             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Bpchar",
+        "Text",
+        "Int2",
+        "Date",
+        "Date",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e511a8b7480c956b5218a6a72eb71ef6d6241a61058658a5daacf8155df264cb"
+}

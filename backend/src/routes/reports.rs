@@ -8,6 +8,7 @@ use crate::{
     auth::session::CurrentUser,
     db::{
         self,
+        forecast::ForecastReport,
         reports::{BalanceSheetReport, CashFlowReport, ConsumptionReport},
     },
     error::{ErrorBody, InternalError},
@@ -109,4 +110,37 @@ pub async fn balance_sheet(
     Ok(Json(
         db::reports::balance_sheet(&mut tx, user.id, date.on).await?,
     ))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ForecastQuery {
+    /// Forecast horizon in days (1..=365, default 30).
+    days: Option<u16>,
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "forecast",
+    path = "/api/v1/reports/forecast",
+    params(ForecastQuery),
+    responses(
+        (status = 200, description = "Forward-looking cash forecast per currency plus optional converted summary", body = ForecastReport),
+        (status = 400, description = "invalid_query", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        InternalError,
+    )
+)]
+pub async fn forecast(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    ApiQuery(query): ApiQuery<ForecastQuery>,
+) -> Result<Json<ForecastReport>, ApiError> {
+    let days = query.days.unwrap_or(30);
+    if !(1..=365).contains(&days) {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
+    let mut tx = db::user_tx(&state.pool, user.id).await?;
+    Ok(Json(db::forecast::forecast(&mut tx, user.id, days).await?))
 }

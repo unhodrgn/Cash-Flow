@@ -564,6 +564,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/planned-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_planned_items"];
+        put?: never;
+        post: operations["create_planned_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/planned-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_planned_item"];
+        post?: never;
+        delete: operations["delete_planned_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rates": {
         parameters: {
             query?: never;
@@ -668,6 +700,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["consumption"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["forecast"];
         put?: never;
         post?: never;
         delete?: never;
@@ -947,6 +995,18 @@ export interface components {
             outflow: components["schemas"]["Money"];
             rates: components["schemas"]["RateView"][];
         };
+        ConvertedForecast: {
+            closing_cash: components["schemas"]["Money"];
+            /** Format: date */
+            first_shortfall_on?: string | null;
+            lowest_cash: components["schemas"]["Money"];
+            /** Format: date */
+            lowest_on: string;
+            opening_cash: components["schemas"]["Money"];
+            rates: components["schemas"]["RateView"][];
+            total_inflow: components["schemas"]["Money"];
+            total_outflow: components["schemas"]["Money"];
+        };
         ConvertedTotal: {
             rates: components["schemas"]["RateView"][];
             total: components["schemas"]["Money"];
@@ -1002,6 +1062,21 @@ export interface components {
         CreateCounterparty: {
             name: string;
         };
+        CreatePlannedItem: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            direction: components["schemas"]["PlannedDirection"];
+            /** Format: int32 */
+            due_day?: number | null;
+            /** Format: date */
+            ends_on?: string | null;
+            frequency: components["schemas"]["PlannedFrequency"];
+            name: string;
+            /** Format: date */
+            next_on: string;
+            note?: string | null;
+        };
         CurrencyBudget: {
             currency: string;
             items: components["schemas"]["BudgetItem"][];
@@ -1013,6 +1088,19 @@ export interface components {
              * @description `None` when no category in this currency has an active budget.
              */
             total_used_percent?: number | null;
+        };
+        CurrencyForecast: {
+            closing_cash: components["schemas"]["Money"];
+            currency: string;
+            days: components["schemas"]["ForecastDay"][];
+            /** Format: date */
+            first_shortfall_on?: string | null;
+            lowest_cash: components["schemas"]["Money"];
+            /** Format: date */
+            lowest_on: string;
+            opening_cash: components["schemas"]["Money"];
+            total_inflow: components["schemas"]["Money"];
+            total_outflow: components["schemas"]["Money"];
         };
         /** @enum {string} */
         Database: "ok" | "unavailable";
@@ -1279,6 +1367,7 @@ export interface components {
             /** Format: date-time */
             exported_at: string;
             fx_overrides: components["schemas"]["ExportFxOverride"][];
+            planned_cash_items?: components["schemas"]["ExportPlannedCashItem"][];
             recurring_bills?: components["schemas"]["ExportRecurringBill"][];
             settings: components["schemas"]["ExportSettings"];
             /** Format: int32 */
@@ -1308,6 +1397,24 @@ export interface components {
             id: string;
             rate: string;
             to: string;
+        };
+        ExportPlannedCashItem: {
+            active: boolean;
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            direction: string;
+            /** Format: int32 */
+            due_day: number;
+            /** Format: date */
+            ends_on?: string | null;
+            frequency: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date */
+            next_on: string;
+            note?: string | null;
         };
         ExportPosting: {
             /** Format: uuid */
@@ -1345,6 +1452,44 @@ export interface components {
             locale: string;
             timezone: string;
         };
+        ForecastDay: {
+            closing_cash: components["schemas"]["Money"];
+            /** Format: date */
+            date: string;
+            events: components["schemas"]["ForecastEvent"][];
+            inflow: components["schemas"]["Money"];
+            net: components["schemas"]["Money"];
+            outflow: components["schemas"]["Money"];
+        };
+        ForecastEvent: {
+            account_name?: string | null;
+            affects_cash: boolean;
+            amount: components["schemas"]["Money"];
+            category_key?: string | null;
+            /** Format: date */
+            date: string;
+            direction: components["schemas"]["PlannedDirection"];
+            name: string;
+            note?: string | null;
+            /** Format: date */
+            original_due_on?: string | null;
+            overdue: boolean;
+            source: components["schemas"]["ForecastSource"];
+            /** Format: uuid */
+            source_id: string;
+        };
+        ForecastReport: {
+            converted?: components["schemas"]["ConvertedForecast"] | null;
+            currencies: components["schemas"]["CurrencyForecast"][];
+            /** Format: int32 */
+            days: number;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        /** @enum {string} */
+        ForecastSource: "bill" | "planned_item";
         /**
          * @description The groups of the balance sheet in its order: up to `OtherAssets` assets, then liabilities.
          * @enum {string}
@@ -1365,6 +1510,7 @@ export interface components {
             counterparties: components["schemas"]["ImportCount"];
             entries: components["schemas"]["ImportCount"];
             fx_overrides: components["schemas"]["ImportCount"];
+            planned_cash_items: components["schemas"]["ImportCount"];
             recurring_bills: components["schemas"]["ImportCount"];
         };
         LinkInviteCreated: {
@@ -1563,6 +1709,26 @@ export interface components {
             /** Format: date */
             occurred_on?: string | null;
         };
+        PlannedCashItemView: {
+            active: boolean;
+            amount: components["schemas"]["Money"];
+            direction: components["schemas"]["PlannedDirection"];
+            /** Format: int32 */
+            due_day: number;
+            /** Format: date */
+            ends_on?: string | null;
+            frequency: components["schemas"]["PlannedFrequency"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date */
+            next_on: string;
+            note?: string | null;
+        };
+        /** @enum {string} */
+        PlannedDirection: "inflow" | "outflow";
+        /** @enum {string} */
+        PlannedFrequency: "once" | "weekly" | "monthly" | "quarterly" | "yearly";
         /** @description Debit positive, credit negative. */
         PostingView: {
             /** Format: uuid */
@@ -1703,6 +1869,9 @@ export interface components {
             display_name?: string | null;
             locale?: string | null;
             timezone?: string | null;
+        };
+        UpdatePlannedItem: components["schemas"]["CreatePlannedItem"] & {
+            active: boolean;
         };
         UpsertBudget: {
             /** Format: int64 */
@@ -4747,6 +4916,260 @@ export interface operations {
             };
         };
     };
+    list_planned_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planned cash items ordered by active status and next date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedCashItemView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_planned_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlannedItem"];
+            };
+        };
+        responses: {
+            /** @description The new planned cash item */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedCashItemView"];
+                };
+            };
+            /** @description invalid_body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_planned_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Planned item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlannedItem"];
+            };
+        };
+        responses: {
+            /** @description The updated planned cash item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedCashItemView"];
+                };
+            };
+            /** @description invalid_body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description csrf_header_missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_planned_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Planned item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     rates: {
         parameters: {
             query: {
@@ -5131,6 +5554,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsumptionReport"];
+                };
+            };
+            /** @description invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forecast: {
+        parameters: {
+            query?: {
+                /** @description Forecast horizon in days (1..=365, default 30). */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forward-looking cash forecast per currency plus optional converted summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastReport"];
                 };
             };
             /** @description invalid_query */

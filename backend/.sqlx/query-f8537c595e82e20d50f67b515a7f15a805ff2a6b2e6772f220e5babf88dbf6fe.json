@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE planned_cash_items\n         SET name = $2,\n             direction = $3,\n             amount_minor = $4,\n             currency = $5,\n             frequency = $6,\n             due_day = $7,\n             next_on = $8,\n             ends_on = $9,\n             active = $10,\n             note = $11\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Bpchar",
+        "Text",
+        "Int2",
+        "Date",
+        "Date",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f8537c595e82e20d50f67b515a7f15a805ff2a6b2e6772f220e5babf88dbf6fe"
+}

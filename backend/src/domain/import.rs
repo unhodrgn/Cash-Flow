@@ -11,8 +11,9 @@ use super::{
     bills::{BillFrequency, validate_bill_date},
     export::{
         EXPORT_VERSION, ExportAccount, ExportBudget, ExportCategory, ExportCounterparty,
-        ExportDocument, ExportEntry, ExportFxOverride, ExportRecurringBill,
+        ExportDocument, ExportEntry, ExportFxOverride, ExportPlannedCashItem, ExportRecurringBill,
     },
+    forecast::{PlannedDirection, PlannedFrequency},
     fx::{minor_unit, parse_rate},
 };
 
@@ -53,6 +54,7 @@ pub struct ImportSummary {
     pub fx_overrides: ImportCount,
     pub budgets: ImportCount,
     pub recurring_bills: ImportCount,
+    pub planned_cash_items: ImportCount,
 }
 
 pub struct ValidatedFxOverride {
@@ -69,6 +71,7 @@ pub struct ValidatedImport {
     pub fx_overrides: Vec<ValidatedFxOverride>,
     pub budgets: Vec<ExportBudget>,
     pub recurring_bills: Vec<ExportRecurringBill>,
+    pub planned_cash_items: Vec<ExportPlannedCashItem>,
 }
 
 fn err(field: &'static str, reason: &'static str) -> RuleError {
@@ -269,6 +272,40 @@ pub fn validate(doc: ExportDocument) -> Result<ValidatedImport, RuleError> {
         }
     }
 
+    // Planned cash items for the forecast calendar.
+    let mut planned_ids = HashSet::new();
+    let mut planned_cash_items = doc.planned_cash_items;
+    for item in &mut planned_cash_items {
+        item.name = item.name.trim().to_string();
+        let Some(freq) = PlannedFrequency::parse(&item.frequency) else {
+            return Err(err("planned_cash_items", "invalid"));
+        };
+        if !planned_ids.insert(item.id)
+            || !valid_text(&item.name, 50)
+            || PlannedDirection::parse(&item.direction).is_none()
+            || minor_unit(&item.currency).is_none()
+            || !(1..=MAX_AMOUNT_MINOR).contains(&item.amount_minor)
+            || !(1..=31).contains(&item.due_day)
+            || !validate_bill_date(item.next_on)
+        {
+            return Err(err("planned_cash_items", "invalid"));
+        }
+        if freq == PlannedFrequency::Once {
+            if item.ends_on.is_some() {
+                return Err(err("planned_cash_items", "invalid"));
+            }
+        } else if let Some(ends_on) = item.ends_on
+            && (!validate_bill_date(ends_on) || ends_on < item.next_on)
+        {
+            return Err(err("planned_cash_items", "invalid"));
+        }
+        if let Some(note) = &item.note
+            && (note.contains('\0') || note.chars().count() > 200)
+        {
+            return Err(err("planned_cash_items", "invalid"));
+        }
+    }
+
     Ok(ValidatedImport {
         categories,
         counterparties,
@@ -277,6 +314,7 @@ pub fn validate(doc: ExportDocument) -> Result<ValidatedImport, RuleError> {
         fx_overrides,
         budgets: doc.budgets,
         recurring_bills,
+        planned_cash_items,
     })
 }
 
@@ -371,6 +409,7 @@ mod tests {
             }],
             budgets: vec![],
             recurring_bills: vec![],
+            planned_cash_items: vec![],
         }
     }
 
@@ -486,5 +525,6 @@ mod tests {
         let validated = validate(doc).unwrap();
         assert!(validated.budgets.is_empty());
         assert!(validated.recurring_bills.is_empty());
+        assert!(validated.planned_cash_items.is_empty());
     }
 }

@@ -23,6 +23,8 @@ pub struct ExportDocument {
     pub budgets: Vec<ExportBudget>,
     #[serde(default)]
     pub recurring_bills: Vec<ExportRecurringBill>,
+    #[serde(default)]
+    pub planned_cash_items: Vec<ExportPlannedCashItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -145,6 +147,22 @@ pub struct ExportRecurringBill {
     pub note: Option<String>,
     #[serde(default)]
     pub occurrences: Vec<ExportBillOccurrence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExportPlannedCashItem {
+    pub id: Uuid,
+    pub name: String,
+    pub direction: String,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub frequency: String,
+    pub due_day: i16,
+    pub next_on: Date,
+    pub ends_on: Option<Date>,
+    pub active: bool,
+    pub note: Option<String>,
 }
 
 pub struct CsvRow {

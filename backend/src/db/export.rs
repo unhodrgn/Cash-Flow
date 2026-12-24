@@ -12,7 +12,7 @@ use crate::{
     domain::export::{
         CsvRow, EXPORT_VERSION, ExportAccount, ExportBillOccurrence, ExportBudget, ExportCategory,
         ExportCounterparty, ExportDocument, ExportEntry, ExportEntryLink, ExportFxOverride,
-        ExportPosting, ExportRecurringBill, ExportSettings,
+        ExportPlannedCashItem, ExportPosting, ExportRecurringBill, ExportSettings,
     },
 };
 
@@ -198,6 +198,16 @@ pub async fn export_json(
         })
         .collect();
 
+    let planned_cash_items = sqlx::query_as!(
+        ExportPlannedCashItem,
+        r#"SELECT id, name, direction, amount_minor, currency::text AS "currency!",
+                  frequency, due_day, next_on, ends_on, active, note
+           FROM planned_cash_items
+           ORDER BY created_at, id"#,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+
     Ok((
         today,
         ExportDocument {
@@ -211,6 +221,7 @@ pub async fn export_json(
             fx_overrides,
             budgets,
             recurring_bills,
+            planned_cash_items,
         },
     ))
 }
