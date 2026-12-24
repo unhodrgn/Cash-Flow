@@ -255,9 +255,24 @@ async fn bill_due_overdue_and_auto_read_on_pay_skip_and_pause(pool: PgPool) {
             })),
         )
         .await;
+    let (_, b_delete) = a
+        .call(
+            "POST",
+            "/api/v1/bills",
+            Some(json!({
+                "name": "DeleteMe",
+                "category_key": "rent",
+                "account_id": bank,
+                "amount_minor": 15_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "next_due_on": yesterday,
+            })),
+        )
+        .await;
 
     let list = a.get("/api/v1/notifications").await;
-    assert_eq!(list["unread_count"], 3);
+    assert_eq!(list["unread_count"], 4);
 
     // Pay -> marks bill_due read.
     let (st, _) = pay_bill(
@@ -268,7 +283,7 @@ async fn bill_due_overdue_and_auto_read_on_pay_skip_and_pause(pool: PgPool) {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 2);
+    assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 3);
 
     // Skip -> marks bill_overdue read.
     let (st, _) = a
@@ -279,7 +294,7 @@ async fn bill_due_overdue_and_auto_read_on_pay_skip_and_pause(pool: PgPool) {
         )
         .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 1);
+    assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 2);
 
     // Pause -> marks bill_due read.
     let (st, _) = a
@@ -299,7 +314,66 @@ async fn bill_due_overdue_and_auto_read_on_pay_skip_and_pause(pool: PgPool) {
         )
         .await;
     assert_eq!(st, StatusCode::OK);
+    assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 1);
+
+    // Delete -> marks unread bill_overdue read.
+    let (st, _) = a
+        .call(
+            "DELETE",
+            &format!("/api/v1/bills/{}", b_delete["id"].as_str().unwrap()),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
     assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 0);
+}
+
+#[sqlx::test]
+async fn bill_due_updates_days_until_due_in_place_while_unread(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+    let bank = a.bank().await;
+
+    let (st, _) = a
+        .call(
+            "POST",
+            "/api/v1/bills",
+            Some(json!({
+                "name": "Water",
+                "category_key": "living",
+                "account_id": bank,
+                "amount_minor": 12_000,
+                "currency": "KRW",
+                "frequency": "monthly",
+                "next_due_on": "2026-03-13",
+                "remind_days_before": 3,
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let mut tx = db::user_tx(&state.pool, a_id).await.unwrap();
+    db::notifications::sync_for_user_at(&mut tx, a_id, date!(2026 - 03 - 10), 10, false, 20)
+        .await
+        .unwrap();
+    let list = db::notifications::list(&mut tx).await.unwrap();
+    assert_eq!(list.items.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&list.items[0].payload).unwrap()["days_until_due"],
+        3
+    );
+
+    db::notifications::sync_for_user_at(&mut tx, a_id, date!(2026 - 03 - 13), 10, false, 20)
+        .await
+        .unwrap();
+    let list = db::notifications::list(&mut tx).await.unwrap();
+    assert_eq!(list.items.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&list.items[0].payload).unwrap()["days_until_due"],
+        0
+    );
+    tx.commit().await.unwrap();
 }
 
 #[sqlx::test]

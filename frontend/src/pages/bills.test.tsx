@@ -137,3 +137,20 @@ it('home shows overdue and due-soon bills linking to bills page', async () => {
   expect(screen.queryByText(/Later/)).toBeNull()
   expect(screen.getByRole('link', { name: 'Manage bills' }).getAttribute('href')).toBe('/bills')
 })
+
+it('pay form clears an archived default account and requires picking an open one', async () => {
+  const archivedCard = account({ id: 'a_old', name: 'Old card', kind: 'credit_card', currency: 'KRW', archived: true })
+  const billWithArchived = { ...activeBill, account_id: 'a_old' }
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'GET /api/v1/accounts': () => json(200, [archivedCard, shinhan]),
+    'GET /api/v1/categories': () => json(200, categories),
+    'GET /api/v1/bills': () => json(200, [billWithArchived]),
+  })
+  renderAt('/bills')
+  click(await screen.findByRole('button', { name: 'Record payment' }).then((b) => b.textContent!))
+  expect((screen.getByLabelText('Account') as HTMLSelectElement).value).toBe('')
+  click('Confirm payment')
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(bodies('POST /api/v1/bills/b1/pay')).toEqual([])
+})

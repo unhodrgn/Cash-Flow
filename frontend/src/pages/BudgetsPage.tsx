@@ -45,7 +45,8 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
   const form = useLedgerForm(['category_key', 'currency', 'amount_minor'])
   const clearForm = useLedgerForm([])
 
-  const selectedCategory = eligible.some((c) => c.key === categoryKey) ? categoryKey : (eligible[0]?.key ?? '')
+  const eligibleKeys = new Set(eligible.map((c) => c.key))
+  const selectedCategory = eligibleKeys.has(categoryKey) ? categoryKey : (eligible[0]?.key ?? '')
   const data = categories && budgets.data
   const errorMessage = !data
     ? budgets.isError || categoriesError
@@ -209,9 +210,11 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                           />
                         </div>
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency, item.budget)}>
-                            {t('budgets.editBudget')}
-                          </Button>
+                          {eligibleKeys.has(item.category_key) && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency, item.budget)}>
+                              {t('budgets.editBudget')}
+                            </Button>
+                          )}
                           <Button type="button" variant="ghost" size="sm" disabled={clearForm.busy} onClick={() => clear(item.category_key, c.currency)}>
                             {t('budgets.clearBudget')}
                           </Button>
@@ -220,9 +223,11 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <span className="text-muted-foreground">{t('budgets.unbudgeted')}</span>
-                        <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency)}>
-                          {t('budgets.setBudget')}
-                        </Button>
+                        {eligibleKeys.has(item.category_key) && (
+                          <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency)}>
+                            {t('budgets.setBudget')}
+                          </Button>
+                        )}
                       </div>
                     )}
 

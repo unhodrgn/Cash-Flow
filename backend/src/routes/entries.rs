@@ -104,7 +104,7 @@ pub async fn create(
     let id = db::entries::insert(&mut tx, user.id, &new, &entry).await?;
     let month = Date::from_calendar_date(req.occurred_on.year(), req.occurred_on.month(), 1)
         .expect("valid month");
-    db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
+    let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
     let view = view(&mut tx, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(view)))
@@ -295,7 +295,7 @@ pub async fn update(
     }
     let month = Date::from_calendar_date(after.occurred_on.year(), after.occurred_on.month(), 1)
         .expect("valid month");
-    db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
+    let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
     tx.commit().await?;
     Ok(Json(after))
 }

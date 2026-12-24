@@ -189,15 +189,16 @@ function PayBillForm({
 }) {
   const { t } = useTranslation()
   const { pay } = usePayBill()
-  const [amount, setAmount] = useState(amountText(bill.amount.amount_minor, bill.amount.currency))
-  const [occurredOn, setOccurredOn] = useState(todayIn(me.timezone))
-  const [accountId, setAccountId] = useState(bill.account_id ?? '')
-  const [description, setDescription] = useState(bill.name)
-  const form = useLedgerForm(['amount_minor', 'occurred_on', 'account_id', 'description'])
-
   const openAccounts = accounts.filter(
     (a) => !a.archived && payableKinds.includes(a.kind) && a.currency === bill.amount.currency,
   )
+  const [amount, setAmount] = useState(amountText(bill.amount.amount_minor, bill.amount.currency))
+  const [occurredOn, setOccurredOn] = useState(todayIn(me.timezone))
+  const [accountId, setAccountId] = useState(() =>
+    openAccounts.some((a) => a.id === bill.account_id) ? (bill.account_id ?? '') : '',
+  )
+  const [description, setDescription] = useState(bill.name)
+  const form = useLedgerForm(['amount_minor', 'occurred_on', 'account_id', 'description'])
 
   async function submit(e: React.SyntheticEvent) {
     e.preventDefault()

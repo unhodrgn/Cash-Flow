@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useMe } from '@/features/auth/useMe'
-import { loaded, loading, useLedgerQuery } from '@/features/ledger/useLedger'
+import { loaded, loading, newKey, useLedgerQuery } from '@/features/ledger/useLedger'
 import { api } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema'
 
@@ -38,20 +38,16 @@ export const deleteBill = async (id: string) => {
 
 export const skipBill = (id: string) => api.POST('/api/v1/bills/{id}/skip', { params: { path: { id } } })
 
-const newKey = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
-
 /** Records a recurring bill payment with a stable idempotency key across retries. */
 export function usePayBill() {
   const [key, setKey] = useState(newKey)
-  const renewKey = () => setKey(newKey())
   async function pay(id: string, body: Schemas['PayBill']) {
     const { data, error, response } = await api.POST('/api/v1/bills/{id}/pay', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body,
     })
-    if (data || error?.error.code === 'idempotency_key_reused') renewKey()
+    if (data || error?.error.code === 'idempotency_key_reused') setKey(newKey())
     return { data, error, replayed: response.status === 200 }
   }
-  return { pay, renewKey }
+  return { pay }
 }

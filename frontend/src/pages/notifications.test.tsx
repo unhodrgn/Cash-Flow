@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
+import { todayIn } from '@/features/ledger/date'
 import { calls, click, json, me, renderAt, serve } from '@/test/app'
+
+const today = todayIn(me.timezone)
 
 const categories = [
   { key: 'living', kind: 'expense', parent_key: null, name: null, archived: false },
@@ -16,7 +19,7 @@ const allKinds = [
       kind: 'bill_due',
       bill_id: 'b1',
       bill_name: 'Internet',
-      due_on: '2026-12-24',
+      due_on: today,
       amount: { amount_minor: 30000, currency: 'KRW' },
       days_until_due: 0,
     },
@@ -134,4 +137,23 @@ it('shows empty state and link to settings', async () => {
   renderAt('/notifications')
   expect(await screen.findByText("You're all caught up")).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Reminder settings' }).getAttribute('href')).toBe('/settings')
+})
+
+it('computes bill_due countdown from due_on and today instead of stale days_until_due', async () => {
+  const stale = {
+    ...allKinds[0],
+    payload: {
+      ...allKinds[0].payload,
+      due_on: today,
+      days_until_due: 3,
+    },
+  }
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'GET /api/v1/categories': () => json(200, categories),
+    'GET /api/v1/notifications': () => json(200, { unread_count: 1, items: [stale] }),
+  })
+  renderAt('/notifications')
+  expect(await screen.findByText(/"Internet" \(₩30,000\) is due today/)).toBeTruthy()
+  expect(screen.queryByText(/due in 3 days/)).toBeNull()
 })

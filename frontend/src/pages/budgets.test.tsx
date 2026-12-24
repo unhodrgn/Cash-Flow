@@ -126,3 +126,57 @@ it('respects month query parameter including future months', async () => {
   expect(calls()).toContain('GET /api/v1/budgets')
   vi.restoreAllMocks()
 })
+
+it('hides Set budget for ineligible rows and Edit for archived budgeted categories', async () => {
+  const catsWithArchived = [
+    ...categories,
+    { key: 'c_old', kind: 'expense', parent_key: null, name: 'Old hobby', archived: true },
+  ]
+  const report = {
+    month: '2026-12',
+    currencies: [
+      {
+        currency: 'KRW',
+        total_budget: { amount_minor: 100000, currency: 'KRW' },
+        total_spent: { amount_minor: 20000, currency: 'KRW' },
+        total_remaining: { amount_minor: 80000, currency: 'KRW' },
+        total_used_percent: 20,
+        items: [
+          {
+            category_key: 'c_old',
+            budget: { amount_minor: 100000, currency: 'KRW' },
+            effective_month: '2026-10',
+            spent: { amount_minor: 10000, currency: 'KRW' },
+            own: { amount_minor: 10000, currency: 'KRW' },
+            children: [],
+            remaining: { amount_minor: 90000, currency: 'KRW' },
+            used_percent: 10,
+            status: 'ok',
+          },
+          {
+            category_key: 'uncategorised',
+            budget: null,
+            effective_month: null,
+            spent: { amount_minor: 10000, currency: 'KRW' },
+            own: { amount_minor: 10000, currency: 'KRW' },
+            children: [],
+            remaining: null,
+            used_percent: null,
+            status: 'unbudgeted',
+          },
+        ],
+      },
+    ],
+  }
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'GET /api/v1/categories': () => json(200, catsWithArchived),
+    'GET /api/v1/budgets': () => json(200, report),
+  })
+  renderAt('/reports/budgets?month=2026-12')
+  expect(await screen.findByText('Old hobby')).toBeTruthy()
+  expect(screen.getByText('No budget set')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Set budget' })).toBeNull()
+})

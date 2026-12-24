@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useMe } from '@/features/auth/useMe'
-import { formatDate } from '@/features/ledger/date'
+import { formatDate, todayIn } from '@/features/ledger/date'
 import { formatMoney } from '@/features/ledger/money'
 import { nameOfCategory } from '@/features/ledger/names'
 import { Notes } from '@/features/ledger/Notes'
@@ -19,6 +19,12 @@ import type { components } from '@/lib/api/schema'
 type NotificationView = components['schemas']['NotificationView']
 type Payload = NotificationView['payload']
 type Category = components['schemas']['Category']
+
+const MS_PER_DAY = 86_400_000
+
+function daysBetween(fromIso: string, toIso: string): number {
+  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / MS_PER_DAY)
+}
 
 function targetPath(payload: Payload): string {
   switch (payload.kind) {
@@ -45,14 +51,23 @@ export default function NotificationsPage() {
 
   if (!me) return null
 
+  const today = todayIn(me.timezone)
   const items = notifications.data?.items ?? []
   const unreadCount = notifications.data?.unread_count ?? 0
 
   function renderText(payload: Payload): string {
     const cats: Category[] = categories ?? []
     switch (payload.kind) {
-      case 'bill_due':
-        return payload.days_until_due === 0
+      case 'bill_due': {
+        const days = daysBetween(today, payload.due_on)
+        if (days < 0) {
+          return t('notifications.billOverdue', {
+            name: payload.bill_name,
+            amount: formatMoney(payload.amount, i18n.language),
+            date: formatDate(payload.due_on, i18n.language),
+          })
+        }
+        return days === 0
           ? t('notifications.billDueToday', {
               name: payload.bill_name,
               amount: formatMoney(payload.amount, i18n.language),
@@ -60,9 +75,10 @@ export default function NotificationsPage() {
           : t('notifications.billDueSoon', {
               name: payload.bill_name,
               amount: formatMoney(payload.amount, i18n.language),
-              days: payload.days_until_due,
+              days,
               date: formatDate(payload.due_on, i18n.language),
             })
+      }
       case 'bill_overdue':
         return t('notifications.billOverdue', {
           name: payload.bill_name,

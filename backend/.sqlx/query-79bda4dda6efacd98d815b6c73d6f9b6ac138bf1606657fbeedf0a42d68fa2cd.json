@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notifications SET read_at = now()\n         WHERE (dedupe_key LIKE $1 OR dedupe_key LIKE $2) AND read_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79bda4dda6efacd98d815b6c73d6f9b6ac138bf1606657fbeedf0a42d68fa2cd"
+}

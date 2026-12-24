@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT (now() AT TIME ZONE timezone)::date AS \"today!\",\n                  EXTRACT(HOUR FROM (now() AT TIME ZONE timezone))::smallint AS \"local_hour!\",\n                  daily_reminder_enabled,\n                  daily_reminder_hour\n           FROM users\n           WHERE id = $1 AND deleted_at IS NULL",
+  "query": "SELECT (now() AT TIME ZONE timezone)::date AS \"today!\",\n                  EXTRACT(HOUR FROM (now() AT TIME ZONE timezone))::smallint AS \"local_hour!\",\n                  daily_reminder_enabled,\n                  daily_reminder_hour\n           FROM users\n           WHERE id = $1 AND deleted_at IS NULL\n           FOR NO KEY UPDATE",
   "describe": {
     "columns": [
       {
@@ -50,5 +50,5 @@
       false
     ]
   },
-  "hash": "1d608f9305f5101372e01c37bb8b141184e588bebfd8f41232e3ffac352b8cab"
+  "hash": "c618c9cbf52e72e7e3a91c31f9b9bc5440780d2db44cbd140363e13c6d6856b4"
 }

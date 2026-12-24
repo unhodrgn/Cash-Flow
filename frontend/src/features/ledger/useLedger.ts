@@ -116,7 +116,7 @@ export function useCreatePerson() {
 }
 
 /** A new idempotency key. `crypto.randomUUID` does not exist on a phone testing over plain http. */
-const newKey = () =>
+export const newKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 /**

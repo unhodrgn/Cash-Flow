@@ -121,8 +121,7 @@ pub async fn upsert(
         req.amount_minor,
     )
     .await?;
-    db::notifications::sync_budgets_for_month(&mut tx, user.id, month_start).await?;
-    let report = db::budgets::report(&mut tx, user.id, month_start).await?;
+    let report = db::notifications::sync_budgets_for_month(&mut tx, user.id, month_start).await?;
     tx.commit().await?;
 
     let item = report

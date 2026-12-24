@@ -41,7 +41,9 @@ async fn insert_if_missing(
     sqlx::query!(
         "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
          VALUES ($1, $2, $3, $4)
-         ON CONFLICT (user_id, dedupe_key) DO NOTHING",
+         ON CONFLICT (user_id, dedupe_key) DO UPDATE
+         SET payload = EXCLUDED.payload
+         WHERE notifications.read_at IS NULL AND notifications.kind = 'bill_due'",
         user_id,
         payload.kind_str(),
         payload.dedupe_key(),
@@ -69,7 +71,7 @@ pub async fn sync_budgets_for_month(
     tx: &mut PgConnection,
     user_id: Uuid,
     month_start: Date,
-) -> sqlx::Result<()> {
+) -> sqlx::Result<db::budgets::BudgetsReport> {
     let report = db::budgets::report(tx, user_id, month_start).await?;
     for currency in &report.currencies {
         for item in &currency.items {
@@ -95,7 +97,7 @@ pub async fn sync_budgets_for_month(
             }
         }
     }
-    Ok(())
+    Ok(report)
 }
 
 /// Idempotent sync for a single user at an explicit local date and hour.
@@ -108,7 +110,7 @@ pub async fn sync_for_user_at(
     daily_reminder_hour: i16,
 ) -> sqlx::Result<()> {
     let month_start = Date::from_calendar_date(today.year(), today.month(), 1).expect("valid date");
-    sync_budgets_for_month(tx, user_id, month_start).await?;
+    let _ = sync_budgets_for_month(tx, user_id, month_start).await?;
 
     let bills = db::bills::list(tx, today).await?;
     for bill in &bills {
@@ -160,7 +162,8 @@ pub async fn sync_for_user(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result
                   daily_reminder_enabled,
                   daily_reminder_hour
            FROM users
-           WHERE id = $1 AND deleted_at IS NULL"#,
+           WHERE id = $1 AND deleted_at IS NULL
+           FOR NO KEY UPDATE"#,
         user_id,
     )
     .fetch_optional(&mut *tx)
@@ -193,6 +196,21 @@ pub async fn mark_bill_cycle_read(
          WHERE dedupe_key IN ($1, $2) AND read_at IS NULL",
         due_key,
         overdue_key,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Marks all unread due/overdue notifications for `bill_id` across any cycle as read.
+pub async fn mark_bill_read(tx: &mut PgConnection, bill_id: Uuid) -> sqlx::Result<()> {
+    let due_prefix = format!("bill_due:{bill_id}:%");
+    let overdue_prefix = format!("bill_overdue:{bill_id}:%");
+    sqlx::query!(
+        "UPDATE notifications SET read_at = now()
+         WHERE (dedupe_key LIKE $1 OR dedupe_key LIKE $2) AND read_at IS NULL",
+        due_prefix,
+        overdue_prefix,
     )
     .execute(tx)
     .await?;

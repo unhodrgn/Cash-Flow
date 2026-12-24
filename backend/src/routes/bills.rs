@@ -351,6 +351,7 @@ pub async fn delete(
     if !db::bills::delete(&mut tx, id).await? {
         return Err(ApiError::not_found());
     }
+    db::notifications::mark_bill_read(&mut tx, id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -492,7 +493,7 @@ pub async fn pay(
     db::notifications::mark_bill_cycle_read(&mut tx, stored.id, stored.next_due_on).await?;
     let month =
         Date::from_calendar_date(occurred_on.year(), occurred_on.month(), 1).expect("valid month");
-    db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
+    let _ = db::notifications::sync_budgets_for_month(&mut tx, user.id, month).await?;
 
     let bill = db::bills::get(&mut tx, stored.id, today)
         .await?

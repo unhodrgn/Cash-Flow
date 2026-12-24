@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notifications (user_id, kind, dedupe_key, payload)\n         VALUES ($1, $2, $3, $4)\n         ON CONFLICT (user_id, dedupe_key) DO UPDATE\n         SET payload = EXCLUDED.payload\n         WHERE notifications.read_at IS NULL AND notifications.kind = 'bill_due'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c76591415e31ebc6cf571d27c956e9c53c9a5c9d85f27c84cd9262310d759958"
+}
