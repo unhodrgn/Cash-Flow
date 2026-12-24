@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO users (email, password_hash, display_name, locale, base_currency, timezone)\n         VALUES ($1::text::citext, $2, $3, $4, $5, $6) RETURNING id",
+  "query": "INSERT INTO users (email, email_verified, password_hash, display_name, locale, base_currency, timezone)\n         VALUES ($1::text::citext, $2, $3, $4, $5, $6, $7) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -18,6 +18,7 @@
     "parameters": {
       "Left": [
         "Text",
+        "Bool",
         "Text",
         "Text",
         "Text",
@@ -29,5 +30,5 @@
       false
     ]
   },
-  "hash": "54d2eb539670374bc3a19b6150f024bf19c8f1c3f4cce0b1007eade8405a34bf"
+  "hash": "ef57c98be080c58089dc25a52ec6b271629adcf17550dca082176c3186aee15e"
 }

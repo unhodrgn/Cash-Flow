@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_tokens (user_id, kind, token_hash, expires_at)\n         VALUES ($1, $2, $3, now() + ($4::bigint * interval '1 second'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2656af17e8653390077bf4beb3df7510c354fad1a60c8e37add58b8e8389bce9"
+}

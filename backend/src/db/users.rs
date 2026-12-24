@@ -8,6 +8,7 @@ use uuid::Uuid;
 pub struct Me {
     pub id: Uuid,
     pub email: Option<String>,
+    pub email_verified: bool,
     pub display_name: String,
     pub locale: String,
     pub base_currency: String,
@@ -22,7 +23,7 @@ pub struct Me {
 pub async fn me(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<Me> {
     sqlx::query_as!(
         Me,
-        r#"SELECT u.id, u.email::text AS "email?", u.display_name, u.locale,
+        r#"SELECT u.id, u.email::text AS "email?", u.email_verified, u.display_name, u.locale,
                   u.base_currency::text AS "base_currency!", u.timezone,
                   u.daily_reminder_enabled, u.daily_reminder_hour,
                   u.password_hash IS NOT NULL AS "has_password!",
@@ -68,6 +69,7 @@ pub async fn update_profile(
 
 pub struct NewUser<'a> {
     pub email: Option<&'a str>,
+    pub email_verified: bool,
     pub password_hash: Option<&'a str>,
     pub display_name: &'a str,
     pub locale: &'a str,
@@ -78,9 +80,10 @@ pub struct NewUser<'a> {
 /// A duplicate email (any case) fails with a unique violation.
 pub async fn insert(tx: &mut PgConnection, u: &NewUser<'_>) -> sqlx::Result<Uuid> {
     sqlx::query_scalar!(
-        "INSERT INTO users (email, password_hash, display_name, locale, base_currency, timezone)
-         VALUES ($1::text::citext, $2, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO users (email, email_verified, password_hash, display_name, locale, base_currency, timezone)
+         VALUES ($1::text::citext, $2, $3, $4, $5, $6, $7) RETURNING id",
         u.email,
+        u.email_verified,
         u.password_hash,
         u.display_name,
         u.locale,
@@ -104,6 +107,46 @@ pub async fn credentials(
     .fetch_optional(tx)
     .await?;
     Ok(row.map(|r| (r.id, r.password_hash)))
+}
+
+/// `(id, locale)` of any live user with this email, including OAuth-only accounts.
+pub async fn find_live_by_email(
+    tx: &mut PgConnection,
+    email: &str,
+) -> sqlx::Result<Option<(Uuid, String)>> {
+    let row = sqlx::query!(
+        "SELECT id, locale FROM users WHERE email = $1::text::citext AND deleted_at IS NULL",
+        email,
+    )
+    .fetch_optional(tx)
+    .await?;
+    Ok(row.map(|r| (r.id, r.locale)))
+}
+
+pub async fn mark_email_verified(tx: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE users SET email_verified = true WHERE id = $1 AND deleted_at IS NULL",
+        user_id,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_password_and_verify(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    password_hash: &str,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE users SET password_hash = $2, email_verified = true
+         WHERE id = $1 AND deleted_at IS NULL",
+        user_id,
+        password_hash,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn currency_exists(tx: &mut PgConnection, code: &str) -> sqlx::Result<bool> {

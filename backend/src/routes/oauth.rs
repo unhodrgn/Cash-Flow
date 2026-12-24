@@ -14,7 +14,7 @@ use crate::{
         session::{self, CurrentUser},
         token,
     },
-    config::ProviderConfig,
+    config::{ProviderConfig, SignupMode},
     db::{
         self, identities, invites,
         users::{self, NewUser},
@@ -223,7 +223,9 @@ async fn finish(
     if check_signup_ip(state, headers, peer).is_err() {
         return to_login("rate_limited");
     }
-    if invites::redeem(&mut tx, invite).await?.is_none() {
+    if state.config.signup_mode == SignupMode::InviteOnly
+        && invites::redeem(&mut tx, invite).await?.is_none()
+    {
         return to_login("invite_required");
     }
     // Base currency from the language, as in the sign-up form (Decision 6).
@@ -242,6 +244,7 @@ async fn finish(
     };
     let new_user = NewUser {
         email: id.email.as_deref(),
+        email_verified: id.email.is_some(),
         password_hash: None,
         display_name: &id.name,
         locale,

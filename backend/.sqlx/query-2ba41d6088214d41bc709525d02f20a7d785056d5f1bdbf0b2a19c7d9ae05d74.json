@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.email::text AS \"email?\", u.display_name, u.locale,\n                  u.base_currency::text AS \"base_currency!\", u.timezone,\n                  u.daily_reminder_enabled, u.daily_reminder_hour,\n                  u.password_hash IS NOT NULL AS \"has_password!\",\n                  ARRAY(SELECT provider FROM oauth_identities WHERE user_id = u.id ORDER BY provider) AS \"identities!\"\n           FROM users u WHERE u.id = $1",
+  "query": "SELECT u.id, u.email::text AS \"email?\", u.email_verified, u.display_name, u.locale,\n                  u.base_currency::text AS \"base_currency!\", u.timezone,\n                  u.daily_reminder_enabled, u.daily_reminder_hour,\n                  u.password_hash IS NOT NULL AS \"has_password!\",\n                  ARRAY(SELECT provider FROM oauth_identities WHERE user_id = u.id ORDER BY provider) AS \"identities!\"\n           FROM users u WHERE u.id = $1",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,17 @@
       },
       {
         "ordinal": 2,
+        "name": "email_verified",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email_verified"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "display_name",
         "type_info": "Text",
         "origin": {
@@ -32,7 +43,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "locale",
         "type_info": "Text",
         "origin": {
@@ -43,13 +54,13 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "base_currency!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "timezone",
         "type_info": "Text",
         "origin": {
@@ -60,7 +71,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "daily_reminder_enabled",
         "type_info": "Bool",
         "origin": {
@@ -71,7 +82,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "daily_reminder_hour",
         "type_info": "Int2",
         "origin": {
@@ -82,13 +93,13 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "identities!",
         "type_info": "TextArray",
         "origin": "Expression"
@@ -104,6 +115,7 @@
       null,
       false,
       false,
+      false,
       null,
       false,
       false,
@@ -112,5 +124,5 @@
       null
     ]
   },
-  "hash": "73899a3a7f9d0050dc5ca780de7e6389b2d6e5df90e9e06709554a30c83cdde2"
+  "hash": "2ba41d6088214d41bc709525d02f20a7d785056d5f1bdbf0b2a19c7d9ae05d74"
 }

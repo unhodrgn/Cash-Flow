@@ -5,7 +5,7 @@ use axum::{
     extract::{ConnectInfo, Extension, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
@@ -15,11 +15,16 @@ use crate::{
         client_ip::client_ip,
         password,
         session::{self, CurrentUser},
+        token,
     },
+    config::SignupMode,
     db::{
-        self, invites,
+        self,
+        email_tokens::TokenKind,
+        invites,
         users::{self, Me, NewUser},
     },
+    domain::email::{reset_password_message, verify_email_message},
     error::{ErrorBody, InternalError, JsonBodyErrors},
     routes::ApiJson,
 };
@@ -144,9 +149,41 @@ pub(crate) async fn validate_profile(
     Ok(())
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct AuthConfigResponse {
+    pub signup_mode: SignupMode,
+    pub google_enabled: bool,
+    pub kakao_enabled: bool,
+    pub email_enabled: bool,
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "auth_config",
+    path = "/api/v1/auth/config",
+    responses(
+        (status = 200, description = "Public auth capabilities", body = AuthConfigResponse),
+        InternalError,
+    )
+)]
+pub async fn auth_config(State(state): State<AppState>) -> Json<AuthConfigResponse> {
+    Json(AuthConfigResponse {
+        signup_mode: state.config.signup_mode,
+        google_enabled: state.config.google.is_some(),
+        kakao_enabled: state.config.kakao.is_some(),
+        email_enabled: state.config.email.is_some(),
+    })
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct OkResponse {
+    pub ok: bool,
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct SignupRequest {
-    invite_code: String,
+    #[serde(default)]
+    invite_code: Option<String>,
     email: String,
     password: String,
     display_name: String,
@@ -210,13 +247,17 @@ pub async fn signup(
         return Err(ApiError::validation(fields));
     };
 
-    if invites::redeem(&mut tx, &req.invite_code).await?.is_none() {
-        return Err(ApiError::bad_request("invite_invalid"));
+    if state.config.signup_mode == SignupMode::InviteOnly {
+        let code = req.invite_code.as_deref().unwrap_or("");
+        if invites::redeem(&mut tx, code).await?.is_none() {
+            return Err(ApiError::bad_request("invite_invalid"));
+        }
     }
     let user_id = users::insert(
         &mut tx,
         &NewUser {
             email: Some(&email),
+            email_verified: false,
             password_hash: Some(&password_hash),
             display_name: &display_name,
             locale: &req.locale,
@@ -229,9 +270,23 @@ pub async fn signup(
         Some(d) if d.is_unique_violation() => ApiError::conflict("email_in_use"),
         _ => e.into(),
     })?;
+    let verify_token = if state.config.email.is_some() {
+        let (raw, hash) = token::generate();
+        db::email_tokens::replace_unused(&mut tx, user_id, TokenKind::VerifyEmail, &hash).await?;
+        Some(raw)
+    } else {
+        None
+    };
     let token = session::create(&mut tx, user_id, user_agent(&headers)).await?;
     let me = users::me(&mut tx, user_id).await?;
     tx.commit().await?;
+
+    // Send outside the DB transaction; transient email failures never block account creation.
+    if let (Some(email_cfg), Some(raw)) = (&state.config.email, verify_token) {
+        let msg = verify_email_message(&req.locale, &state.config.frontend_origin, &raw);
+        let _ = crate::email::send_email(&state.http, email_cfg, &email, &msg).await;
+    }
+
     Ok((
         StatusCode::CREATED,
         [(header::SET_COOKIE, session::cookie(&token))],
@@ -356,5 +411,253 @@ pub async fn logout_all(
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, session::clear_cookie())],
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VerifyEmailRequest {
+    token: String,
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "verify_email",
+    path = "/api/v1/auth/verify-email",
+    request_body = VerifyEmailRequest,
+    responses(
+        JsonBodyErrors,
+        InternalError,
+        (status = 200, description = "Email verified", body = OkResponse),
+        (status = 400, description = "token_invalid", body = ErrorBody),
+        (status = 429, description = "rate_limited", body = ErrorBody),
+    )
+)]
+pub async fn verify_email(
+    State(state): State<AppState>,
+    peer: Peer,
+    headers: HeaderMap,
+    ApiJson(req): ApiJson<VerifyEmailRequest>,
+) -> Result<Json<OkResponse>, ApiError> {
+    let key = format!("verify-ip:{}", ip(&state, &headers, peer));
+    state
+        .rate_limiter
+        .check(&key, 20, QUARTER_HOUR, Instant::now())
+        .map_err(ApiError::rate_limited)?;
+
+    let Some(token_hash) = token::hash(req.token.trim()) else {
+        return Err(ApiError::bad_request("token_invalid"));
+    };
+
+    let mut tx = db::app_tx(&state.pool).await?;
+    let Some(user_id) =
+        db::email_tokens::consume(&mut tx, TokenKind::VerifyEmail, &token_hash).await?
+    else {
+        return Err(ApiError::bad_request("token_invalid"));
+    };
+    users::lock(&mut tx, user_id).await?;
+    users::mark_email_verified(&mut tx, user_id).await?;
+    db::email_tokens::invalidate_unused(&mut tx, user_id, TokenKind::VerifyEmail).await?;
+    tx.commit().await?;
+    Ok(Json(OkResponse { ok: true }))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "resend_verification",
+    path = "/api/v1/auth/resend-verification",
+    responses(
+        InternalError,
+        (status = 204, description = "Verification email sent (or no-op if already verified / no email)"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 429, description = "rate_limited", body = ErrorBody),
+        (status = 502, description = "email_unavailable", body = ErrorBody),
+        (status = 503, description = "email_not_configured", body = ErrorBody),
+    )
+)]
+pub async fn resend_verification(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    let Some(email_cfg) = &state.config.email else {
+        return Err(ApiError::service_unavailable("email_not_configured"));
+    };
+    let key = format!("resend-user:{}", user.id);
+    state
+        .rate_limiter
+        .check(&key, 3, QUARTER_HOUR, Instant::now())
+        .map_err(ApiError::rate_limited)?;
+
+    let mut tx = db::app_tx(&state.pool).await?;
+    users::lock(&mut tx, user.id).await?;
+    let me = users::me(&mut tx, user.id).await?;
+    let Some(email) = me.email.filter(|_| !me.email_verified) else {
+        tx.commit().await?;
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    let (raw_token, token_hash) = token::generate();
+    db::email_tokens::replace_unused(&mut tx, user.id, TokenKind::VerifyEmail, &token_hash).await?;
+    tx.commit().await?;
+
+    let msg = verify_email_message(&me.locale, &state.config.frontend_origin, &raw_token);
+    if crate::email::send_email(&state.http, email_cfg, &email, &msg)
+        .await
+        .is_err()
+    {
+        let mut cleanup = db::app_tx(&state.pool).await?;
+        let _ = db::email_tokens::delete_by_hash(&mut cleanup, &token_hash).await;
+        let _ = cleanup.commit().await;
+        return Err(ApiError::bad_gateway("email_unavailable"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ForgotPasswordRequest {
+    email: String,
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "forgot_password",
+    path = "/api/v1/auth/forgot-password",
+    request_body = ForgotPasswordRequest,
+    responses(
+        JsonBodyErrors,
+        InternalError,
+        (status = 200, description = "Always returns ok to prevent account enumeration", body = OkResponse),
+        (status = 429, description = "rate_limited", body = ErrorBody),
+        (status = 502, description = "email_unavailable", body = ErrorBody),
+        (status = 503, description = "email_not_configured", body = ErrorBody),
+    )
+)]
+pub async fn forgot_password(
+    State(state): State<AppState>,
+    peer: Peer,
+    headers: HeaderMap,
+    ApiJson(req): ApiJson<ForgotPasswordRequest>,
+) -> Result<Json<OkResponse>, ApiError> {
+    let Some(email_cfg) = &state.config.email else {
+        return Err(ApiError::service_unavailable("email_not_configured"));
+    };
+    let now = Instant::now();
+    let ip_key = format!("forgot-ip:{}", ip(&state, &headers, peer));
+    state
+        .rate_limiter
+        .check(&ip_key, 10, QUARTER_HOUR, now)
+        .map_err(ApiError::rate_limited)?;
+
+    let email = req.email.trim().to_string();
+    let too_long = email.chars().count() > 254;
+    if !too_long {
+        let email_key = format!("forgot-email:{}", email.to_lowercase());
+        state
+            .rate_limiter
+            .check(&email_key, 3, QUARTER_HOUR, now)
+            .map_err(ApiError::rate_limited)?;
+    }
+    if too_long || !email.contains('@') || email.contains('\0') {
+        return Ok(Json(OkResponse { ok: true }));
+    }
+
+    let mut tx = db::app_tx(&state.pool).await?;
+    let Some((user_id, locale)) = users::find_live_by_email(&mut tx, &email).await? else {
+        tx.commit().await?;
+        return Ok(Json(OkResponse { ok: true }));
+    };
+    users::lock(&mut tx, user_id).await?;
+    let (raw_token, token_hash) = token::generate();
+    db::email_tokens::replace_unused(&mut tx, user_id, TokenKind::ResetPassword, &token_hash)
+        .await?;
+    tx.commit().await?;
+
+    let msg = reset_password_message(&locale, &state.config.frontend_origin, &raw_token);
+    if crate::email::send_email(&state.http, email_cfg, &email, &msg)
+        .await
+        .is_err()
+    {
+        let mut cleanup = db::app_tx(&state.pool).await?;
+        let _ = db::email_tokens::delete_by_hash(&mut cleanup, &token_hash).await;
+        let _ = cleanup.commit().await;
+        return Err(ApiError::bad_gateway("email_unavailable"));
+    }
+    Ok(Json(OkResponse { ok: true }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResetPasswordRequest {
+    token: String,
+    password: String,
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "reset_password",
+    path = "/api/v1/auth/reset-password",
+    request_body = ResetPasswordRequest,
+    responses(
+        JsonBodyErrors,
+        InternalError,
+        (status = 200, description = "Password updated; all sessions revoked and cookie cleared", body = OkResponse),
+        (status = 400, description = "token_invalid", body = ErrorBody),
+        (status = 422, description = "validation", body = ErrorBody),
+        (status = 429, description = "rate_limited", body = ErrorBody),
+    )
+)]
+pub async fn reset_password(
+    State(state): State<AppState>,
+    peer: Peer,
+    headers: HeaderMap,
+    ApiJson(req): ApiJson<ResetPasswordRequest>,
+) -> Result<
+    (
+        StatusCode,
+        [(header::HeaderName, HeaderValue); 1],
+        Json<OkResponse>,
+    ),
+    ApiError,
+> {
+    let key = format!("reset-ip:{}", ip(&state, &headers, peer));
+    state
+        .rate_limiter
+        .check(&key, 10, QUARTER_HOUR, Instant::now())
+        .map_err(ApiError::rate_limited)?;
+
+    // Validate password before touching the DB so typos never burn a one-time reset token.
+    let mut fields = BTreeMap::new();
+    match req.password.chars().count() {
+        0..10 => fields.insert("password", "too_short"),
+        10..=128 => None,
+        _ => fields.insert("password", "too_long"),
+    };
+    if !fields.is_empty() {
+        return Err(ApiError::validation(fields));
+    }
+
+    let Some(token_hash) = token::hash(req.token.trim()) else {
+        return Err(ApiError::bad_request("token_invalid"));
+    };
+
+    let password = req.password;
+    let password_hash = blocking(&state, move || password::hash(&password)).await?;
+
+    let mut tx = db::app_tx(&state.pool).await?;
+    let Some(user_id) =
+        db::email_tokens::consume(&mut tx, TokenKind::ResetPassword, &token_hash).await?
+    else {
+        return Err(ApiError::bad_request("token_invalid"));
+    };
+    users::lock(&mut tx, user_id).await?;
+    users::set_password_and_verify(&mut tx, user_id, &password_hash).await?;
+    db::email_tokens::invalidate_unused(&mut tx, user_id, TokenKind::ResetPassword).await?;
+    db::sessions::delete_all(&mut tx, user_id).await?;
+    tx.commit().await?;
+
+    Ok((
+        StatusCode::OK,
+        [(header::SET_COOKIE, session::clear_cookie())],
+        Json(OkResponse { ok: true }),
     ))
 }

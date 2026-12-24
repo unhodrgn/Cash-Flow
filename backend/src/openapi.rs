@@ -70,10 +70,15 @@ use crate::routes::{
         export::export_json,
         export::export_csv,
         import::import_json,
+        auth::auth_config,
         auth::signup,
         auth::login,
         auth::logout,
         auth::logout_all,
+        auth::verify_email,
+        auth::resend_verification,
+        auth::forgot_password,
+        auth::reset_password,
         oauth::start,
         oauth::callback
     )

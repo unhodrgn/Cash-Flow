@@ -5,6 +5,7 @@ pub mod bills;
 pub mod budgets;
 pub mod categories;
 pub mod counterparties;
+pub mod email_tokens;
 pub mod entries;
 pub mod export;
 pub mod forecast;
