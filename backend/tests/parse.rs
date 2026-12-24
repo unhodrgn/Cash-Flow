@@ -605,3 +605,90 @@ async fn receipt_ai_happy_path_privacy_error_refund_and_shared_quota(pool: PgPoo
     assert_eq!(err["error"]["code"], "ai_quota_reached");
     assert_eq!(mock.hits.load(Ordering::SeqCst), hits_before);
 }
+
+fn encode_std_base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = *chunk.get(1).unwrap_or(&0) as usize;
+        let b2 = *chunk.get(2).unwrap_or(&0) as usize;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(ALPHABET[(n >> 18) & 63] as char);
+        out.push(ALPHABET[(n >> 12) & 63] as char);
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[sqlx::test]
+async fn receipt_body_limit_and_burst_rate_limit(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+
+    // 1. ~2.5 MiB PNG (~3.3 MiB base64 JSON body) exceeds Axum's 2 MiB default,
+    //    proving the route's 6 MiB body limit override is active.
+    let mut big_png = vec![0u8; 2_500_000];
+    big_png[..8].copy_from_slice(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    let big_b64 = encode_std_base64(&big_png);
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse-receipt",
+            Some(json!({ "image_base64": big_b64 })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{err}");
+    assert_eq!(err["error"]["code"], "ai_not_configured");
+
+    // 2. Body larger than 6 MiB returns 413 payload_too_large.
+    let huge_body = format!(r#"{{"image_base64":"{}"}}"#, "A".repeat(6_300_000));
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/entries/parse-receipt")
+        .header(header::COOKIE, format!("cashflow_session={}", a.cookie))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-requested-with", "cashflow")
+        .body(Body::from(huge_body))
+        .unwrap();
+    let res = app(state.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body_bytes = axum::body::to_bytes(res.into_body(), 16 * 1024)
+        .await
+        .unwrap();
+    let err: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(err["error"]["code"], "payload_too_large");
+
+    // 3. Burst rate limit: 10 requests/min allowed, 11th returns 429 rate_limited + Retry-After.
+    let b = User::new(&state, &pool, "b@x.com").await;
+    for _ in 0..10 {
+        let (st, _) = b
+            .call(
+                "POST",
+                "/api/v1/entries/parse-receipt",
+                Some(json!({ "image_base64": TINY_PNG_B64 })),
+            )
+            .await;
+        assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let (st, headers, err) = send(
+        &state,
+        "POST",
+        "/api/v1/entries/parse-receipt",
+        Some(json!({ "image_base64": TINY_PNG_B64 })),
+        Some(&b.cookie),
+    )
+    .await;
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS, "{err}");
+    assert_eq!(err["error"]["code"], "rate_limited");
+    assert!(headers.contains_key(header::RETRY_AFTER));
+}

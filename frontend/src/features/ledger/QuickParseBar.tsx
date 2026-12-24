@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { errorKey } from '@/lib/api/errors'
+import { errorFields, errorKey } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema'
 import { ReceiptImageError, encodeReceiptImage } from './receiptImage'
 import { parseEntryText, parseReceiptImage } from './useLedger'
@@ -55,7 +55,14 @@ export function QuickParseBar({
       const imageBase64 = await encodeReceiptImage(file)
       const { data, error: err } = await parseReceiptImage(imageBase64)
       if (!data) {
-        setError(errorKey(err))
+        const imgErr = errorFields(err).image_base64
+        if (imgErr === 'too_large') {
+          setError('quickParse.receiptTooLarge')
+        } else if (imgErr === 'invalid' || imgErr === 'required') {
+          setError('quickParse.receiptInvalid')
+        } else {
+          setError(errorKey(err))
+        }
         return
       }
       onApply(data)

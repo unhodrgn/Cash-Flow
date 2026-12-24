@@ -20,11 +20,11 @@ pub enum AiError {
 }
 
 #[derive(Serialize)]
-struct ChatRequest<'a, C: Serialize> {
+struct ChatRequest<'a> {
     model: &'a str,
     temperature: u8,
     response_format: ResponseFormat,
-    messages: [Message<C>; 2],
+    messages: [Message<'a>; 2],
 }
 
 #[derive(Serialize)]
@@ -34,9 +34,16 @@ struct ResponseFormat {
 }
 
 #[derive(Serialize)]
-struct Message<C: Serialize> {
+struct Message<'a> {
     role: &'static str,
-    content: C,
+    content: Content<'a>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Content<'a> {
+    Text(&'a str),
+    Parts([VisionPart<'a>; 2]),
 }
 
 #[derive(Serialize)]
@@ -138,11 +145,11 @@ pub async fn chat_json<T: DeserializeOwned>(
         messages: [
             Message {
                 role: "system",
-                content: serde_json::json!(system),
+                content: Content::Text(system),
             },
             Message {
                 role: "user",
-                content: serde_json::json!(user),
+                content: Content::Text(user),
             },
         ],
     };
@@ -166,15 +173,15 @@ pub async fn chat_vision_json<T: DeserializeOwned>(
         messages: [
             Message {
                 role: "system",
-                content: serde_json::json!(system),
+                content: Content::Text(system),
             },
             Message {
                 role: "user",
-                content: serde_json::json!([
+                content: Content::Parts([
                     VisionPart::Text { text: user_text },
                     VisionPart::ImageUrl {
                         image_url: ImageUrl {
-                            url: image_data_uri
+                            url: image_data_uri,
                         },
                     },
                 ]),

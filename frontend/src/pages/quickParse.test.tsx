@@ -285,3 +285,38 @@ it('shows localized errors for ai_not_configured and ai_quota_reached on receipt
     "You've reached today's AI limit. Try again tomorrow or enter the details manually.",
   )
 })
+
+it('maps backend 422 image_base64 validation errors to receipt messages', async () => {
+  serve(
+    baseHandlers({
+      'POST /api/v1/entries/parse-receipt': () =>
+        json(422, { error: { code: 'validation', fields: { image_base64: 'invalid' } } }),
+    }),
+  )
+
+  renderAt('/')
+  const input = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  fireEvent.change(input, {
+    target: { files: [new File([tinyPng], 'fake.jpg', { type: 'image/jpeg' })] },
+  })
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Please choose a JPEG, PNG, or WebP receipt image.',
+  )
+  cleanup()
+
+  serve(
+    baseHandlers({
+      'POST /api/v1/entries/parse-receipt': () =>
+        json(422, { error: { code: 'validation', fields: { image_base64: 'too_large' } } }),
+    }),
+  )
+
+  renderAt('/')
+  const input2 = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  fireEvent.change(input2, {
+    target: { files: [new File([tinyPng], 'huge.png', { type: 'image/png' })] },
+  })
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'This image is too large (max 4 MB after compression).',
+  )
+})

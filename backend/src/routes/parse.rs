@@ -90,6 +90,21 @@ pub struct ParseReceiptRequest {
     image_base64: String,
 }
 
+async fn refund_ai_slot(pool: &sqlx::PgPool, user_id: uuid::Uuid, day: time::Date) {
+    match db::user_tx(pool, user_id).await {
+        Ok(mut tx2) => {
+            if let Err(e) = db::ai_usage::refund(&mut tx2, user_id, day).await {
+                tracing::warn!(error = %e, "failed to refund ai_usage slot");
+            } else if let Err(e) = tx2.commit().await {
+                tracing::warn!(error = %e, "failed to commit ai_usage refund");
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "failed to open transaction for ai_usage refund");
+        }
+    }
+}
+
 #[utoipa::path(
     post,
     operation_id = "parse_receipt",
@@ -112,6 +127,7 @@ pub async fn parse_receipt(
     ApiJson(req): ApiJson<ParseReceiptRequest>,
 ) -> Result<Json<ParseResult>, ApiError> {
     let validated = validate_receipt_base64(&req.image_base64)?;
+    drop(req);
 
     if let Err(retry_after) = state.rate_limiter.check(
         &format!("parse_receipt:{}", user.id),
@@ -125,6 +141,10 @@ pub async fn parse_receipt(
     let Some(ai_cfg) = state.config.ai.as_ref() else {
         return Err(ApiError::service_unavailable("ai_not_configured"));
     };
+
+    // Build data URI and release the validated buffer before awaiting DB/HTTP I/O.
+    let image_data_uri = validated.data_uri();
+    drop(validated);
 
     // Phase 1: short transaction to load minimal context and reserve shared daily quota.
     let mut tx = db::user_tx(&state.pool, user.id).await?;
@@ -142,7 +162,7 @@ pub async fn parse_receipt(
         ai_cfg,
         &system_prompt,
         "Extract the receipt details into the JSON schema.",
-        &validated.data_uri(),
+        &image_data_uri,
     )
     .await
     {
@@ -150,13 +170,7 @@ pub async fn parse_receipt(
         Err(err) => {
             tracing::warn!(error = ?err, "ai receipt parse failed");
             // Phase 2: refund reserved slot in a fresh short transaction.
-            if let Ok(mut tx2) = db::user_tx(&state.pool, user.id).await {
-                if let Err(e) = db::ai_usage::refund(&mut tx2, user.id, ctx.today).await {
-                    tracing::warn!(error = %e, "failed to refund ai_usage slot");
-                } else if let Err(e) = tx2.commit().await {
-                    tracing::warn!(error = %e, "failed to commit ai_usage refund");
-                }
-            }
+            refund_ai_slot(&state.pool, user.id, ctx.today).await;
             Err(ApiError::bad_gateway("ai_unavailable"))
         }
     }
@@ -232,13 +246,7 @@ pub async fn parse_entry(
         Err(err) => {
             tracing::warn!(error = ?err, "ai entry parse failed; falling back to local parser");
             // Phase 2: refund reserved slot in a fresh short transaction.
-            if let Ok(mut tx2) = db::user_tx(&state.pool, user.id).await {
-                if let Err(e) = db::ai_usage::refund(&mut tx2, user.id, ctx.today).await {
-                    tracing::warn!(error = %e, "failed to refund ai_usage slot");
-                } else if let Err(e) = tx2.commit().await {
-                    tracing::warn!(error = %e, "failed to commit ai_usage refund");
-                }
-            }
+            refund_ai_slot(&state.pool, user.id, ctx.today).await;
             let mut res = parse_local(trimmed, &ctx);
             if !res.warnings.contains(&ParseWarning::AiUnavailable) {
                 res.warnings.push(ParseWarning::AiUnavailable);
