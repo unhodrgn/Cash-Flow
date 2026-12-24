@@ -82,6 +82,9 @@
     "parent_archived": "请先取消归档其上级分类",
     "bill_inactive": "请先恢复该账单",
     "bill_cycle_already_handled": "本期账单已记录支付或已跳过",
+    "ai_not_configured": "此服务器尚未启用 AI 收据扫描功能。",
+    "ai_quota_reached": "今日 AI 使用次数已达上限。请明天再试或手动填写。",
+    "ai_unavailable": "AI 暂时无法识别此收据。请重试或手动填写。",
     "stale": "无法加载最新数据，以下数字可能不是最新的。"
   },
   "fieldErrors": {
@@ -364,7 +367,7 @@
     "accessTitle": "谁可以访问你的数据",
     "accessBody": "本应用不提供端到端加密。由于数据库运行在服务器上，管理员在技术上可以读取存储的数据。按政策规定，管理员不会阅读用户的账本，仅在你请求排查技术问题时查看。用户之间通过 PostgreSQL Row Level Security 隔离，其他用户无法读取或修改你的数据。",
     "thirdPartiesTitle": "第三方与备份",
-    "thirdPartiesBody": "仅当你选择使用 Google 或 Kakao 登录或绑定时才会联系对应服务。每日汇率从 ExchangeRate-API 获取，不会发送任何用户数据。启用 AI 快速输入解析时，仅会将你输入的句子、今日日期以及未归档的账户、分类和联系人名称发送至已配置的 AI 服务商（绝不会发送余额、历史记录、邮箱或显示名称）。加密的数据库备份存放在服务器之外，仅用于故障恢复。",
+    "thirdPartiesBody": "仅当你选择使用 Google 或 Kakao 登录或绑定时才会联系对应服务。每日汇率从 ExchangeRate-API 获取，不会发送任何用户数据。启用 AI 快速输入解析时，仅会将你输入的句子、今日日期以及未归档的账户、分类和联系人名称发送至已配置的 AI 服务商（绝不会发送余额、历史记录、邮箱或显示名称）。使用收据扫描时，上传的照片会发送至已配置的 AI 服务商在内存中分析并立即丢弃，绝不会保存在服务器上。加密的数据库备份存放在服务器之外，仅用于故障恢复。",
     "controlTitle": "你的控制权",
     "controlBody": "数据归你所有。你可以在设置中导出账本，并永久删除账户及其全部数据。",
     "backToLogin": "返回登录",
@@ -446,6 +449,9 @@
     "label": "快速自然语言输入",
     "placeholder": "例如：午饭 25元 或 咖啡 $4.50",
     "fill": "填充",
+    "scanReceipt": "扫描收据",
+    "receiptInvalid": "请选择 JPEG、PNG 或 WebP 格式的收据图片。",
+    "receiptTooLarge": "图片过大（压缩后最大 4 MB）。",
     "filledAi": "已通过 AI 填充 — 请在保存前检查。",
     "filledLocal": "已通过本地规则填充 — 请在保存前检查。",
     "warnings": {

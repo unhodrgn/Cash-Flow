@@ -85,6 +85,20 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('status')).toContainText('₩9,500')
 
+  // 6b. Upload a receipt photo when AI_API_KEY is unset -> clear localized message, no entry posted.
+  const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  )
+  await page.getByLabel('Scan receipt').setInputFiles({
+    name: 'receipt.png',
+    mimeType: 'image/png',
+    buffer: tinyPng,
+  })
+  await expect(page.getByRole('alert')).toContainText(
+    'AI receipt scanning is not enabled on this server.',
+  )
+
   // 7. Record a CNY -> KRW currency exchange using the suggested amount button.
   await page.getByLabel('Other kinds').selectOption('exchange')
   await page.getByLabel('From').selectOption({ label: 'Alipay (CNY · Bank account)' })

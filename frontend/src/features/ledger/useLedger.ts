@@ -118,6 +118,9 @@ export function useCreatePerson() {
 export const parseEntryText = (text: string) =>
   api.POST('/api/v1/entries/parse', { body: { text } })
 
+export const parseReceiptImage = (image_base64: string) =>
+  api.POST('/api/v1/entries/parse-receipt', { body: { image_base64 } })
+
 /** A new idempotency key. `crypto.randomUUID` does not exist on a phone testing over plain http. */
 export const newKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')

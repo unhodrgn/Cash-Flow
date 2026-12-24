@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { Camera } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { errorKey } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema'
-import { parseEntryText } from './useLedger'
+import { ReceiptImageError, encodeReceiptImage } from './receiptImage'
+import { parseEntryText, parseReceiptImage } from './useLedger'
 
 type ParseResult = components['schemas']['ParseResult']
 
@@ -18,6 +20,7 @@ export function QuickParseBar({
   onApply: (result: ParseResult) => void
 }) {
   const { t } = useTranslation()
+  const fileRef = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -43,6 +46,31 @@ export function QuickParseBar({
     }
   }
 
+  async function handleReceipt(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      const imageBase64 = await encodeReceiptImage(file)
+      const { data, error: err } = await parseReceiptImage(imageBase64)
+      if (!data) {
+        setError(errorKey(err))
+        return
+      }
+      onApply(data)
+    } catch (err) {
+      if (err instanceof ReceiptImageError) {
+        setError(err.code === 'too_large' ? 'quickParse.receiptTooLarge' : 'quickParse.receiptInvalid')
+      } else {
+        setError('errors.unknown')
+      }
+    } finally {
+      setBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
   return (
     <div className="flex flex-col gap-2 border-b pb-4">
       <form onSubmit={runParse} className="flex flex-col gap-2">
@@ -58,6 +86,24 @@ export function QuickParseBar({
           />
           <Button type="submit" variant="secondary" disabled={busy || !text.trim()}>
             {t('quickParse.fill')}
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label={t('quickParse.scanReceipt')}
+            className="sr-only"
+            onChange={handleReceipt}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+            className="shrink-0 gap-1.5"
+          >
+            <Camera className="size-4" aria-hidden="true" />
+            <span>{t('quickParse.scanReceipt')}</span>
           </Button>
         </div>
       </form>
