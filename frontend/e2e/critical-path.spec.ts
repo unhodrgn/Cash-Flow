@@ -75,12 +75,13 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText(/1 CNY = 190 KRW.*your rate/)).toBeVisible()
 
-  // 6. Record a KRW expense.
+  // 6. Record a KRW expense using the natural-language quick input bar (prefill only, then Save).
   await page.getByRole('link', { name: 'Home' }).click()
-  await page.getByLabel('Paid from').selectOption({ label: 'Woori (KRW · Bank account)' })
-  await page.getByRole('textbox', { name: 'Amount' }).fill('9500')
-  await page.getByLabel('Description').fill('E2E Lunch')
-  await page.getByLabel('Category').selectOption('food')
+  await page.getByLabel('Quick input').fill('E2E Lunch 9500 Woori')
+  await page.getByLabel('Quick input').press('Enter')
+  await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('9500')
+  await expect(page.getByLabel('Category')).toHaveValue('food')
+  await expect(page.getByLabel('Paid from')).toHaveValue(/.+/)
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('status')).toContainText('₩9,500')
 

@@ -364,7 +364,7 @@
     "accessTitle": "데이터 접근 권한",
     "accessBody": "종단 간 암호화(E2EE)는 적용되지 않습니다. 데이터베이스가 서버에서 운영되므로 관리자는 기술적으로 저장된 데이터를 열람할 수 있습니다. 운영 정책상 관리자는 사용자의 가계부를 열람하지 않으며, 사용자가 요청한 기술 문제 해결 시에만 확인합니다. 사용자 간에는 PostgreSQL Row Level Security로 각 가계부가 격리되어 다른 사용자가 내 데이터를 읽거나 수정할 수 없습니다.",
     "thirdPartiesTitle": "외부 서비스 및 백업",
-    "thirdPartiesBody": "Google과 Kakao는 직접 로그인하거나 연결을 선택할 때만 호출됩니다. 일일 환율은 사용자 데이터를 전송하지 않고 ExchangeRate-API에서 가져옵니다. 암호화된 데이터베이스 백업은 장애 복구 목적으로만 서버 외부에 보관됩니다.",
+    "thirdPartiesBody": "Google과 Kakao는 직접 로그인하거나 연결을 선택할 때만 호출됩니다. 일일 환율은 사용자 데이터를 전송하지 않고 ExchangeRate-API에서 가져옵니다. AI 빠른 입력이 활성화된 경우, 입력한 문장, 오늘 날짜, 그리고 사용 중인 계좌·카테고리·지인 이름만 설정된 AI 제공업체로 전송됩니다(잔액, 과거 내역, 이메일, 표시 이름은 전송하지 않습니다). 암호화된 데이터베이스 백업은 장애 복구 목적으로만 서버 외부에 보관됩니다.",
     "controlTitle": "사용자 권한",
     "controlBody": "데이터는 사용자의 소유입니다. 설정에서 가계부를 내보내거나 계정과 모든 데이터를 영구적으로 삭제할 수 있습니다.",
     "backToLogin": "로그인으로 돌아가기",
@@ -441,5 +441,22 @@
     "budgetWarning": "{{category}} {{month}} 예산의 {{percent}}%를 사용했습니다 ({{spent}} / {{budget}})",
     "budgetExceeded": "{{category}} {{month}} 예산을 {{over}} 초과했습니다 ({{spent}} / {{budget}})",
     "dailyReminder": "{{date}} 지출을 기록하는 것을 잊지 마세요"
+  },
+  "quickParse": {
+    "label": "자연어 빠른 입력",
+    "placeholder": "예: 점심 9500원 또는 커피 $4.50",
+    "fill": "채우기",
+    "filledAi": "AI로 채웠습니다 — 저장 전에 확인해 주세요.",
+    "filledLocal": "로컬 규칙으로 채웠습니다 — 저장 전에 확인해 주세요.",
+    "warnings": {
+      "ai_unavailable": "AI를 일시적으로 사용할 수 없어 로컬 규칙으로 채웠습니다.",
+      "quota_reached": "일일 AI 사용 한도에 도달하여 로컬 규칙으로 채웠습니다.",
+      "no_amount_found": "금액을 찾지 못했습니다. 아래에 직접 입력해 주세요.",
+      "ambiguous_currency_account": "이 통화에 맞는 열린 계좌가 없거나 여러 개입니다. 계좌를 선택해 주세요.",
+      "unknown_account": "계좌를 찾지 못했습니다. 계좌를 선택해 주세요.",
+      "unknown_person": "지인을 찾지 못했습니다. 선택하거나 추가해 주세요.",
+      "date_in_future": "미래 날짜를 오늘로 변경했습니다.",
+      "invalid_split": "함께 나눈 금액이 맞지 않습니다. 다시 입력해 주세요."
+    }
   }
 }

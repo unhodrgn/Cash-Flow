@@ -364,7 +364,7 @@
     "accessTitle": "Who can access your data",
     "accessBody": "There is no end-to-end encryption. Because the database runs on our server, the administrator can technically read stored data. By policy, the administrator does not read users' ledgers and only inspects technical issues if you ask. Between users, PostgreSQL Row Level Security isolates each ledger so another user cannot read or change your data.",
     "thirdPartiesTitle": "Third parties and backups",
-    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. Daily exchange rates are fetched from ExchangeRate-API without sending any user data. Encrypted database backups are stored off-server solely to restore service if something fails.",
+    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When AI quick-entry parsing is enabled, only the sentence you type, today's date, and your open account, category, and person names are sent to the configured AI provider (never balances, past entries, email, or display name). Encrypted database backups are stored off-server solely to restore service if something fails.",
     "controlTitle": "Your control",
     "controlBody": "Your data belongs to you. You can export your ledger and permanently delete your account along with all of its data from Settings.",
     "backToLogin": "Back to log in",
@@ -441,5 +441,22 @@
     "budgetWarning": "{{category}} reached {{percent}}% of your {{month}} budget ({{spent}} / {{budget}})",
     "budgetExceeded": "{{category}} is over your {{month}} budget by {{over}} ({{spent}} / {{budget}})",
     "dailyReminder": "Don't forget to log your spending for {{date}}"
+  },
+  "quickParse": {
+    "label": "Quick input",
+    "placeholder": "e.g. lunch 9500 or coffee $4.50",
+    "fill": "Fill",
+    "filledAi": "Filled with AI — please review before saving.",
+    "filledLocal": "Filled locally — please review before saving.",
+    "warnings": {
+      "ai_unavailable": "AI is unavailable right now; filled using local rules.",
+      "quota_reached": "Daily AI limit reached; filled using local rules.",
+      "no_amount_found": "Could not find an amount. Please enter it below.",
+      "ambiguous_currency_account": "Multiple or no open accounts match this currency. Please choose an account.",
+      "unknown_account": "Account not found. Please choose an account.",
+      "unknown_person": "Person not found. Please choose or add them.",
+      "date_in_future": "Future date was changed to today.",
+      "invalid_split": "Shared amounts didn't add up; please enter friends' shares."
+    }
   }
 }

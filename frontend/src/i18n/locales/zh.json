@@ -364,7 +364,7 @@
     "accessTitle": "谁可以访问你的数据",
     "accessBody": "本应用不提供端到端加密。由于数据库运行在服务器上，管理员在技术上可以读取存储的数据。按政策规定，管理员不会阅读用户的账本，仅在你请求排查技术问题时查看。用户之间通过 PostgreSQL Row Level Security 隔离，其他用户无法读取或修改你的数据。",
     "thirdPartiesTitle": "第三方与备份",
-    "thirdPartiesBody": "仅当你选择使用 Google 或 Kakao 登录或绑定时才会联系对应服务。每日汇率从 ExchangeRate-API 获取，不会发送任何用户数据。加密的数据库备份存放在服务器之外，仅用于故障恢复。",
+    "thirdPartiesBody": "仅当你选择使用 Google 或 Kakao 登录或绑定时才会联系对应服务。每日汇率从 ExchangeRate-API 获取，不会发送任何用户数据。启用 AI 快速输入解析时，仅会将你输入的句子、今日日期以及未归档的账户、分类和联系人名称发送至已配置的 AI 服务商（绝不会发送余额、历史记录、邮箱或显示名称）。加密的数据库备份存放在服务器之外，仅用于故障恢复。",
     "controlTitle": "你的控制权",
     "controlBody": "数据归你所有。你可以在设置中导出账本，并永久删除账户及其全部数据。",
     "backToLogin": "返回登录",
@@ -441,5 +441,22 @@
     "budgetWarning": "{{category}} {{month}} 预算已使用 {{percent}}%（{{spent}} / {{budget}}）",
     "budgetExceeded": "{{category}} {{month}} 预算已超出 {{over}}（{{spent}} / {{budget}}）",
     "dailyReminder": "别忘了记录 {{date}} 的支出"
+  },
+  "quickParse": {
+    "label": "快速自然语言输入",
+    "placeholder": "例如：午饭 25元 或 咖啡 $4.50",
+    "fill": "填充",
+    "filledAi": "已通过 AI 填充 — 请在保存前检查。",
+    "filledLocal": "已通过本地规则填充 — 请在保存前检查。",
+    "warnings": {
+      "ai_unavailable": "AI 暂时不可用，已改用本地规则填充。",
+      "quota_reached": "今日 AI 次数已用完，已改用本地规则填充。",
+      "no_amount_found": "未识别到金额，请在下方手动输入。",
+      "ambiguous_currency_account": "没有或多个账户匹配此币种，请选择账户。",
+      "unknown_account": "未找到该账户，请选择账户。",
+      "unknown_person": "未找到该联系人，请选择或新建。",
+      "date_in_future": "未来日期已调整为今天。",
+      "invalid_split": "分摊金额无效，请重新填写朋友的份额。"
+    }
   }
 }

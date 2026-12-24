@@ -364,7 +364,7 @@
     "accessTitle": "Ai có thể truy cập dữ liệu của bạn",
     "accessBody": "Ứng dụng không có mã hóa đầu cuối (end-to-end encryption). Vì cơ sở dữ liệu chạy trên máy chủ, quản trị viên về mặt kỹ thuật có thể đọc được dữ liệu. Theo chính sách, quản trị viên không đọc sổ thu chi của người dùng và chỉ kiểm tra sự cố kỹ thuật khi bạn yêu cầu. Giữa các người dùng, PostgreSQL Row Level Security tách biệt từng sổ để người khác không thể đọc hay sửa dữ liệu của bạn.",
     "thirdPartiesTitle": "Bên thứ ba và bản sao lưu",
-    "thirdPartiesBody": "Google và Kakao chỉ được kết nối khi bạn chọn đăng nhập hoặc liên kết tài khoản. Tỷ giá hằng ngày được lấy từ ExchangeRate-API mà không gửi kèm bất kỳ dữ liệu người dùng nào. Bản sao lưu cơ sở dữ liệu đã mã hóa được lưu ngoài máy chủ chỉ nhằm mục đích khôi phục khi có sự cố.",
+    "thirdPartiesBody": "Google và Kakao chỉ được kết nối khi bạn chọn đăng nhập hoặc liên kết tài khoản. Tỷ giá hằng ngày được lấy từ ExchangeRate-API mà không gửi kèm bất kỳ dữ liệu người dùng nào. Khi máy chủ bật phân tích nhập nhanh bằng AI, chỉ câu bạn vừa gõ, ngày hôm nay, cùng tên tài khoản, danh mục và người quen đang mở được gửi tới nhà cung cấp AI đã cấu hình (không bao giờ gửi số dư, giao dịch cũ, email hay tên hiển thị). Bản sao lưu cơ sở dữ liệu đã mã hóa được lưu ngoài máy chủ chỉ nhằm mục đích khôi phục khi có sự cố.",
     "controlTitle": "Quyền kiểm soát của bạn",
     "controlBody": "Dữ liệu thuộc về bạn. Bạn có thể xuất sổ thu chi và xóa vĩnh viễn tài khoản cùng toàn bộ dữ liệu trong phần Cài đặt.",
     "backToLogin": "Quay lại đăng nhập",
@@ -441,5 +441,22 @@
     "budgetWarning": "{{category}} đã đạt {{percent}}% ngân sách tháng {{month}} ({{spent}} / {{budget}})",
     "budgetExceeded": "{{category}} đã vượt ngân sách tháng {{month}} thêm {{over}} ({{spent}} / {{budget}})",
     "dailyReminder": "Đừng quên ghi lại chi tiêu ngày {{date}}"
+  },
+  "quickParse": {
+    "label": "Nhập nhanh bằng câu",
+    "placeholder": "vd: ăn trưa 9500 hoặc cà phê 35k",
+    "fill": "Điền",
+    "filledAi": "Đã điền bằng AI — vui lòng kiểm tra trước khi lưu.",
+    "filledLocal": "Đã điền bằng bộ lọc cục bộ — vui lòng kiểm tra trước khi lưu.",
+    "warnings": {
+      "ai_unavailable": "AI tạm thời không phản hồi; đã điền bằng bộ lọc cục bộ.",
+      "quota_reached": "Đã hết lượt AI trong ngày; đã điền bằng bộ lọc cục bộ.",
+      "no_amount_found": "Chưa tìm thấy số tiền. Vui lòng nhập ở bên dưới.",
+      "ambiguous_currency_account": "Có nhiều hoặc chưa có tài khoản khớp loại tiền này. Vui lòng chọn tài khoản.",
+      "unknown_account": "Không tìm thấy tài khoản. Vui lòng chọn lại.",
+      "unknown_person": "Không tìm thấy người quen. Vui lòng chọn hoặc thêm mới.",
+      "date_in_future": "Ngày trong tương lai đã được đổi về hôm nay.",
+      "invalid_split": "Phần chia cho bạn bè không hợp lệ; vui lòng nhập lại."
+    }
   }
 }

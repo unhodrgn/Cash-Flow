@@ -12,7 +12,7 @@ import type { components } from '@/lib/api/schema'
 import { formatDate, isDate } from './date'
 import { titleOf } from './entryView'
 import {
-  FRIEND, accepts, accountsFor, categoriesFor, currencyOf, defaults, eventForms, friendsOf, isPurchase, loansFor, mainAmount, myPart, offered, suggestCategory, toDraft, toRequest,
+  FRIEND, accepts, accountsFor, applyParsedDraft, categoriesFor, currencyOf, defaults, eventForms, friendsOf, isPurchase, loansFor, mainAmount, myPart, offered, suggestCategory, toDraft, toRequest,
   type Draft, type EventType, type FieldSpec, type Lists,
 } from './eventForms'
 import { MoneyField } from './MoneyField'
@@ -21,6 +21,7 @@ import { categoryName } from './names'
 import { Notes } from './Notes'
 import { OthersField } from './OthersField'
 import { PersonField } from './PersonField'
+import { QuickParseBar } from './QuickParseBar'
 import { useAccounts, useCategories, useCreateEntry, useEntries, useEntry, useLedgerForm, usePeople, useUpdateEntry } from './useLedger'
 
 type Schemas = components['schemas']
@@ -60,6 +61,7 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
     return { type, account, chosen: account, person: prefill.counterparty_id ?? '', refund_of: prefill.refund_of ?? '' }
   })
   const [saved, setSaved] = useState<Entry>()
+  const [parsed, setParsed] = useState<Schemas['ParseResult']>()
   const { create } = useCreateEntry()
   const update = useUpdateEntry(entry?.id ?? '')
   const original = entry && toDraft(entry)
@@ -88,9 +90,17 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
   }
   const setType = (type: EventType) => choose({ type, account: accountFor(type, typed.chosen) })
 
+  function handleParsed(result: Schemas['ParseResult']) {
+    clear()
+    setSaved(undefined)
+    setParsed(result)
+    setTyped((now) => applyParsedDraft(result, accounts, now))
+  }
+
   async function submit(e: React.SyntheticEvent) {
     e.preventDefault()
     setSaved(undefined)
+    setParsed(undefined)
     if (purchaseMissing) {
       // Without it the refund would lose its link and the friends' parts.
       clear()
@@ -181,16 +191,19 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
     </>
   )
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      {!keepsType && typePicker}
-      {specs.slice(0, top).map(input)}
-      <Field label={t('entry.description')} autoComplete="off" maxLength={500} value={draft.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
-      {specs.slice(top).map(input)}
-      <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => set({ occurred_on: e.target.value })} error={errors.occurred_on} />
-      {purchase && <RefundWarning purchase={purchase} except={entry?.id} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
-      <Notes message={message ?? (purchaseMissing ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
-      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
-    </form>
+    <div className="flex flex-col gap-4">
+      {!entry && <QuickParseBar result={parsed} onApply={handleParsed} />}
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        {!keepsType && typePicker}
+        {specs.slice(0, top).map(input)}
+        <Field label={t('entry.description')} autoComplete="off" maxLength={500} value={draft.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
+        {specs.slice(top).map(input)}
+        <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => set({ occurred_on: e.target.value })} error={errors.occurred_on} />
+        {purchase && <RefundWarning purchase={purchase} except={entry?.id} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
+        <Notes message={message ?? (purchaseMissing ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
+        <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+      </form>
+    </div>
   )
 }
 

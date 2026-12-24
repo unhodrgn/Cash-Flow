@@ -273,3 +273,43 @@ export function suggestCategory(recent: Entry[], description: string): string | 
     .map((e) => toDraft(e).category)
     .find((key) => key)
 }
+
+/** Converts a parsed natural-language draft into EntryForm state without silently keeping a mismatched account. */
+export function applyParsedDraft(
+  result: Schemas['ParseResult'],
+  accounts: Account[],
+  current: { account: string; chosen: string },
+): Partial<Draft> & Pick<Draft, 'type' | 'account'> & { chosen: string } {
+  const { draft, warnings } = result
+  const type = Object.hasOwn(eventForms, draft.type) ? (draft.type as EventType) : 'expense'
+  const currentCurrency = accounts.find((a) => a.id === current.account)?.currency
+  let account = ''
+  if (draft.account_id && accepts(type, draft.account_id, accounts)) {
+    account = draft.account_id
+  } else if (warnings.includes('ambiguous_currency_account') || warnings.includes('unknown_account')) {
+    account = ''
+  } else if (accepts(type, current.account, accounts) && currentCurrency === draft.currency) {
+    account = current.account
+  }
+  return {
+    type,
+    account,
+    chosen: account || current.chosen,
+    occurred_on: draft.occurred_on,
+    description: draft.description,
+    currency: draft.currency,
+    amount: draft.amount_minor != null ? amountText(draft.amount_minor, draft.currency) : '',
+    second: draft.second_account_id ?? '',
+    second_amount: '',
+    fee: '',
+    refund_of: '',
+    // Explicitly empty string prevents description-based auto-suggestion from guessing an uncertain category.
+    category: draft.category_key ?? '',
+    person: draft.counterparty_id ?? '',
+    others: draft.others.map((o, i) => ({
+      id: `nl-${i}`,
+      person: o.counterparty_id,
+      amount: amountText(o.amount_minor, draft.currency),
+    })),
+  }
+}
