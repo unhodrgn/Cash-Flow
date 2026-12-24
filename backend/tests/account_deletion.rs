@@ -189,6 +189,14 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
+        "INSERT INTO email_tokens (user_id, kind, token_hash, expires_at)
+         VALUES ($1, 'verify_email', '\\xcc', now() + interval '1 day')",
+    )
+    .bind(a_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
         "INSERT INTO oauth_identities (user_id, provider, provider_user_id)
          VALUES ($1, 'google', 'google-a')",
     )
@@ -299,6 +307,14 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::query(
+        "INSERT INTO email_tokens (user_id, kind, token_hash, expires_at)
+         VALUES ($1, 'verify_email', '\\xdd', now() + interval '1 day')",
+    )
+    .bind(b_id)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     // Delete A.
     let (status, headers, _) = delete_me(
@@ -316,6 +332,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     for table in [
         "users",
         "sessions",
+        "email_tokens",
         "oauth_identities",
         "accounts",
         "counterparties",
@@ -373,6 +390,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
 
     // B is completely untouched.
     assert_eq!(count_for_user(&pool, "users", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "email_tokens", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "budgets", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "planned_cash_items", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "recurring_bills", b_id).await, 1);

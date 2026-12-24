@@ -2,6 +2,30 @@ use std::{fmt, net::SocketAddr};
 
 use axum::http::HeaderValue;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignupMode {
+    InviteOnly,
+    Public,
+}
+
+#[derive(Clone)]
+pub struct EmailConfig {
+    pub api_url: String,
+    pub api_key: String,
+    pub from: String,
+}
+
+impl fmt::Debug for EmailConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EmailConfig")
+            .field("api_url", &self.api_url)
+            .field("api_key", &"<redacted>")
+            .field("from", &self.from)
+            .finish()
+    }
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
@@ -10,11 +34,14 @@ pub struct Config {
     pub frontend_origin: String,
     /// True only behind a trusted reverse proxy (Caddy): the client IP then comes from `X-Forwarded-For`.
     pub trust_proxy: bool,
+    pub signup_mode: SignupMode,
     /// `None` when the client id is empty: the provider is disabled.
     pub google: Option<ProviderConfig>,
     pub kakao: Option<ProviderConfig>,
     /// `None` when `AI_API_KEY` is empty: natural-language entry uses the local parser only.
     pub ai: Option<AiConfig>,
+    /// `None` when `RESEND_API_KEY` is empty: verification and reset emails are disabled.
+    pub email: Option<EmailConfig>,
 }
 
 #[derive(Clone)]
@@ -69,9 +96,11 @@ impl fmt::Debug for Config {
             .field("bind_addr", &self.bind_addr)
             .field("frontend_origin", &self.frontend_origin)
             .field("trust_proxy", &self.trust_proxy)
+            .field("signup_mode", &self.signup_mode)
             .field("google", &self.google)
             .field("kakao", &self.kakao)
             .field("ai", &self.ai)
+            .field("email", &self.email)
             .finish()
     }
 }
@@ -97,6 +126,7 @@ impl Config {
         check_origin(&frontend_origin)
             .map_err(|e| ConfigError::Invalid("APP_FRONTEND_ORIGIN", e.into()))?;
         let trust_proxy = trust_proxy(&env_or("APP_TRUST_PROXY", "false"))?;
+        let signup_mode = signup_mode(&env_or("APP_SIGNUP_MODE", "invite_only"))?;
         let google = provider(
             "GOOGLE",
             "https://accounts.google.com/o/oauth2/v2/auth",
@@ -117,15 +147,22 @@ impl Config {
             &env_or("AI_MODEL", DEFAULT_AI_MODEL),
             &env_or("AI_DAILY_LIMIT", "30"),
         )?;
+        let email = email_config(
+            &env_or("RESEND_API_KEY", ""),
+            &env_or("EMAIL_FROM", ""),
+            &env_or("RESEND_API_URL", DEFAULT_RESEND_API_URL),
+        )?;
         Ok(Config {
             database_url,
             app_database_url,
             bind_addr,
             frontend_origin,
             trust_proxy,
+            signup_mode,
             google,
             kakao,
             ai,
+            email,
         })
     }
 }
@@ -133,8 +170,20 @@ impl Config {
 const DEFAULT_AI_API_URL: &str =
     "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const DEFAULT_AI_MODEL: &str = "gemini-2.5-flash-lite";
+const DEFAULT_RESEND_API_URL: &str = "https://api.resend.com/emails";
 
-fn check_ai_url(url: &str) -> Result<(), &'static str> {
+fn signup_mode(value: &str) -> Result<SignupMode, ConfigError> {
+    match value.trim() {
+        "" | "invite_only" => Ok(SignupMode::InviteOnly),
+        "public" => Ok(SignupMode::Public),
+        _ => Err(ConfigError::Invalid(
+            "APP_SIGNUP_MODE",
+            "must be invite_only or public".into(),
+        )),
+    }
+}
+
+fn check_http_url(url: &str) -> Result<(), &'static str> {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
@@ -145,6 +194,39 @@ fn check_ai_url(url: &str) -> Result<(), &'static str> {
     }
     HeaderValue::from_str(url).map_err(|_| "contains invalid header characters")?;
     Ok(())
+}
+
+fn email_config(
+    raw_key: &str,
+    raw_from: &str,
+    raw_url: &str,
+) -> Result<Option<EmailConfig>, ConfigError> {
+    let api_key = raw_key.trim();
+    if api_key.is_empty() {
+        return Ok(None);
+    }
+    let from = raw_from.trim();
+    if from.is_empty()
+        || !from.contains('@')
+        || from.chars().count() > 254
+        || from.contains(['\r', '\n', '\0'])
+    {
+        return Err(ConfigError::Invalid(
+            "EMAIL_FROM",
+            "must be a valid sender address without CR/LF".into(),
+        ));
+    }
+    let api_url = if raw_url.trim().is_empty() {
+        DEFAULT_RESEND_API_URL
+    } else {
+        raw_url.trim()
+    };
+    check_http_url(api_url).map_err(|e| ConfigError::Invalid("RESEND_API_URL", e.into()))?;
+    Ok(Some(EmailConfig {
+        api_url: api_url.into(),
+        api_key: api_key.into(),
+        from: from.into(),
+    }))
 }
 
 fn ai_config(
@@ -162,7 +244,7 @@ fn ai_config(
     } else {
         raw_url.trim()
     };
-    check_ai_url(api_url).map_err(|e| ConfigError::Invalid("AI_API_URL", e.into()))?;
+    check_http_url(api_url).map_err(|e| ConfigError::Invalid("AI_API_URL", e.into()))?;
     let model = if raw_model.trim().is_empty() {
         DEFAULT_AI_MODEL
     } else {
@@ -249,6 +331,7 @@ mod tests {
             bind_addr: "127.0.0.1:8080".parse().unwrap(),
             frontend_origin: "http://localhost:5173".into(),
             trust_proxy: false,
+            signup_mode: SignupMode::InviteOnly,
             google: Some(ProviderConfig {
                 client_id: "google-id".into(),
                 client_secret: "gsecret-x".into(),
@@ -264,9 +347,20 @@ mod tests {
                 model: "gemini-2.5-flash-lite".into(),
                 daily_limit: 30,
             }),
+            email: Some(EmailConfig {
+                api_url: "https://api.resend.com/emails".into(),
+                api_key: "re_secret_key".into(),
+                from: "Cash Flow <noreply@example.com>".into(),
+            }),
         };
         let printed = format!("{config:?}");
-        for secret in ["pw-owner", "pw-app", "gsecret-x", "sk-secret-ai-key"] {
+        for secret in [
+            "pw-owner",
+            "pw-app",
+            "gsecret-x",
+            "sk-secret-ai-key",
+            "re_secret_key",
+        ] {
             assert!(!printed.contains(secret), "{printed}");
         }
         assert!(printed.contains("google-id"), "{printed}");
@@ -320,6 +414,34 @@ mod tests {
                 "{bad_url}"
             );
         }
+    }
+
+    #[test]
+    fn signup_mode_parsing() {
+        assert_eq!(signup_mode("").unwrap(), SignupMode::InviteOnly);
+        assert_eq!(signup_mode("invite_only").unwrap(), SignupMode::InviteOnly);
+        assert_eq!(signup_mode("public").unwrap(), SignupMode::Public);
+        assert!(signup_mode("open").is_err());
+    }
+
+    #[test]
+    fn email_config_validation() {
+        assert!(email_config("", "", "").unwrap().is_none());
+        assert!(email_config("   ", "bad", "ftp://bad").unwrap().is_none());
+
+        let cfg = email_config("re_123", "Cash Flow <no-reply@example.com>", "")
+            .unwrap()
+            .unwrap();
+        assert_eq!(cfg.api_url, DEFAULT_RESEND_API_URL);
+        assert_eq!(cfg.from, "Cash Flow <no-reply@example.com>");
+
+        for bad_from in ["", "no-at", "a@b.com\r\nBcc: evil@x.com", "a@b.com\0"] {
+            assert!(
+                email_config("re_123", bad_from, "").is_err(),
+                "{bad_from:?}"
+            );
+        }
+        assert!(email_config("re_123", "a@b.com", "ftp://bad").is_err());
     }
 
     #[test]

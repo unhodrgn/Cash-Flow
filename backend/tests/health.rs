@@ -14,9 +14,11 @@ fn state(pool: PgPool) -> AppState {
         bind_addr: "127.0.0.1:0".parse().unwrap(),
         frontend_origin: "http://localhost:5173".into(),
         trust_proxy: false,
+        signup_mode: cashflow_api::config::SignupMode::InviteOnly,
         google: None,
         kakao: None,
         ai: None,
+        email: None,
     };
     AppState {
         pool,

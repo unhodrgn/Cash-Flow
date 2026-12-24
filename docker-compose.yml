@@ -52,6 +52,7 @@ services:
       APP_BIND_ADDR: 0.0.0.0:8080
       APP_FRONTEND_ORIGIN: http://localhost:5173
       APP_TRUST_PROXY: "true"
+      APP_SIGNUP_MODE: ${APP_SIGNUP_MODE:-invite_only}
       RUST_LOG: info
       # From .env, if there is one
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -62,6 +63,8 @@ services:
       AI_API_URL: ${AI_API_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
 
   # Caddy: serves the built app and passes /api on to the backend
   frontend:

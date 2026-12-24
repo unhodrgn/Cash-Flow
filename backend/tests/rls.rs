@@ -145,11 +145,20 @@ async fn app_role_has_auth_grants(pool: PgPool) {
     .execute(&mut *tx)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO email_tokens (id, user_id, kind, token_hash, expires_at)
+         VALUES (gen_random_uuid(), $1, 'verify_email', '\\x03', now() + interval '1 day')",
+    )
+    .bind(uid)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     for sql in [
         "SELECT count(*) FROM users",
         "SELECT count(*) FROM sessions",
         "SELECT count(*) FROM invites",
         "SELECT count(*) FROM oauth_identities",
+        "SELECT count(*) FROM email_tokens",
     ] {
         let n: i64 = sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap();
         assert_eq!(n, 1, "{sql}");
@@ -210,7 +219,7 @@ async fn user_tables(conn: &mut sqlx::PgConnection) -> Vec<(String, bool)> {
          JOIN pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'user_id' AND NOT a.attisdropped
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-           AND c.relname NOT IN ('sessions', 'oauth_identities')
+           AND c.relname NOT IN ('sessions', 'oauth_identities', 'email_tokens')
          ORDER BY 1",
     )
     .fetch_all(conn)

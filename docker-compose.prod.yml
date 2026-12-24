@@ -50,6 +50,7 @@ services:
       APP_BIND_ADDR: 0.0.0.0:8080
       APP_FRONTEND_ORIGIN: https://${APP_DOMAIN:?set APP_DOMAIN}
       APP_TRUST_PROXY: "true"
+      APP_SIGNUP_MODE: ${APP_SIGNUP_MODE:-invite_only}
       RUST_LOG: info
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -59,6 +60,8 @@ services:
       AI_API_URL: ${AI_API_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
 
   frontend:
     build:

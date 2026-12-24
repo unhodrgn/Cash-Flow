@@ -3,6 +3,7 @@
 pub mod bills;
 pub mod budgets;
 pub mod categories;
+pub mod email;
 pub mod events;
 pub mod export;
 pub mod forecast;
