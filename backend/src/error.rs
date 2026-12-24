@@ -134,6 +134,14 @@ impl ApiError {
         )
     }
 
+    pub fn upload_timeout() -> Self {
+        Self::new(
+            StatusCode::REQUEST_TIMEOUT,
+            "upload_timeout",
+            "Upload took too long",
+        )
+    }
+
     pub fn too_many_requests(code: &'static str) -> Self {
         Self::new(StatusCode::TOO_MANY_REQUESTS, code, "Too many requests")
     }

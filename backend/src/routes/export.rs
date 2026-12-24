@@ -33,7 +33,7 @@ pub async fn export_json(
     let (today, doc) = db::export::export_json(&mut tx, user.id).await?;
     tx.commit().await?;
 
-    let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| {
+    let bytes = serde_json::to_vec(&doc).map_err(|e| {
         tracing::error!(error = %e, "failed to serialize export json");
         ApiError::internal()
     })?;

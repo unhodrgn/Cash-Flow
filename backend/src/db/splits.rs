@@ -12,7 +12,9 @@ use crate::domain::{
     Money,
     input::EventInput,
     notifications::NotificationPayload,
-    splits::{ProposalStatus, ProposedKind, extract_proposals, is_material_change},
+    splits::{
+        ProposalCandidate, ProposalStatus, ProposedKind, extract_proposals, is_material_change,
+    },
 };
 
 const LIST_LIMIT: i64 = 100;
@@ -92,8 +94,9 @@ struct PeerLink {
 
 struct ExistingProposal {
     id: Uuid,
+    sender_counterparty_id: Uuid,
     recipient_user_id: Uuid,
-    recipient_entry_id: Option<Uuid>,
+    recipient_counterparty_id: Uuid,
     proposed_kind: ProposedKind,
     occurred_on: Date,
     description: String,
@@ -300,17 +303,23 @@ async fn load_linked_peers(
     Ok(map)
 }
 
+/// Locked, so the recipient cannot accept or apply a void between this read and the update; the
+/// recipients' accounts first, in the order an account deletion takes the two.
 async fn load_sender_proposals(
     tx: &mut PgConnection,
     sender_user_id: Uuid,
     sender_entry_id: Uuid,
 ) -> sqlx::Result<Vec<ExistingProposal>> {
+    sqlx::query!("SELECT lock_split_recipients($1)", sender_entry_id)
+        .execute(&mut *tx)
+        .await?;
     let rows = sqlx::query!(
-        "SELECT id, recipient_user_id, recipient_entry_id, proposed_kind,
-                occurred_on, description, amount_minor, currency::text AS \"currency!\",
+        "SELECT id, sender_counterparty_id, recipient_user_id, recipient_counterparty_id,
+                proposed_kind, occurred_on, description, amount_minor, currency::text AS \"currency!\",
                 status, version
          FROM split_proposals
-         WHERE sender_user_id = $1 AND sender_entry_id = $2",
+         WHERE sender_user_id = $1 AND sender_entry_id = $2
+         FOR UPDATE",
         sender_user_id,
         sender_entry_id,
     )
@@ -320,8 +329,9 @@ async fn load_sender_proposals(
         .into_iter()
         .map(|r| ExistingProposal {
             id: r.id,
+            sender_counterparty_id: r.sender_counterparty_id,
             recipient_user_id: r.recipient_user_id,
-            recipient_entry_id: r.recipient_entry_id,
+            recipient_counterparty_id: r.recipient_counterparty_id,
             proposed_kind: ProposedKind::parse(&r.proposed_kind).expect("db kind check"),
             occurred_on: r.occurred_on,
             description: r.description,
@@ -387,13 +397,30 @@ async fn mark_proposal_voided_or_cancelled(
     Ok(())
 }
 
-/// Synchronizes outbound split proposals after creating or editing a sender's entry.
+/// Whether the proposal's recipient is in an entry with these candidates. They may be in it as another
+/// counterparty than the proposal's, if they were linked again.
+fn contains_recipient(
+    candidates: &[ProposalCandidate],
+    p: &ExistingProposal,
+    peers: &HashMap<Uuid, PeerLink>,
+) -> bool {
+    candidates.iter().any(|c| {
+        c.counterparty_id == p.sender_counterparty_id
+            || peers
+                .get(&c.counterparty_id)
+                .is_some_and(|l| l.peer_user_id == p.recipient_user_id)
+    })
+}
+
+/// Synchronizes outbound split proposals after creating or editing a sender's entry; `previous` is
+/// the event before an edit.
 pub async fn sync_after_save(
     tx: &mut PgConnection,
     sender_user_id: Uuid,
     sender_entry_id: Uuid,
     occurred_on: Date,
     description: &str,
+    previous: Option<&EventInput>,
     event: &EventInput,
 ) -> sqlx::Result<()> {
     if is_accepted_recipient_entry(tx, sender_user_id, sender_entry_id).await? {
@@ -414,7 +441,7 @@ pub async fn sync_after_save(
     let sender_name = sender_display_name(tx, sender_user_id).await?;
     let mut active_recipients = HashSet::new();
 
-    for cand in candidates {
+    for cand in &candidates {
         let Some(link) = peers.get(&cand.counterparty_id) else {
             continue;
         };
@@ -425,7 +452,7 @@ pub async fn sync_after_save(
             currency: cand.currency.clone(),
         };
 
-        if let Some(prev) = existing
+        let (proposal_id, version, status) = if let Some(prev) = existing
             .iter()
             .find(|p| p.recipient_user_id == link.peer_user_id)
         {
@@ -445,144 +472,59 @@ pub async fn sync_after_save(
                 occurred_on,
             );
 
-            match prev.status {
-                ProposalStatus::Pending if changed => {
-                    let next_ver = prev.version + 1;
-                    sqlx::query!(
-                        "UPDATE split_proposals
-                         SET proposed_kind = $2, occurred_on = $3, description = $4,
-                             amount_minor = $5, currency = $6, version = $7, updated_at = now()
-                         WHERE id = $1",
-                        prev.id,
-                        cand.kind.as_str(),
-                        occurred_on,
-                        description,
-                        cand.amount_minor,
-                        cand.currency,
-                        next_ver,
-                    )
-                    .execute(&mut *tx)
-                    .await?;
-                    notify_peer(
-                        tx,
-                        prev.id,
-                        &NotificationPayload::SplitReceived {
-                            proposal_id: prev.id,
-                            version: next_ver,
-                            sender_name: sender_name.clone(),
-                            proposed_kind: cand.kind,
-                            description: description.into(),
-                            amount: money,
-                            occurred_on,
-                        },
-                    )
-                    .await?;
+            let relinked = prev.sender_counterparty_id != cand.counterparty_id
+                || prev.recipient_counterparty_id != link.peer_counterparty_id;
+
+            let status = match prev.status {
+                ProposalStatus::Pending if changed || relinked => ProposalStatus::Pending,
+                ProposalStatus::Declined if material => ProposalStatus::Pending,
+                ProposalStatus::Cancelled => ProposalStatus::Pending,
+                ProposalStatus::Accepted | ProposalStatus::SenderUpdated if changed => {
+                    ProposalStatus::SenderUpdated
                 }
-                ProposalStatus::Accepted
-                | ProposalStatus::SenderUpdated
-                | ProposalStatus::SenderVoided
-                    if changed || prev.status == ProposalStatus::SenderVoided =>
-                {
-                    let next_ver = prev.version + 1;
-                    sqlx::query!(
-                        "UPDATE split_proposals
-                         SET proposed_kind = $2, occurred_on = $3, description = $4,
-                             amount_minor = $5, currency = $6, status = 'sender_updated',
-                             version = $7, updated_at = now()
-                         WHERE id = $1",
-                        prev.id,
-                        cand.kind.as_str(),
-                        occurred_on,
-                        description,
-                        cand.amount_minor,
-                        cand.currency,
-                        next_ver,
-                    )
-                    .execute(&mut *tx)
-                    .await?;
-                    notify_peer(
-                        tx,
-                        prev.id,
-                        &NotificationPayload::SplitUpdated {
-                            proposal_id: prev.id,
-                            version: next_ver,
-                            sender_name: sender_name.clone(),
-                            proposed_kind: cand.kind,
-                            description: description.into(),
-                            amount: money,
-                            occurred_on,
-                        },
-                    )
-                    .await?;
+                ProposalStatus::SenderVoided => ProposalStatus::SenderUpdated,
+                _ => {
+                    // Nothing new for the recipient, but later edits look for this person.
+                    if prev.sender_counterparty_id != cand.counterparty_id {
+                        sqlx::query!(
+                            "UPDATE split_proposals SET sender_counterparty_id = $2 WHERE id = $1",
+                            prev.id,
+                            cand.counterparty_id,
+                        )
+                        .execute(&mut *tx)
+                        .await?;
+                    }
+                    continue;
                 }
-                ProposalStatus::Declined if material => {
-                    let next_ver = prev.version + 1;
-                    sqlx::query!(
-                        "UPDATE split_proposals
-                         SET proposed_kind = $2, occurred_on = $3, description = $4,
-                             amount_minor = $5, currency = $6, status = 'pending',
-                             version = $7, updated_at = now()
-                         WHERE id = $1",
-                        prev.id,
-                        cand.kind.as_str(),
-                        occurred_on,
-                        description,
-                        cand.amount_minor,
-                        cand.currency,
-                        next_ver,
-                    )
-                    .execute(&mut *tx)
-                    .await?;
-                    notify_peer(
-                        tx,
-                        prev.id,
-                        &NotificationPayload::SplitReceived {
-                            proposal_id: prev.id,
-                            version: next_ver,
-                            sender_name: sender_name.clone(),
-                            proposed_kind: cand.kind,
-                            description: description.into(),
-                            amount: money,
-                            occurred_on,
-                        },
-                    )
-                    .await?;
-                }
-                ProposalStatus::Cancelled if prev.recipient_entry_id.is_none() => {
-                    let next_ver = prev.version + 1;
-                    sqlx::query!(
-                        "UPDATE split_proposals
-                         SET proposed_kind = $2, occurred_on = $3, description = $4,
-                             amount_minor = $5, currency = $6, status = 'pending',
-                             version = $7, updated_at = now()
-                         WHERE id = $1",
-                        prev.id,
-                        cand.kind.as_str(),
-                        occurred_on,
-                        description,
-                        cand.amount_minor,
-                        cand.currency,
-                        next_ver,
-                    )
-                    .execute(&mut *tx)
-                    .await?;
-                    notify_peer(
-                        tx,
-                        prev.id,
-                        &NotificationPayload::SplitReceived {
-                            proposal_id: prev.id,
-                            version: next_ver,
-                            sender_name: sender_name.clone(),
-                            proposed_kind: cand.kind,
-                            description: description.into(),
-                            amount: money,
-                            occurred_on,
-                        },
-                    )
-                    .await?;
-                }
-                _ => {}
-            }
+            };
+            let version = prev.version + 1;
+            // An entry the recipient of a cancelled proposal had is void by now; accepting again
+            // creates a new one, on the person who is linked now.
+            sqlx::query!(
+                "UPDATE split_proposals
+                 SET proposed_kind = $2, occurred_on = $3, description = $4,
+                     amount_minor = $5, currency = $6, status = $7, version = $8,
+                     recipient_entry_id =
+                         CASE WHEN $7 = 'pending' THEN NULL ELSE recipient_entry_id END,
+                     sender_counterparty_id = $9,
+                     recipient_counterparty_id =
+                         CASE WHEN $7 = 'pending' THEN $10 ELSE recipient_counterparty_id END,
+                     updated_at = now()
+                 WHERE id = $1",
+                prev.id,
+                cand.kind.as_str(),
+                occurred_on,
+                description,
+                cand.amount_minor,
+                cand.currency,
+                status.as_str(),
+                version,
+                cand.counterparty_id,
+                link.peer_counterparty_id,
+            )
+            .execute(&mut *tx)
+            .await?;
+            (prev.id, version, status)
         } else {
             let proposal_id = sqlx::query_scalar!(
                 "INSERT INTO split_proposals
@@ -604,27 +546,74 @@ pub async fn sync_after_save(
             )
             .fetch_one(&mut *tx)
             .await?;
+            (proposal_id, 1, ProposalStatus::Pending)
+        };
 
-            notify_peer(
-                tx,
+        let sender_name = sender_name.clone();
+        let payload = if status == ProposalStatus::SenderUpdated {
+            NotificationPayload::SplitUpdated {
                 proposal_id,
-                &NotificationPayload::SplitReceived {
-                    proposal_id,
-                    version: 1,
-                    sender_name: sender_name.clone(),
-                    proposed_kind: cand.kind,
-                    description: description.into(),
-                    amount: money,
-                    occurred_on,
-                },
-            )
-            .await?;
-        }
+                version,
+                sender_name,
+                proposed_kind: cand.kind,
+                description: description.into(),
+                amount: money,
+                occurred_on,
+            }
+        } else {
+            NotificationPayload::SplitReceived {
+                proposal_id,
+                version,
+                sender_name,
+                proposed_kind: cand.kind,
+                description: description.into(),
+                amount: money,
+                occurred_on,
+            }
+        };
+        notify_peer(tx, proposal_id, &payload).await?;
     }
 
-    // Any previously proposed recipient no longer present in the edited entry.
+    let previous = previous.map(extract_proposals).unwrap_or_default();
+    // Any previously proposed recipient no longer present in the edited entry. One who is only
+    // unlinked is still in it: just an outdated offer or update that waits for them is withdrawn.
     for prev in &existing {
-        if !active_recipients.contains(&prev.recipient_user_id) {
+        if active_recipients.contains(&prev.recipient_user_id) {
+            continue;
+        }
+        let close = match candidates
+            .iter()
+            .find(|c| c.counterparty_id == prev.sender_counterparty_id)
+        {
+            // `accepted` can also mean that they left in an earlier edit and kept their entry.
+            None => {
+                prev.status != ProposalStatus::Accepted
+                    || contains_recipient(&previous, prev, &peers)
+            }
+            Some(cand) => {
+                // Linked, but not to this recipient: the share was just offered to someone else.
+                let outdated = peers.contains_key(&cand.counterparty_id)
+                    || is_material_change(
+                        prev.proposed_kind,
+                        prev.amount_minor,
+                        &prev.currency,
+                        prev.occurred_on,
+                        cand.kind,
+                        cand.amount_minor,
+                        &cand.currency,
+                        occurred_on,
+                    );
+                if outdated && prev.status == ProposalStatus::SenderUpdated {
+                    // Withdraws the update only: the recipient keeps the entry they accepted.
+                    mark_status(tx, prev.id, ProposalStatus::Accepted).await?;
+                    sqlx::query!("SELECT clear_split_notifications($1)", prev.id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                outdated && prev.status == ProposalStatus::Pending
+            }
+        };
+        if close {
             mark_proposal_voided_or_cancelled(tx, prev, &sender_name).await?;
         }
     }
@@ -632,11 +621,12 @@ pub async fn sync_after_save(
     Ok(())
 }
 
-/// Synchronizes outbound split proposals after voiding a sender's entry.
+/// Synchronizes outbound split proposals after voiding a sender's entry; `event` is what it was.
 pub async fn sync_after_void(
     tx: &mut PgConnection,
     sender_user_id: Uuid,
     sender_entry_id: Uuid,
+    event: &EventInput,
 ) -> sqlx::Result<()> {
     if is_accepted_recipient_entry(tx, sender_user_id, sender_entry_id).await? {
         return Ok(());
@@ -645,9 +635,15 @@ pub async fn sync_after_void(
     if existing.is_empty() {
         return Ok(());
     }
+    let candidates = extract_proposals(event);
+    let peers = load_linked_peers(tx, sender_user_id).await?;
     let sender_name = sender_display_name(tx, sender_user_id).await?;
     for prev in &existing {
-        mark_proposal_voided_or_cancelled(tx, prev, &sender_name).await?;
+        // One who left in an earlier edit and kept their entry has nothing to do with this void.
+        if prev.status != ProposalStatus::Accepted || contains_recipient(&candidates, prev, &peers)
+        {
+            mark_proposal_voided_or_cancelled(tx, prev, &sender_name).await?;
+        }
     }
     Ok(())
 }
@@ -795,6 +791,32 @@ pub async fn get_view_for_user(
 ) -> sqlx::Result<Option<SplitProposalView>> {
     let (mut incoming, mut outgoing) = build_view_query(tx, user_id, Some(proposal_id)).await?;
     Ok(incoming.pop().or_else(|| outgoing.pop()))
+}
+
+/// Moves a pending proposal to the recipient's person of the current link with the sender, if any:
+/// they may have linked again since the sender last saved the entry.
+pub async fn move_pending_to_current_link(
+    tx: &mut PgConnection,
+    recipient_user_id: Uuid,
+    proposal_id: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE split_proposals p
+         SET recipient_counterparty_id = l.counterparty_id
+         FROM (SELECT user_a_id AS user_id, counterparty_a_id AS counterparty_id,
+                      user_b_id AS peer_user_id
+               FROM counterparty_links
+               UNION ALL
+               SELECT user_b_id, counterparty_b_id, user_a_id FROM counterparty_links) l
+         WHERE p.id = $1 AND p.recipient_user_id = $2 AND p.status = 'pending'
+           AND l.user_id = p.recipient_user_id AND l.peer_user_id = p.sender_user_id
+           AND l.counterparty_id <> p.recipient_counterparty_id",
+        proposal_id,
+        recipient_user_id,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn lock_for_recipient(

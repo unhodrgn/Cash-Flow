@@ -201,6 +201,37 @@ async fn app_role_is_not_privileged(pool: PgPool) {
     assert_eq!(row, (false, false, "cashflow_app".to_string()));
 }
 
+/// Definer functions run as the owner, past RLS: a pinned `search_path`, and nothing for PUBLIC.
+#[sqlx::test]
+async fn definer_functions_are_locked_down(pool: PgPool) {
+    let functions: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT proname::text,
+                proconfig IS NOT DISTINCT FROM ARRAY['search_path=public, pg_temp']
+                AND NOT has_function_privilege('public', oid, 'EXECUTE')
+         FROM pg_proc WHERE prosecdef AND pronamespace = 'public'::regnamespace",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(functions.contains(&("analyze_ledger".to_string(), true)));
+    assert!(functions.iter().all(|(_, locked)| *locked), "{functions:?}");
+}
+
+/// MAINTAIN would also let the app role lock whole tables, so it gets a function instead.
+#[sqlx::test]
+async fn app_role_refreshes_statistics_only_through_the_function(pool: PgPool) {
+    let app = app_pool(&pool).await;
+    let analyzed = "SELECT reltuples >= 0 FROM pg_class WHERE oid = 'entries'::regclass";
+    for (sql, want) in [
+        ("ANALYZE entries", false),
+        ("SELECT analyze_ledger()", true),
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+        let done: bool = sqlx::query_scalar(analyzed).fetch_one(&pool).await.unwrap();
+        assert_eq!(done, want, "{sql}");
+    }
+}
+
 /// Every `public` table with a `user_id`, except the auth tables (Decision 2: no RLS), and whether it has
 /// ENABLE + FORCE row security, the `user_isolation` policy and all four grants to `cashflow_app`
 /// (`audit_log`: only SELECT and INSERT).

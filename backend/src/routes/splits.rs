@@ -373,6 +373,7 @@ pub async fn accept(
 ) -> Result<Json<SplitProposalView>, ApiError> {
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     db::users::lock(&mut tx, user.id).await?;
+    db::splits::move_pending_to_current_link(&mut tx, user.id, id).await?;
     let p = db::splits::lock_for_recipient(&mut tx, user.id, id)
         .await?
         .ok_or_else(ApiError::not_found)?;

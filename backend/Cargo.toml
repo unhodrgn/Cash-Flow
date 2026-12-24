@@ -20,15 +20,16 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["serde-human-readable"] }
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
-tower-http = { version = "0.7.1", features = ["cors"] }
+tower-http = { version = "0.7.1", features = ["cors", "timeout"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 utoipa = { version = "6.0.0", features = ["time", "uuid"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 
 [dev-dependencies]
-http-body-util = "0.1.5"
+http-body-util = { version = "0.1.5", features = ["channel"] }
 serde-saphyr = "3.1.0"
+tokio = { version = "1.55.0", features = ["test-util"] }
 tower = { version = "0.5.3", features = ["util"] }
 
 # Argon2 is memory-hard; unoptimised it takes seconds per hash in dev and tests.

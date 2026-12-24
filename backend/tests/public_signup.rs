@@ -1,8 +1,11 @@
 mod common;
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicU16, Ordering},
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU16, Ordering},
+    },
+    time::Duration,
 };
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
@@ -35,6 +38,18 @@ impl MockResend {
 
     fn take(&self) -> Vec<Value> {
         std::mem::take(&mut *self.sent.lock().unwrap())
+    }
+
+    /// `take` for mail sent after the response: waits until some arrives.
+    async fn wait_take(&self) -> Vec<Value> {
+        for _ in 0..500 {
+            let sent = self.take();
+            if !sent.is_empty() {
+                return sent;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no mail was sent");
     }
 }
 
@@ -278,7 +293,7 @@ async fn transient_email_failure_behavior_and_disabled_503(pool: PgPool) {
     assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(err["error"]["code"], "email_not_configured");
 
-    // Mock Resend returning 500: signup STILL succeeds with 201, resend/forgot return 502 and clean token.
+    // Mock Resend returning 500: signup STILL succeeds with 201, resend returns 502 and cleans the token.
     let mock = MockResend::ok();
     mock.set_status(500);
     let url = start_mock_resend(mock.clone()).await;
@@ -313,25 +328,77 @@ async fn transient_email_failure_behavior_and_disabled_503(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(left_verify, 0);
+}
 
-    let (st, _, err) = send(
-        &s,
-        "POST",
-        "/api/v1/auth/forgot-password",
-        Some(json!({ "email": "e@x.com" })),
-        None,
+#[sqlx::test]
+async fn forgot_password_answers_the_same_for_known_and_unknown_emails(pool: PgPool) {
+    sqlx::query(
+        "INSERT INTO users (email, email_verified, display_name, locale, base_currency, timezone)
+         VALUES ('known@x.com', true, 'Known', 'en', 'USD', 'UTC')",
     )
-    .await;
-    assert_eq!(st, StatusCode::BAD_GATEWAY);
-    assert_eq!(err["error"]["code"], "email_unavailable");
-    let left_reset: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM email_tokens t JOIN users u ON u.id = t.user_id
-         WHERE u.email = 'e@x.com' AND t.kind = 'reset_password' AND t.used_at IS NULL",
-    )
-    .fetch_one(&pool)
+    .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(left_reset, 0);
+    let base = state(&pool).await;
+
+    // The provider fails: same answer, and the undelivered token is deleted.
+    let mock = MockResend::ok();
+    mock.set_status(500);
+    let url = start_mock_resend(mock.clone()).await;
+    let failing = with_config(base.clone(), SignupMode::Public, Some(url));
+    for email in ["nobody@x.com", "known@x.com"] {
+        let (st, _, res) = send(
+            &failing,
+            "POST",
+            "/api/v1/auth/forgot-password",
+            Some(json!({ "email": email })),
+            None,
+        )
+        .await;
+        assert_eq!(
+            (st, res),
+            (StatusCode::OK, json!({ "ok": true })),
+            "{email}"
+        );
+    }
+    let sent = mock.wait_take().await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["to"], json!(["known@x.com"]));
+    for attempt in 0.. {
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM email_tokens")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        if left == 0 {
+            break;
+        }
+        assert!(attempt < 500, "undelivered token was not deleted");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // The provider hangs (accepts the connection, never replies): the answer does not wait for it.
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/emails", silent.local_addr().unwrap());
+    let hanging = with_config(base, SignupMode::Public, Some(url));
+    for email in ["nobody@x.com", "known@x.com"] {
+        let (st, _, res) = tokio::time::timeout(
+            Duration::from_secs(5), // half of the mail client's own timeout
+            send(
+                &hanging,
+                "POST",
+                "/api/v1/auth/forgot-password",
+                Some(json!({ "email": email })),
+                None,
+            ),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("the answer for {email} waited for the mail provider"));
+        assert_eq!(
+            (st, res),
+            (StatusCode::OK, json!({ "ok": true })),
+            "{email}"
+        );
+    }
 }
 
 #[sqlx::test]
@@ -371,8 +438,9 @@ async fn forgot_and_reset_password_preserve_token_on_422_and_revoke_sessions(poo
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(res, json!({ "ok": true }));
-    let oauth_mail = mock.take();
+    let oauth_mail = mock.wait_take().await;
     assert_eq!(oauth_mail.len(), 1);
+    assert_eq!(oauth_mail[0]["to"], json!(["oauth@x.com"]));
     assert!(!oauth_mail[0]["html"].as_str().unwrap().contains("BadName"));
 
     // Password user signs up (unverified), starts reset flow.
@@ -398,7 +466,7 @@ async fn forgot_and_reset_password_preserve_token_on_422_and_revoke_sessions(poo
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(res, json!({ "ok": true }));
-    let reset_mails = mock.take();
+    let reset_mails = mock.wait_take().await;
     assert_eq!(reset_mails.len(), 1);
     let reset_tok = extract_token(&reset_mails[0], "/reset-password");
 

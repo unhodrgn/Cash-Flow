@@ -329,6 +329,110 @@ async fn bill_due_overdue_and_auto_read_on_pay_skip_and_pause(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn due_date_back_to_a_voided_payment_raises_the_reminder_again(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+    let bank = a.bank().await;
+    let today = today_str(&pool, a_id).await;
+    let yesterday: String = sqlx::query_scalar(
+        "SELECT to_char((now() AT TIME ZONE timezone)::date - 1, 'YYYY-MM-DD') FROM users WHERE id = $1",
+    )
+    .bind(a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let body = |name: &str, due: &str| {
+        json!({
+            "name": name,
+            "category_key": "living",
+            "account_id": bank,
+            "amount_minor": 20_000,
+            "currency": "KRW",
+            "frequency": "monthly",
+            "next_due_on": due,
+        })
+    };
+    let edit = async |id: &Value, name: &str, due: &str| {
+        let mut body = body(name, due);
+        body["active"] = json!(true);
+        let uri = format!("/api/v1/bills/{}", id.as_str().unwrap());
+        let (st, bill) = a.call("PUT", &uri, Some(body)).await;
+        assert_eq!(st, StatusCode::OK, "{bill}");
+        a.get("/api/v1/notifications").await
+    };
+
+    for (due, kind) in [(&today, "bill_due"), (&yesterday, "bill_overdue")] {
+        let id = a.create("/api/v1/bills", body(kind, due)).await;
+        assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 1);
+        let paid = json!({ "occurred_on": today });
+        let (st, res) = pay_bill(&a, id.as_str().unwrap(), kind, &paid).await;
+        assert_eq!(st, StatusCode::CREATED, "{res}");
+
+        // The payment is live: the cycle stays handled and its reminder stays read.
+        assert_eq!(edit(&id, kind, due).await["unread_count"], 0);
+
+        let next = res["bill"]["next_due_on"].as_str().unwrap();
+        edit(&id, kind, next).await;
+        a.void(&res["entry"]["id"]).await;
+        let list = edit(&id, kind, due).await;
+        assert_eq!(list["unread_count"], 1, "{kind}");
+        assert_eq!(list["items"][0]["read_at"], Value::Null);
+        assert_eq!(list["items"][0]["payload"]["kind"], kind);
+        assert_eq!(list["items"][0]["payload"]["due_on"], **due);
+
+        // An edit that keeps the due date leaves a read reminder read.
+        let (st, _) = a.call("POST", "/api/v1/notifications/read-all", None).await;
+        assert!(st.is_success(), "{st}");
+        assert_eq!(edit(&id, "Renamed", due).await["unread_count"], 0);
+    }
+
+    let id = a.create("/api/v1/bills", body("Skipped", &today)).await;
+    assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 1);
+    let skip = format!("/api/v1/bills/{}/skip", id.as_str().unwrap());
+    let (st, res) = a.call("POST", &skip, None).await;
+    assert_eq!(st, StatusCode::OK, "{res}");
+    assert_eq!(edit(&id, "Skipped", &today).await["unread_count"], 0);
+}
+
+#[sqlx::test]
+async fn void_raises_the_reminder_again_only_if_the_bill_is_back_on_that_cycle(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let a_id = uuid(&a.get("/api/v1/me").await["id"]);
+    let bank = a.bank().await;
+    let today = today_str(&pool, a_id).await;
+
+    for (name, date_back, unread) in [("Moved on", false, 0), ("Date back", true, 1)] {
+        let mut body = json!({
+            "name": name,
+            "category_key": "living",
+            "account_id": bank,
+            "amount_minor": 20_000,
+            "currency": "KRW",
+            "frequency": "monthly",
+            "next_due_on": today,
+        });
+        let id = a.create("/api/v1/bills", body.clone()).await;
+        let id = id.as_str().unwrap();
+        assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 1);
+        let (st, res) = pay_bill(&a, id, id, &json!({ "occurred_on": today })).await;
+        assert_eq!(st, StatusCode::CREATED, "{res}");
+        if date_back {
+            body["active"] = json!(true);
+            let uri = format!("/api/v1/bills/{id}");
+            let (st, bill) = a.call("PUT", &uri, Some(body)).await;
+            assert_eq!(st, StatusCode::OK, "{bill}");
+        }
+        assert_eq!(a.get("/api/v1/notifications").await["unread_count"], 0);
+
+        a.void(&res["entry"]["id"]).await;
+        let list = a.get("/api/v1/notifications").await;
+        assert_eq!(list["unread_count"], unread, "{name}");
+    }
+}
+
+#[sqlx::test]
 async fn bill_due_updates_days_until_due_in_place_while_unread(pool: PgPool) {
     let state = state(&pool).await;
     let a = User::new(&state, &pool, "a@x.com").await;

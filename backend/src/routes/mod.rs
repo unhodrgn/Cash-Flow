@@ -120,8 +120,9 @@ pub fn router() -> Router<AppState> {
         .route("/export/csv", get(export::export_csv))
         .route(
             "/import",
-            post(import::import_json).layer(axum::extract::DefaultBodyLimit::max(
-                import::IMPORT_BODY_LIMIT,
+            post(import::import_json).layer((
+                axum::extract::DefaultBodyLimit::max(import::IMPORT_BODY_LIMIT),
+                tower_http::timeout::RequestBodyTimeoutLayer::new(import::IMPORT_STALL_TIMEOUT),
             )),
         )
         .route("/auth/config", get(auth::auth_config))

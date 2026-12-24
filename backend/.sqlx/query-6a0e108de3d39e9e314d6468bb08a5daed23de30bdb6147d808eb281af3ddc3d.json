@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, recipient_user_id, recipient_entry_id, proposed_kind,\n                occurred_on, description, amount_minor, currency::text AS \"currency!\",\n                status, version\n         FROM split_proposals\n         WHERE sender_user_id = $1 AND sender_entry_id = $2",
+  "query": "SELECT id, sender_counterparty_id, recipient_user_id, recipient_counterparty_id,\n                proposed_kind, occurred_on, description, amount_minor, currency::text AS \"currency!\",\n                status, version\n         FROM split_proposals\n         WHERE sender_user_id = $1 AND sender_entry_id = $2\n         FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "sender_counterparty_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "split_proposals",
+            "name": "sender_counterparty_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "recipient_user_id",
         "type_info": "Uuid",
         "origin": {
@@ -26,18 +37,18 @@
         }
       },
       {
-        "ordinal": 2,
-        "name": "recipient_entry_id",
+        "ordinal": 3,
+        "name": "recipient_counterparty_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "split_proposals",
-            "name": "recipient_entry_id"
+            "name": "recipient_counterparty_id"
           }
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "proposed_kind",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "occurred_on",
         "type_info": "Date",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "amount_minor",
         "type_info": "Int8",
         "origin": {
@@ -81,13 +92,13 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "currency!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -118,7 +129,8 @@
     "nullable": [
       false,
       false,
-      true,
+      false,
+      false,
       false,
       false,
       false,
@@ -128,5 +140,5 @@
       false
     ]
   },
-  "hash": "accc18856acf803a8722ae3bac30e3239c58094651c6962c6832ded66dba36e3"
+  "hash": "6a0e108de3d39e9e314d6468bb08a5daed23de30bdb6147d808eb281af3ddc3d"
 }

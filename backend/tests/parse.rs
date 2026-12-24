@@ -195,6 +195,17 @@ async fn local_mode_without_ai_key_parses_and_respects_rls(pool: PgPool) {
             .contains(&json!("ambiguous_currency_account"))
     );
 
+    let (st, dotted) = a
+        .call(
+            "POST",
+            "/api/v1/entries/parse",
+            Some(json!({ "text": "tiền nhà 3.500.000đ" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{dotted}");
+    assert_eq!(dotted["draft"]["amount_minor"], 3_500_000);
+    assert_eq!(dotted["draft"]["description"], "tiền nhà");
+
     // User A cannot see or match User B's accounts or counterparties.
     let (st, isolated) = a
         .call(

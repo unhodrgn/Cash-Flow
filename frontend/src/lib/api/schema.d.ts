@@ -2324,15 +2324,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description email_unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description email_not_configured */
             503: {
                 headers: {
@@ -4970,6 +4961,15 @@ export interface operations {
             };
             /** @description csrf_header_missing */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upload_timeout */
+            408: {
                 headers: {
                     [name: string]: unknown;
                 };

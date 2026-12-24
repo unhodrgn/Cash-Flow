@@ -181,6 +181,8 @@ async fn json_export_excludes_fx_rates_and_secrets(pool: PgPool) {
     ] {
         assert!(!raw.contains(forbidden), "leaked {forbidden}");
     }
+    // Compact: indentation would add about half to a large backup.
+    assert!(!raw.contains('\n'));
 
     let doc: Value = serde_json::from_str(&raw).unwrap();
     let top_keys: BTreeSet<&str> = doc

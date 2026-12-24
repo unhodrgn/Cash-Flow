@@ -108,6 +108,7 @@ pub async fn create(
         id,
         req.occurred_on,
         &req.description,
+        None,
         &req.event,
     )
     .await?;
@@ -276,6 +277,7 @@ pub async fn update(
         id,
         after.occurred_on,
         &after.description,
+        before.event.as_ref(),
         after.event.as_ref().expect("edited entry has event"),
     )
     .await?;
@@ -356,8 +358,14 @@ pub async fn void(
 ) -> Result<Json<EntryView>, ApiError> {
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     db::users::lock(&mut tx, user.id).await?;
+    let before = view(&mut tx, id).await?;
     let after = void_checked(&mut tx, user.id, id).await?;
-    db::splits::sync_after_void(&mut tx, user.id, id).await?;
+    // Voiding again is not news for a friend who kept their entry.
+    if before.status != "void"
+        && let Some(event) = &before.event
+    {
+        db::splits::sync_after_void(&mut tx, user.id, id, event).await?;
+    }
     tx.commit().await?;
     Ok(Json(after))
 }
@@ -381,6 +389,7 @@ pub(crate) async fn void_checked(
     }
     check_open(tx, id).await?;
     db::entries::void(tx, id).await?;
+    db::notifications::clear_cycle_paid_by(tx, id).await?;
     let after = view(tx, id).await?;
     db::audit::insert(tx, user_id, id, "void", &before, &after).await?;
     Ok(after)

@@ -29,11 +29,6 @@ use crate::{
     routes::{ApiJson, ApiPath, auth::check_name, entries},
 };
 
-fn is_unique_violation(e: &sqlx::Error) -> bool {
-    e.as_database_error()
-        .is_some_and(sqlx::error::DatabaseError::is_unique_violation)
-}
-
 #[utoipa::path(
     get,
     operation_id = "list_bills",
@@ -320,6 +315,9 @@ pub async fn update(
     if !draft.active || draft.next_due_on != existing.next_due_on {
         db::notifications::mark_bill_cycle_read(&mut tx, existing.id, existing.next_due_on).await?;
     }
+    if draft.next_due_on != existing.next_due_on {
+        db::notifications::clear_voided_bill_cycle(&mut tx, id, draft.next_due_on).await?;
+    }
     let today = db::users::today(&mut tx, user.id).await?;
     let bill = db::bills::get(&mut tx, id, today)
         .await?
@@ -472,7 +470,7 @@ pub async fn pay(
         ..new
     };
     let entry_id = db::entries::insert(&mut tx, user.id, &new, &entry).await?;
-    db::bills::record_occurrence(
+    let recorded = db::bills::record_occurrence(
         &mut tx,
         user.id,
         stored.id,
@@ -480,14 +478,10 @@ pub async fn pay(
         "paid",
         Some(entry_id),
     )
-    .await
-    .map_err(|e| {
-        if is_unique_violation(&e) {
-            ApiError::conflict("bill_cycle_already_handled")
-        } else {
-            e.into()
-        }
-    })?;
+    .await?;
+    if !recorded {
+        return Err(ApiError::conflict("bill_cycle_already_handled"));
+    }
     let next_due = advance_due_date(stored.next_due_on, stored.frequency, stored.due_day);
     db::bills::set_next_due_on(&mut tx, stored.id, next_due).await?;
     db::notifications::mark_bill_cycle_read(&mut tx, stored.id, stored.next_due_on).await?;
@@ -530,7 +524,7 @@ pub async fn skip(
     if !stored.active {
         return Err(ApiError::conflict("bill_inactive"));
     }
-    db::bills::record_occurrence(
+    let recorded = db::bills::record_occurrence(
         &mut tx,
         user.id,
         stored.id,
@@ -538,14 +532,10 @@ pub async fn skip(
         "skipped",
         None,
     )
-    .await
-    .map_err(|e| {
-        if is_unique_violation(&e) {
-            ApiError::conflict("bill_cycle_already_handled")
-        } else {
-            e.into()
-        }
-    })?;
+    .await?;
+    if !recorded {
+        return Err(ApiError::conflict("bill_cycle_already_handled"));
+    }
     let next_due = advance_due_date(stored.next_due_on, stored.frequency, stored.due_day);
     db::bills::set_next_due_on(&mut tx, stored.id, next_due).await?;
     db::notifications::mark_bill_cycle_read(&mut tx, stored.id, stored.next_due_on).await?;

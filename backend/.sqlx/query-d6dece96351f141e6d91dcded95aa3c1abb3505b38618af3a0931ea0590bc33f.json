@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE split_proposals\n                 SET proposed_kind = $2, occurred_on = $3, description = $4,\n                     amount_minor = $5, currency = $6, status = $7, version = $8,\n                     recipient_entry_id =\n                         CASE WHEN $7 = 'pending' THEN NULL ELSE recipient_entry_id END,\n                     sender_counterparty_id = $9,\n                     recipient_counterparty_id =\n                         CASE WHEN $7 = 'pending' THEN $10 ELSE recipient_counterparty_id END,\n                     updated_at = now()\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Date",
+        "Text",
+        "Int8",
+        "Bpchar",
+        "Text",
+        "Int4",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6dece96351f141e6d91dcded95aa3c1abb3505b38618af3a0931ea0590bc33f"
+}

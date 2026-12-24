@@ -1,14 +1,18 @@
 mod common;
 
+use std::{convert::Infallible, time::Duration};
+
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     http::{Request, StatusCode, header},
+    response::Response,
 };
 use cashflow_api::{AppState, app};
 use common::{User, event, krw, lunch, money, send, state};
-use http_body_util::BodyExt;
+use http_body_util::{BodyExt, Channel, channel::Sender};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tokio::{task::JoinHandle, time::timeout};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -513,13 +517,152 @@ async fn unsupported_version_unknown_fields_and_auth_guards(pool: PgPool) {
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert_eq!(err["error"]["code"], "csrf_header_missing");
 
-    // > 2 MB body succeeds (route-specific 10 MB limit overrides Axum's 2 MB default).
-    let padded = format!(
-        r#"{{"version":1,"exported_at":"2026-03-01T00:00:00Z","settings":{{"display_name":"A","locale":"en","base_currency":"KRW","timezone":"UTC"}},"categories":[],"counterparties":[],"accounts":[],"entries":[],"fx_overrides":[]{} }}"#,
-        " ".repeat(2_500_000)
+    // A backup of many years passes 10 MiB; the pretty-printed form of older exports is even bigger.
+    let padded = |spaces: usize| {
+        format!(
+            r#"{{"version":1,"exported_at":"2026-03-01T00:00:00Z","settings":{{"display_name":"A","locale":"en","base_currency":"KRW","timezone":"UTC"}},"categories":[],"counterparties":[],"accounts":[],"entries":[],"fx_overrides":[]{} }}"#,
+            " ".repeat(spaces)
+        )
+    };
+    let (st, err) = post_import_raw(&state, padded(49 * 1024 * 1024), Some(&a.cookie), true).await;
+    assert_eq!(st, StatusCode::OK, "{err}");
+
+    let (st, err) = post_import_raw(&state, padded(50 * 1024 * 1024), Some(&a.cookie), true).await;
+    assert_eq!(st, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(err["error"]["code"], "payload_too_large");
+}
+
+/// An import whose body is being read, so it holds a permit. It ends when the sender is dropped.
+async fn open_upload(
+    state: &AppState,
+    user: &User,
+) -> (Sender<Bytes>, JoinHandle<Result<Response, Infallible>>) {
+    let (mut sender, body) = Channel::<Bytes>::new(1);
+    let req = Request::post("/api/v1/import")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-requested-with", "cashflow")
+        .header(header::COOKIE, format!("cashflow_session={}", user.cookie))
+        .body(Body::new(body))
+        .unwrap();
+    let upload = tokio::spawn(app(state.clone()).oneshot(req));
+    // The channel holds one chunk, so the second send ends once the first is being read.
+    for _ in 0..2 {
+        sender.send_data(Bytes::from_static(b" ")).await.unwrap();
+    }
+    (sender, upload)
+}
+
+async fn assert_cut_off(upload: JoinHandle<Result<Response, Infallible>>, within: Duration) {
+    let res = timeout(within, upload).await;
+    let res = res.expect("the upload is cut off").unwrap().unwrap();
+    let status = res.status();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let err: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(status, StatusCode::REQUEST_TIMEOUT, "{err}");
+    assert_eq!(err["error"]["code"], "upload_timeout");
+}
+
+// One test for all rules: the permits are global, so two tests that hold them would block each other.
+#[sqlx::test]
+async fn a_third_import_waits_until_a_slow_one_is_cut_off(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let mut uploads = [open_upload(&state, &a).await, open_upload(&state, &a).await];
+
+    let third = post_import_raw(
+        &state,
+        r#"{"version":1,"exported_at":"2026-03-01T00:00:00Z","settings":{"display_name":"A","locale":"en","base_currency":"KRW","timezone":"UTC"},"categories":[],"counterparties":[],"accounts":[],"entries":[],"fx_overrides":[]}"#.into(),
+        Some(&a.cookie),
+        true,
     );
-    let (st, _) = post_import_raw(&state, padded, Some(&a.cookie), true).await;
-    assert_eq!(st, StatusCode::OK);
+    tokio::pin!(third);
+    let wait = Duration::from_millis(300);
+    assert!(timeout(wait, &mut third).await.is_err());
+
+    // From here a wait with nothing else to do jumps ahead. Slow uploads that still move stay open
+    // for 15 minutes; this loop ends 20 seconds before that.
+    tokio::time::pause();
+    for _ in 0..44 {
+        assert!(timeout(Duration::from_secs(20), &mut third).await.is_err());
+        for (sender, _) in &mut uploads {
+            sender.send_data(Bytes::from_static(b" ")).await.unwrap();
+        }
+    }
+    // Sooner than 30 seconds without data. Both senders stay open.
+    let [(_sender1, upload1), (_sender2, upload2)] = uploads;
+    assert_cut_off(upload1, Duration::from_secs(25)).await;
+    assert_cut_off(upload2, Duration::from_secs(25)).await;
+    tokio::time::resume();
+    // Its own 15 minutes did not run while it waited for a permit.
+    let (st, err) = third.await;
+    assert_eq!(st, StatusCode::OK, "{err}");
+
+    let (_sender, stalled) = open_upload(&state, &a).await;
+    tokio::time::pause();
+    assert_cut_off(stalled, Duration::from_secs(31)).await;
+}
+
+/// `pg_class.reltuples` of `entries` and `postings`: -1 until the first ANALYZE.
+async fn planner_rows(pool: &PgPool) -> (f32, f32) {
+    sqlx::query_as(
+        "SELECT (SELECT reltuples FROM pg_class WHERE oid = 'entries'::regclass),
+                (SELECT reltuples FROM pg_class WHERE oid = 'postings'::regclass)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test]
+async fn a_large_import_refreshes_the_planner_statistics(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let bank = a.bank().await;
+    let food = a.saved(lunch(&bank, krw(9500))).await;
+    let mut doc = a.get("/api/v1/export/json").await;
+    let lunch = doc["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == food["id"])
+        .unwrap()
+        .clone();
+    let mut import = async |entries: usize| {
+        let copies = (0..entries).map(|_| {
+            let mut e = lunch.clone();
+            e["id"] = json!(Uuid::new_v4());
+            for p in e["postings"].as_array_mut().unwrap() {
+                p["id"] = json!(Uuid::new_v4());
+            }
+            e
+        });
+        doc["entries"] = copies.collect();
+        let (st, res) = a.call("POST", "/api/v1/import", Some(doc.clone())).await;
+        assert_eq!(st, StatusCode::OK, "{res}");
+        assert_eq!(res["entries"]["imported"], entries);
+    };
+
+    import(999).await;
+    assert_eq!(planner_rows(&pool).await, (-1.0, -1.0));
+
+    // The import is saved by then, so a failure here must not turn it into an error.
+    sqlx::query("REVOKE EXECUTE ON FUNCTION analyze_ledger() FROM cashflow_app")
+        .execute(&pool)
+        .await
+        .unwrap();
+    import(1000).await;
+    assert_eq!(planner_rows(&pool).await, (-1.0, -1.0));
+
+    sqlx::query("GRANT EXECUTE ON FUNCTION analyze_ledger() TO cashflow_app")
+        .execute(&pool)
+        .await
+        .unwrap();
+    import(1000).await;
+    let (entries, postings) = planner_rows(&pool).await;
+    assert!(
+        entries >= 2999.0 && postings >= 5998.0,
+        "{entries} {postings}"
+    );
 }
 
 #[sqlx::test]

@@ -257,6 +257,8 @@ pub async fn delete(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<bool> {
     Ok(done.rows_affected() > 0)
 }
 
+/// Returns `false` if the cycle is already handled; one whose payment is void is replaced
+/// (decision 0009).
 pub async fn record_occurrence(
     tx: &mut PgConnection,
     user_id: Uuid,
@@ -264,10 +266,16 @@ pub async fn record_occurrence(
     due_on: Date,
     status: &str,
     entry_id: Option<Uuid>,
-) -> sqlx::Result<()> {
-    sqlx::query!(
+) -> sqlx::Result<bool> {
+    let done = sqlx::query!(
         "INSERT INTO bill_occurrences (user_id, bill_id, due_on, status, entry_id)
-         VALUES ($1, $2, $3, $4, $5)",
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (user_id, bill_id, due_on) DO UPDATE
+         SET status = excluded.status,
+             entry_id = excluded.entry_id,
+             acted_at = excluded.acted_at
+         WHERE EXISTS (SELECT 1 FROM entries e
+                       WHERE e.id = bill_occurrences.entry_id AND e.status = 'void')",
         user_id,
         bill_id,
         due_on,
@@ -276,7 +284,7 @@ pub async fn record_occurrence(
     )
     .execute(tx)
     .await?;
-    Ok(())
+    Ok(done.rows_affected() > 0)
 }
 
 pub async fn set_next_due_on(

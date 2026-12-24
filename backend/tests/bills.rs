@@ -5,7 +5,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use cashflow_api::app;
-use common::{User, krw, lunch, post_entry, send, state};
+use common::{User, assert_conflict, count, krw, lunch, post_entry, race, send, state};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -495,6 +495,114 @@ async fn skip_bill_advances_without_entry_and_voiding_paid_entry_succeeds(pool: 
     let list = a.get("/api/v1/bills").await;
     assert_eq!(list[0]["last_occurrence"]["status"], "skipped");
     assert_eq!(list[0]["last_occurrence"]["due_on"], "2026-02-10");
+}
+
+/// A monthly bill of 50 000 KRW, due on 2026-02-10.
+async fn gym(a: &User, bank: &Value) -> String {
+    let id = a.create("/api/v1/bills", gym_body(bank)).await;
+    id.as_str().unwrap().to_owned()
+}
+
+fn gym_body(bank: &Value) -> Value {
+    json!({
+        "name": "Gym",
+        "category_key": "living",
+        "account_id": bank,
+        "amount_minor": 50_000,
+        "currency": "KRW",
+        "frequency": "monthly",
+        "next_due_on": "2026-02-10",
+    })
+}
+
+async fn due_date_back(a: &User, id: &str, bank: &Value) {
+    let mut body = gym_body(bank);
+    body["active"] = json!(true);
+    let (st, bill) = a
+        .call("PUT", &format!("/api/v1/bills/{id}"), Some(body))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{bill}");
+    assert_eq!(bill["next_due_on"], "2026-02-10");
+}
+
+#[sqlx::test]
+async fn cycle_with_a_voided_payment_can_be_paid_or_skipped_again(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let bank = a.bank().await;
+    let id = gym(&a, &bank).await;
+    let skip = format!("/api/v1/bills/{id}/skip");
+    let body = json!({ "occurred_on": "2026-02-10" });
+
+    let (st, first) = pay_bill(&a, &id, Some("k1"), &body).await;
+    assert_eq!(st, StatusCode::CREATED, "{first}");
+    a.void(&first["entry"]["id"]).await;
+    // Voiding does not move the due date back.
+    assert_eq!(a.get("/api/v1/bills").await[0]["next_due_on"], "2026-03-10");
+    due_date_back(&a, &id, &bank).await;
+
+    // The old key still answers with the old payment and handles nothing.
+    let (st, replay) = pay_bill(&a, &id, Some("k1"), &body).await;
+    assert_eq!(st, StatusCode::OK, "{replay}");
+    assert_eq!(replay["entry"]["id"], first["entry"]["id"]);
+    assert_eq!(replay["bill"]["next_due_on"], "2026-02-10");
+
+    // A double tap pays the cycle once.
+    let (one, two) = race(
+        &pool,
+        pay_bill(&a, &id, Some("k2"), &body),
+        pay_bill(&a, &id, Some("k2"), &body),
+    )
+    .await;
+    assert_eq!(one.0, StatusCode::CREATED, "{}", one.1);
+    assert_eq!(two.0, StatusCode::OK, "{}", two.1);
+    let second = one.1;
+    assert_ne!(second["entry"]["id"], first["entry"]["id"]);
+    assert_eq!(second["bill"]["next_due_on"], "2026-03-10");
+    let last = &second["bill"]["last_occurrence"];
+    assert_eq!(last["due_on"], "2026-02-10");
+    assert_eq!(last["entry_id"], second["entry"]["id"]);
+    assert_eq!(a.balance(&bank).await, -50_000);
+    assert_eq!(count(&pool, "bill_occurrences").await, 1);
+
+    a.void(&second["entry"]["id"]).await;
+    due_date_back(&a, &id, &bank).await;
+    let (st, skipped) = a.call("POST", &skip, None).await;
+    assert_eq!(st, StatusCode::OK, "{skipped}");
+    assert_eq!(skipped["next_due_on"], "2026-03-10");
+    assert_eq!(skipped["last_occurrence"]["status"], "skipped");
+    assert_eq!(skipped["last_occurrence"]["due_on"], "2026-02-10");
+    assert_eq!(skipped["last_occurrence"]["entry_id"], Value::Null);
+    assert_eq!(count(&pool, "bill_occurrences").await, 1);
+}
+
+#[sqlx::test]
+async fn cycle_with_a_live_payment_or_a_skip_stays_handled(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let bank = a.bank().await;
+    let body = json!({ "occurred_on": "2026-02-10" });
+
+    let paid = gym(&a, &bank).await;
+    let (st, res) = pay_bill(&a, &paid, Some("k1"), &body).await;
+    assert_eq!(st, StatusCode::CREATED, "{res}");
+    let skipped = gym(&a, &bank).await;
+    let (st, res) = a
+        .call("POST", &format!("/api/v1/bills/{skipped}/skip"), None)
+        .await;
+    assert_eq!(st, StatusCode::OK, "{res}");
+
+    for id in [&paid, &skipped] {
+        due_date_back(&a, id, &bank).await;
+        let again = pay_bill(&a, id, Some("k2"), &body).await;
+        assert_conflict(again, "bill_cycle_already_handled");
+        let again = a
+            .call("POST", &format!("/api/v1/bills/{id}/skip"), None)
+            .await;
+        assert_conflict(again, "bill_cycle_already_handled");
+    }
+    // The refused payments left no entry behind.
+    assert_eq!(a.balance(&bank).await, -50_000);
 }
 
 #[sqlx::test]

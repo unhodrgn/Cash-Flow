@@ -202,6 +202,48 @@ pub async fn mark_bill_cycle_read(
     Ok(())
 }
 
+/// Deletes the due/overdue notifications of a cycle whose payment is void, so that the next
+/// sync raises the reminder again (decision 0009).
+pub async fn clear_voided_bill_cycle(
+    tx: &mut PgConnection,
+    bill_id: Uuid,
+    due_on: Date,
+) -> sqlx::Result<()> {
+    let due_key = format!("bill_due:{bill_id}:{due_on}");
+    let overdue_key = format!("bill_overdue:{bill_id}:{due_on}");
+    sqlx::query!(
+        "DELETE FROM notifications
+         WHERE dedupe_key IN ($1, $2)
+           AND EXISTS (SELECT 1 FROM bill_occurrences bo
+                       JOIN entries e ON e.id = bo.entry_id
+                       WHERE bo.bill_id = $3 AND bo.due_on = $4 AND e.status = 'void')",
+        due_key,
+        overdue_key,
+        bill_id,
+        due_on,
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// After voiding `entry_id`: clears the cycle it paid, if the bill is due on that cycle now.
+pub async fn clear_cycle_paid_by(tx: &mut PgConnection, entry_id: Uuid) -> sqlx::Result<()> {
+    let cycle = sqlx::query!(
+        "SELECT b.id, b.next_due_on
+         FROM bill_occurrences bo
+         JOIN recurring_bills b ON b.id = bo.bill_id AND b.next_due_on = bo.due_on
+         WHERE bo.entry_id = $1",
+        entry_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(c) = cycle {
+        clear_voided_bill_cycle(tx, c.id, c.next_due_on).await?;
+    }
+    Ok(())
+}
+
 /// Marks all unread due/overdue notifications for `bill_id` across any cycle as read.
 pub async fn mark_bill_read(tx: &mut PgConnection, bill_id: Uuid) -> sqlx::Result<()> {
     let due_prefix = format!("bill_due:{bill_id}:%");

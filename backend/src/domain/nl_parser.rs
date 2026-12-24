@@ -105,6 +105,9 @@ pub struct ParseResult {
     pub warnings: Vec<ParseWarning>,
 }
 
+/// Marks an amount that came as a JSON float, for `parse_llm_amount`.
+const JSON_FLOAT_MARK: &str = "float:";
+
 fn deserialize_opt_decimal<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -150,7 +153,7 @@ where
         }
 
         fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
-            Ok(v.is_finite().then(|| v.to_string()))
+            Ok(v.is_finite().then(|| format!("{JSON_FLOAT_MARK}{v}")))
         }
     }
 
@@ -189,6 +192,12 @@ pub fn parse_decimal_minor(raw: &str, currency: &str) -> Option<i64> {
     if s.is_empty() || s.contains(['e', 'E', '+', '-', ' ', '\t', '\n', '\r']) {
         return None;
     }
+    let grouped = if units == 0 || s.matches('.').count() > 1 {
+        strip_dot_groups(s)
+    } else {
+        None
+    };
+    let s = grouped.as_deref().unwrap_or(s);
     let (int_part, frac_part) = match s.split_once('.') {
         Some((i, f)) => {
             if f.contains('.') || f.is_empty() {
@@ -231,6 +240,15 @@ pub fn parse_decimal_minor(raw: &str, currency: &str) -> Option<i64> {
     Some(minor as i64)
 }
 
+/// A bare JSON `50.000` arrives as 50, so a float is no amount in a currency without decimals.
+fn parse_llm_amount(raw: &str, currency: &str) -> Option<i64> {
+    match raw.strip_prefix(JSON_FLOAT_MARK) {
+        Some(_) if minor_unit(currency) == Some(0) => None,
+        Some(float) => parse_decimal_minor(float, currency),
+        None => parse_decimal_minor(raw, currency),
+    }
+}
+
 fn strip_valid_commas(int_part: &str) -> Option<String> {
     if !int_part.contains(',') {
         return Some(int_part.to_string());
@@ -248,11 +266,26 @@ fn strip_valid_commas(int_part: &str) -> Option<String> {
     Some(groups.concat())
 }
 
+/// The digits of a number whose dots all separate thousands (`50.000`, `3.500.000`).
+fn strip_dot_groups(s: &str) -> Option<String> {
+    if !s.contains('.') || s.contains(',') || s.starts_with('0') {
+        return None;
+    }
+    strip_valid_commas(&s.replace('.', ","))
+}
+
 /// Parses a plain positive decimal string into `(whole, frac_digits)` with no floating point.
+/// One dot is read as a decimal point: `scaled_to_minor` knows the currency and corrects it.
 fn parse_positive_decimal_parts(s: &str) -> Option<(i128, u128, u32)> {
     if s.is_empty() {
         return None;
     }
+    let grouped = if s.matches('.').count() > 1 {
+        strip_dot_groups(s)
+    } else {
+        None
+    };
+    let s = grouped.as_deref().unwrap_or(s);
     let (int_part, frac_part) = match s.split_once('.') {
         Some((i, f)) => {
             if f.contains('.') || f.is_empty() {
@@ -287,6 +320,15 @@ fn scaled_to_minor(
     currency: &str,
 ) -> Option<i64> {
     let units = minor_unit(currency)?;
+    // Without decimals or a multiplier, a dot can only separate thousands: `50.000` is 50000.
+    let (whole, frac, frac_len) = if units == 0 && multiplier == 1 && frac_len > 0 {
+        if frac_len != 3 || !(1..=999).contains(&whole) {
+            return None;
+        }
+        (whole * 1_000 + i128::try_from(frac).ok()?, 0, 0)
+    } else {
+        (whole, frac, frac_len)
+    };
     let unit_scale = 10_i128.pow(units);
     let total_mult = multiplier.checked_mul(unit_scale)?;
     let mut minor = whole.checked_mul(total_mult)?;
@@ -1409,7 +1451,7 @@ pub fn normalize_llm(raw: RawLlmDraft, fallback_text: &str, ctx: &ParseContext) 
     let amount_minor = raw
         .amount
         .as_deref()
-        .and_then(|s| parse_decimal_minor(s, &currency));
+        .and_then(|s| parse_llm_amount(s, &currency));
     if amount_minor.is_none() {
         push_warning(&mut warnings, ParseWarning::NoAmountFound);
     }
@@ -1451,7 +1493,7 @@ pub fn normalize_llm(raw: RawLlmDraft, fallback_text: &str, ctx: &ParseContext) 
             let amt = o
                 .amount
                 .as_deref()
-                .and_then(|s| parse_decimal_minor(s, &currency));
+                .and_then(|s| parse_llm_amount(s, &currency));
             match (person, amt) {
                 (Some(p), Some(a)) if seen.insert(p.id) => {
                     sum += i128::from(a);
@@ -1643,6 +1685,84 @@ mod tests {
             assert_eq!(res.draft.amount_minor, amount, "{input}");
             assert_eq!(res.draft.currency, currency, "{input}");
             assert_eq!(res.draft.category_key.as_deref(), category, "{input}");
+        }
+    }
+
+    #[test]
+    fn parse_local_reads_dot_groups_as_thousands() {
+        let krw = ctx();
+        let vnd = ParseContext {
+            base_currency: "VND".into(),
+            ..ctx()
+        };
+        let usd = ParseContext {
+            base_currency: "USD".into(),
+            ..ctx()
+        };
+        let cases = [
+            // No currency written: the default currency decides.
+            (&vnd, "ăn phở 50.000", Some(50_000)),
+            (&krw, "점심 9.500", Some(9_500)),
+            (&usd, "lunch 12.50", Some(1_250)),
+            (&usd, "lunch 12.500", Some(1_250)),
+            // Written currency.
+            (&krw, "ăn phở 50.000đ", Some(50_000)),
+            (&krw, "ăn phở 50,000đ", Some(50_000)),
+            (&krw, "ăn trưa 50.000 vnd", Some(50_000)),
+            (&krw, "ăn trưa 50.000vnd", Some(50_000)),
+            (&krw, "tiền nhà 3.500.000đ", Some(3_500_000)),
+            (&krw, "lương 1.500.000 VND", Some(1_500_000)),
+            (&krw, "점심 9.500원", Some(9_500)),
+            (&vnd, "점심 ₩9,500", Some(9_500)),
+            (&vnd, "coffee $12.50", Some(1_250)),
+            (&vnd, "rent 1.500.000 USD", Some(150_000_000)),
+            // Before a multiplier one dot is a decimal point.
+            (&vnd, "phở 35k", Some(35_000)),
+            (&vnd, "phở 1.5k", Some(1_500)),
+            (&vnd, "phở 1.500k", Some(1_500)),
+            (&vnd, "tiền nhà 1tr5", Some(1_500_000)),
+            (&vnd, "tiền nhà 1.5tr", Some(1_500_000)),
+            (&vnd, "tiền nhà 1.250 triệu", Some(1_250_000)),
+            (&vnd, "월세 1.250만원", Some(12_500)),
+            // Malformed grouping is no amount.
+            (&vnd, "ăn phở 50.00đ", None),
+            (&vnd, "ăn phở 50.00", None),
+            (&vnd, "ăn phở 1.50.000đ", None),
+            (&vnd, "ăn phở 1500.000đ", None),
+            (&vnd, "ăn phở 0.500đ", None),
+            (&vnd, "ăn phở 1,234.000đ", None),
+            (&vnd, "ăn phở 1.234,000đ", None),
+        ];
+        for (c, input, amount) in cases {
+            let res = parse_local(input, c);
+            assert_eq!(res.draft.amount_minor, amount, "{input}");
+            assert_eq!(
+                res.warnings.contains(&ParseWarning::NoAmountFound),
+                amount.is_none(),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_decimal_minor_reads_dot_groups_as_thousands() {
+        for (raw, currency, amount) in [
+            ("50.000", "VND", Some(50_000)),
+            ("9.500", "KRW", Some(9_500)),
+            ("3.500.000", "VND", Some(3_500_000)),
+            ("50000", "VND", Some(50_000)),
+            ("50000.0", "VND", Some(50_000)),
+            ("50000.00", "VND", Some(50_000)),
+            ("12.500", "USD", Some(1_250)),
+            ("0.500", "VND", None),
+            ("50.5", "VND", None),
+            ("1.50.000", "VND", None),
+        ] {
+            assert_eq!(
+                parse_decimal_minor(raw, currency),
+                amount,
+                "{raw} {currency}"
+            );
         }
     }
 
@@ -1874,6 +1994,46 @@ mod tests {
             &c,
         );
         assert_eq!(extra_second.draft.second_account_id, None);
+    }
+
+    #[test]
+    fn json_float_amount_is_no_amount_without_decimals() {
+        let c = ctx();
+        for (amount, currency, expected) in [
+            // JSON drops the zeros of `50.000`: the thousands are lost, so nothing is guessed.
+            ("50.000", "VND", None),
+            ("35.123", "VND", None),
+            ("9.500", "KRW", None),
+            ("50000.0", "VND", None),
+            ("50000", "VND", Some(50_000)),
+            (r#""50000""#, "VND", Some(50_000)),
+            (r#""50.000""#, "VND", Some(50_000)),
+            (r#""50000.00""#, "VND", Some(50_000)),
+            ("12.5", "USD", Some(1_250)),
+            ("12.0", "CNY", Some(1_200)),
+            ("12.345", "USD", None),
+        ] {
+            let raw: RawLlmDraft = serde_json::from_str(&format!(
+                r#"{{"type":"expense","amount":{amount},"currency":"{currency}"}}"#
+            ))
+            .unwrap();
+            let res = normalize_llm(raw, "x", &c);
+            assert_eq!(res.draft.amount_minor, expected, "{amount} {currency}");
+            assert_eq!(
+                res.warnings.contains(&ParseWarning::NoAmountFound),
+                expected.is_none(),
+                "{amount} {currency}"
+            );
+        }
+
+        let raw: RawLlmDraft = serde_json::from_str(
+            r#"{"type":"shared_expense","amount":"60.000","currency":"VND","others":[{"counterparty_id":"Minh","amount":30.000}]}"#,
+        )
+        .unwrap();
+        let res = normalize_llm(raw, "BBQ", &c);
+        assert_eq!(res.draft.amount_minor, Some(60_000));
+        assert!(res.draft.others.is_empty());
+        assert!(res.warnings.contains(&ParseWarning::InvalidSplit));
     }
 
     #[test]

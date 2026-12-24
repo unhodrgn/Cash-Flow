@@ -537,7 +537,6 @@ pub struct ForgotPasswordRequest {
         InternalError,
         (status = 200, description = "Always returns ok to prevent account enumeration", body = OkResponse),
         (status = 429, description = "rate_limited", body = ErrorBody),
-        (status = 502, description = "email_unavailable", body = ErrorBody),
         (status = 503, description = "email_not_configured", body = ErrorBody),
     )
 )]
@@ -547,7 +546,7 @@ pub async fn forgot_password(
     headers: HeaderMap,
     ApiJson(req): ApiJson<ForgotPasswordRequest>,
 ) -> Result<Json<OkResponse>, ApiError> {
-    let Some(email_cfg) = &state.config.email else {
+    let Some(email_cfg) = state.config.email.clone() else {
         return Err(ApiError::service_unavailable("email_not_configured"));
     };
     let now = Instant::now();
@@ -582,15 +581,17 @@ pub async fn forgot_password(
     tx.commit().await?;
 
     let msg = reset_password_message(&locale, &state.config.frontend_origin, &raw_token);
-    if crate::email::send_email(&state.http, email_cfg, &email, &msg)
-        .await
-        .is_err()
-    {
-        let mut cleanup = db::app_tx(&state.pool).await?;
-        let _ = db::email_tokens::delete_by_hash(&mut cleanup, &token_hash).await;
-        let _ = cleanup.commit().await;
-        return Err(ApiError::bad_gateway("email_unavailable"));
-    }
+    // Not awaited: waiting for the provider, or reporting its failure, would reveal that the account exists.
+    tokio::spawn(async move {
+        if crate::email::send_email(&state.http, &email_cfg, &email, &msg)
+            .await
+            .is_err()
+            && let Ok(mut cleanup) = db::app_tx(&state.pool).await
+        {
+            let _ = db::email_tokens::delete_by_hash(&mut cleanup, &token_hash).await;
+            let _ = cleanup.commit().await;
+        }
+    });
     Ok(Json(OkResponse { ok: true }))
 }
 

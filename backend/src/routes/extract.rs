@@ -1,14 +1,17 @@
+use std::error::Error;
+
 use axum::{
     Json,
     extract::{FromRequest, FromRequestParts, Path, Query, Request},
     http::{StatusCode, request::Parts},
 };
 use serde::de::DeserializeOwned;
+use tower_http::timeout::TimeoutError;
 
 use crate::ApiError;
 
 /// `axum::Json` whose rejections (bad JSON, wrong content type, wrong shape) are `400 invalid_body` JSON,
-/// or `413 payload_too_large` past the body limit.
+/// `413 payload_too_large` past the body limit, or `408 upload_timeout` past a body timeout layer.
 pub struct ApiJson<T>(pub T);
 
 impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for ApiJson<T> {
@@ -21,11 +24,17 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for ApiJson<T> {
             .map_err(|e| {
                 if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
                     ApiError::payload_too_large()
+                } else if is_timeout(&e) {
+                    ApiError::upload_timeout()
                 } else {
                     ApiError::bad_request("invalid_body")
                 }
             })
     }
+}
+
+fn is_timeout(e: &(dyn Error + 'static)) -> bool {
+    e.is::<TimeoutError>() || e.source().is_some_and(is_timeout)
 }
 
 /// `axum::extract::Query` whose rejections are `400 invalid_query` JSON.

@@ -375,16 +375,6 @@
               }
             }
           },
-          "502": {
-            "description": "email_unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "503": {
             "description": "email_not_configured",
             "content": {
@@ -3566,6 +3556,16 @@
           },
           "403": {
             "description": "csrf_header_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "upload_timeout",
             "content": {
               "application/json": {
                 "schema": {

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT analyze_ledger()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "analyze_ledger",
+        "type_info": "Void",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8a0d675e9f5601de3f234e641ed28c280cd0b4d47cc2282052a3920457a2529d"
+}

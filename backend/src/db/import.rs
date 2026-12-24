@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
@@ -504,4 +504,12 @@ pub async fn import_ledger(
     }
 
     Ok(summary)
+}
+
+/// Refreshes the planner statistics of the ledger tables, which `cashflow_app` may not do itself.
+pub async fn analyze_ledger(pool: &PgPool) -> sqlx::Result<()> {
+    sqlx::query!("SELECT analyze_ledger()")
+        .execute(pool)
+        .await?;
+    Ok(())
 }

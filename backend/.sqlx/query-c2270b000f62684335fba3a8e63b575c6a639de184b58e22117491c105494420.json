@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE split_proposals p\n         SET recipient_counterparty_id = l.counterparty_id\n         FROM (SELECT user_a_id AS user_id, counterparty_a_id AS counterparty_id,\n                      user_b_id AS peer_user_id\n               FROM counterparty_links\n               UNION ALL\n               SELECT user_b_id, counterparty_b_id, user_a_id FROM counterparty_links) l\n         WHERE p.id = $1 AND p.recipient_user_id = $2 AND p.status = 'pending'\n           AND l.user_id = p.recipient_user_id AND l.peer_user_id = p.sender_user_id\n           AND l.counterparty_id <> p.recipient_counterparty_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2270b000f62684335fba3a8e63b575c6a639de184b58e22117491c105494420"
+}
