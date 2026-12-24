@@ -190,9 +190,13 @@ pub struct ForecastProjection {
     pub to: Date,
     pub days: u16,
     pub currencies: Vec<CurrencyForecast>,
+    pub overflowed: bool,
 }
 
-fn clamp_minor(v: i128) -> i64 {
+fn clamp_minor(v: i128, overflowed: &mut bool) -> i64 {
+    if v.unsigned_abs() > MAX_AMOUNT_MINOR.unsigned_abs() as u128 {
+        *overflowed = true;
+    }
     v.clamp(-i128::from(MAX_AMOUNT_MINOR), i128::from(MAX_AMOUNT_MINOR)) as i64
 }
 
@@ -403,6 +407,7 @@ pub fn build_forecast(input: ForecastInput) -> ForecastProjection {
         a_not_base.cmp(&b_not_base).then_with(|| a.cmp(b))
     });
 
+    let mut overflowed = false;
     let currencies = ordered_currencies
         .into_iter()
         .map(|currency| {
@@ -454,20 +459,20 @@ pub fn build_forecast(input: ForecastInput) -> ForecastProjection {
 
                 forecast_days.push(ForecastDay {
                     date,
-                    inflow: money(clamp_minor(day_in), &currency),
-                    outflow: money(clamp_minor(day_out), &currency),
-                    net: money(clamp_minor(day_net), &currency),
-                    closing_cash: money(clamp_minor(running), &currency),
+                    inflow: money(clamp_minor(day_in, &mut overflowed), &currency),
+                    outflow: money(clamp_minor(day_out, &mut overflowed), &currency),
+                    net: money(clamp_minor(day_net, &mut overflowed), &currency),
+                    closing_cash: money(clamp_minor(running, &mut overflowed), &currency),
                     events,
                 });
             }
 
             CurrencyForecast {
-                opening_cash: money(clamp_minor(opening), &currency),
-                total_inflow: money(clamp_minor(total_inflow), &currency),
-                total_outflow: money(clamp_minor(total_outflow), &currency),
-                closing_cash: money(clamp_minor(running), &currency),
-                lowest_cash: money(clamp_minor(lowest_cash), &currency),
+                opening_cash: money(clamp_minor(opening, &mut overflowed), &currency),
+                total_inflow: money(clamp_minor(total_inflow, &mut overflowed), &currency),
+                total_outflow: money(clamp_minor(total_outflow, &mut overflowed), &currency),
+                closing_cash: money(clamp_minor(running, &mut overflowed), &currency),
+                lowest_cash: money(clamp_minor(lowest_cash, &mut overflowed), &currency),
                 lowest_on,
                 first_shortfall_on,
                 days: forecast_days,
@@ -481,6 +486,7 @@ pub fn build_forecast(input: ForecastInput) -> ForecastProjection {
         to,
         days,
         currencies,
+        overflowed,
     }
 }
 
@@ -488,12 +494,13 @@ pub fn build_forecast(input: ForecastInput) -> ForecastProjection {
 /// dates day-by-day. Returns `None` if all currencies match `base`, a rate is missing, or any
 /// sum overflows `MAX_AMOUNT_MINOR` / `i64`.
 pub fn compute_converted_totals(
-    from: Date,
+    proj: &ForecastProjection,
     base: &str,
-    currencies: &[CurrencyForecast],
     rates: &[(String, Decimal)],
 ) -> Option<ConvertedForecastTotals> {
-    if currencies.is_empty() || currencies.iter().all(|c| c.currency == base) {
+    let from = proj.from;
+    let currencies = &proj.currencies;
+    if proj.overflowed || currencies.is_empty() || currencies.iter().all(|c| c.currency == base) {
         return None;
     }
 
@@ -934,13 +941,8 @@ mod tests {
         });
         // Sum of separate minimums would be -50 + -50 = -100 (false shortfall).
         // True day-by-day lowest is +50 on 2026-12-25 (no shortfall!).
-        let converted = compute_converted_totals(
-            today,
-            "USD",
-            &proj.currencies,
-            &[("CNY".into(), Decimal::ONE)],
-        )
-        .unwrap();
+        let converted =
+            compute_converted_totals(&proj, "USD", &[("CNY".into(), Decimal::ONE)]).unwrap();
         assert_eq!(converted.lowest_cash.amount_minor, 50);
         assert_eq!(converted.lowest_on, date!(2026 - 12 - 25));
         assert_eq!(converted.first_shortfall_on, None);
@@ -968,9 +970,40 @@ mod tests {
                 None,
             )],
         });
+        assert!(proj.overflowed);
         assert_eq!(
             proj.currencies[0].closing_cash.amount_minor,
             MAX_AMOUNT_MINOR
+        );
+
+        // Even when a clamped KRW overflow shrinks below MAX_AMOUNT_MINOR in USD, return None.
+        let proj_clamped_fx = build_forecast(ForecastInput {
+            today,
+            days: 365,
+            base_currency: "USD".into(),
+            opening_cash: vec![OpeningCash {
+                currency: "KRW".into(),
+                amount_minor: MAX_AMOUNT_MINOR,
+            }],
+            bills: vec![],
+            planned_items: vec![planned(
+                "Huge weekly KRW",
+                PlannedDirection::Inflow,
+                "KRW",
+                MAX_AMOUNT_MINOR,
+                PlannedFrequency::Weekly,
+                today,
+                None,
+            )],
+        });
+        assert!(proj_clamped_fx.overflowed);
+        assert_eq!(
+            compute_converted_totals(
+                &proj_clamped_fx,
+                "USD",
+                &[("KRW".into(), Decimal::new(1, 3))],
+            ),
+            None
         );
 
         let proj_fx = build_forecast(ForecastInput {
@@ -992,12 +1025,8 @@ mod tests {
                 None,
             )],
         });
-        let overflowed = compute_converted_totals(
-            today,
-            "USD",
-            &proj_fx.currencies,
-            &[("KRW".into(), Decimal::from(1000))],
-        );
+        let overflowed =
+            compute_converted_totals(&proj_fx, "USD", &[("KRW".into(), Decimal::from(1000))]);
         assert_eq!(overflowed, None);
     }
 }

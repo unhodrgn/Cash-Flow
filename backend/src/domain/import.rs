@@ -527,4 +527,47 @@ mod tests {
         assert!(validated.recurring_bills.is_empty());
         assert!(validated.planned_cash_items.is_empty());
     }
+
+    #[test]
+    fn rejects_invalid_planned_cash_items() {
+        let base_item = |id: u128| ExportPlannedCashItem {
+            id: Uuid::from_u128(id),
+            name: "Bonus".into(),
+            direction: "inflow".into(),
+            amount_minor: 10_000,
+            currency: "KRW".into(),
+            frequency: "once".into(),
+            due_day: 10,
+            next_on: date!(2026 - 12 - 10),
+            ends_on: None,
+            active: true,
+            note: None,
+        };
+
+        let mut once_with_end = sample_doc();
+        let mut bad = base_item(100);
+        bad.ends_on = Some(date!(2026 - 12 - 20));
+        once_with_end.planned_cash_items = vec![bad];
+        assert_eq!(
+            validate(once_with_end).err(),
+            Some(err("planned_cash_items", "invalid"))
+        );
+
+        let mut end_before_start = sample_doc();
+        let mut bad = base_item(101);
+        bad.frequency = "monthly".into();
+        bad.ends_on = Some(date!(2026 - 12 - 01));
+        end_before_start.planned_cash_items = vec![bad];
+        assert_eq!(
+            validate(end_before_start).err(),
+            Some(err("planned_cash_items", "invalid"))
+        );
+
+        let mut duplicate_id = sample_doc();
+        duplicate_id.planned_cash_items = vec![base_item(102), base_item(102)];
+        assert_eq!(
+            validate(duplicate_id).err(),
+            Some(err("planned_cash_items", "invalid"))
+        );
+    }
 }

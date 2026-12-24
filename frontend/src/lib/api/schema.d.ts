@@ -1870,8 +1870,21 @@ export interface components {
             locale?: string | null;
             timezone?: string | null;
         };
-        UpdatePlannedItem: components["schemas"]["CreatePlannedItem"] & {
+        UpdatePlannedItem: {
             active: boolean;
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            direction: components["schemas"]["PlannedDirection"];
+            /** Format: int32 */
+            due_day?: number | null;
+            /** Format: date */
+            ends_on?: string | null;
+            frequency: components["schemas"]["PlannedFrequency"];
+            name: string;
+            /** Format: date */
+            next_on: string;
+            note?: string | null;
         };
         UpsertBudget: {
             /** Format: int64 */

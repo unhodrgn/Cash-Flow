@@ -1,10 +1,16 @@
 mod common;
 
-use axum::http::StatusCode;
+use axum::{
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use cashflow_api::app;
 use common::{User, event, krw, lunch, money, send, state};
+use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
+use tower::ServiceExt;
 use uuid::Uuid;
 
 async fn user_today(pool: &PgPool, user: &User) -> time::Date {
@@ -24,6 +30,44 @@ async fn planned_items_crud_validation_guards_and_isolation(pool: PgPool) {
     assert_eq!(st, StatusCode::UNAUTHORIZED);
     let (st, _, _) = send(&state, "GET", "/api/v1/reports/forecast", None, None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // Missing CSRF header rejected on write.
+    let res = app(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/planned-items")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, format!("cashflow_session={}", a.cookie))
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let body: Value =
+        serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "csrf_header_missing");
+
+    // Unknown JSON field rejected on POST.
+    let (st, err) = a
+        .call(
+            "POST",
+            "/api/v1/planned-items",
+            Some(json!({
+                "name": "Bonus",
+                "direction": "inflow",
+                "amount_minor": 100_000,
+                "currency": "KRW",
+                "frequency": "once",
+                "next_on": "2027-01-10",
+                "extra_field": 1,
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"]["code"], "invalid_body");
 
     // Invalid forecast horizon rejected.
     for bad in ["days=0", "days=366", "days=abc"] {
@@ -136,6 +180,26 @@ async fn planned_items_crud_validation_guards_and_isolation(pool: PgPool) {
         .call("DELETE", &format!("/api/v1/planned-items/{id}"), None)
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Unknown JSON field rejected on PUT (UpdatePlannedItem is flat, not flattened).
+    let (st, err) = a
+        .call(
+            "PUT",
+            &format!("/api/v1/planned-items/{id}"),
+            Some(json!({
+                "name": "Bonus",
+                "direction": "inflow",
+                "amount_minor": 500_000,
+                "currency": "KRW",
+                "frequency": "once",
+                "next_on": "2027-01-12",
+                "active": true,
+                "extra_field": 1,
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"]["code"], "invalid_body");
 
     // Update A's item to inactive `once` (due_day forced to next_on.day()).
     let (st, updated) = a
@@ -479,4 +543,39 @@ async fn multi_currency_converted_day_by_day_and_missing_rate(pool: PgPool) {
     assert_eq!(conv["lowest_on"], d1);
     assert!(conv["first_shortfall_on"].is_null());
     assert_eq!(conv["closing_cash"]["amount_minor"], 10_000);
+}
+
+#[sqlx::test]
+async fn event_only_currency_appears_with_zero_opening_cash(pool: PgPool) {
+    let state = state(&pool).await;
+    let a = User::new(&state, &pool, "a@x.com").await;
+    let today = user_today(&pool, &a).await;
+    let next_day = (today + Duration::days(1)).to_string();
+
+    let (st, _) = a
+        .call(
+            "POST",
+            "/api/v1/planned-items",
+            Some(json!({
+                "name": "USD trip",
+                "direction": "outflow",
+                "amount_minor": 25_000,
+                "currency": "USD",
+                "frequency": "once",
+                "next_on": next_day,
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let report = a.get("/api/v1/reports/forecast?days=10").await;
+    let usd = report["currencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["currency"] == "USD")
+        .expect("USD currency present");
+    assert_eq!(usd["opening_cash"]["amount_minor"], 0);
+    assert_eq!(usd["closing_cash"]["amount_minor"], -25_000);
+    assert_eq!(usd["first_shortfall_on"], next_day);
 }

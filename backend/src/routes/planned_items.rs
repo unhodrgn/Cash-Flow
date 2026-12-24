@@ -70,11 +70,7 @@ struct PlannedDraft<'a> {
 }
 
 impl<'a> PlannedDraft<'a> {
-    fn from_parts(req: &'a CreatePlannedItem) -> Self {
-        Self::new(req, true)
-    }
-
-    fn new(req: &'a CreatePlannedItem, active: bool) -> Self {
+    fn from_create(req: &'a CreatePlannedItem) -> Self {
         let due_day = if req.frequency == PlannedFrequency::Once {
             i16::from(req.next_on.day())
         } else {
@@ -90,7 +86,28 @@ impl<'a> PlannedDraft<'a> {
             due_day,
             next_on: req.next_on,
             ends_on: req.ends_on,
-            active,
+            active: true,
+            note: clean_note(req.note.as_deref()),
+        }
+    }
+
+    fn from_update(req: &'a UpdatePlannedItem) -> Self {
+        let due_day = if req.frequency == PlannedFrequency::Once {
+            i16::from(req.next_on.day())
+        } else {
+            req.due_day.unwrap_or_else(|| i16::from(req.next_on.day()))
+        };
+        Self {
+            name: req.name.trim(),
+            direction: req.direction,
+            amount_minor: req.amount_minor,
+            currency: &req.currency,
+            frequency: req.frequency,
+            due_day_raw: req.due_day,
+            due_day,
+            next_on: req.next_on,
+            ends_on: req.ends_on,
+            active: req.active,
             note: clean_note(req.note.as_deref()),
         }
     }
@@ -114,9 +131,16 @@ impl<'a> PlannedDraft<'a> {
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdatePlannedItem {
-    #[serde(flatten)]
-    item: CreatePlannedItem,
+    name: String,
+    direction: PlannedDirection,
+    amount_minor: i64,
+    currency: String,
+    frequency: PlannedFrequency,
+    due_day: Option<i16>,
+    next_on: Date,
+    ends_on: Option<Date>,
     active: bool,
+    note: Option<String>,
 }
 
 fn clean_note(note: Option<&str>) -> Option<&str> {
@@ -198,7 +222,7 @@ pub async fn create(
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     db::users::lock(&mut tx, user.id).await?;
 
-    let draft = PlannedDraft::from_parts(&req);
+    let draft = PlannedDraft::from_create(&req);
     validate_planned_item(&mut tx, &draft).await?;
 
     let id = db::planned_items::insert(&mut tx, user.id, &draft.to_write()).await?;
@@ -237,13 +261,10 @@ pub async fn update(
         return Err(ApiError::not_found());
     }
 
-    let draft = PlannedDraft::new(&req.item, req.active);
+    let draft = PlannedDraft::from_update(&req);
     validate_planned_item(&mut tx, &draft).await?;
 
-    let updated = db::planned_items::update(&mut tx, id, &draft.to_write()).await?;
-    if !updated {
-        return Err(ApiError::not_found());
-    }
+    db::planned_items::update(&mut tx, id, &draft.to_write()).await?;
     let item = db::planned_items::get(&mut tx, id)
         .await?
         .ok_or_else(ApiError::internal)?;

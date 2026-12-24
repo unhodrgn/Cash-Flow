@@ -89,7 +89,7 @@ test('forecast calendar: shortfall alert, same-day netting, calendar filter, and
     await page.getByLabel('Account').selectOption({ label: 'Woori' })
     await page.getByLabel('Next due date').fill(dayPlus2)
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByText('Rent', { exact: true })).toBeVisible()
+    await expect(page.getByRole('listitem').getByText('Rent', { exact: true })).toBeVisible()
 
     // Open Reports -> Forecast: shortfall alert shows -₩300,000.
     await page.getByRole('link', { name: 'Reports' }).click()

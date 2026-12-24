@@ -530,7 +530,6 @@
     "filteringDate": "正在显示 {{date}} 的项目",
     "endOfDayCash": "日终现金",
     "lowestCash": "最低现金",
-    "lowestOn": "最低于 {{date}}",
     "shortfallTitle": "预计现金不足",
     "shortfallLine": "{{currency}} 将在 {{date}} 变为负数（最低 {{amount}}）。",
     "shortfallConverted": "总计将在 {{date}} 变为负数（最低 {{amount}}）。",

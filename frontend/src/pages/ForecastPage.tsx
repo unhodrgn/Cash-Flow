@@ -44,16 +44,14 @@ function SummaryStat({
   label: string
   value: string
   sub?: string
-  tone?: 'negative' | 'positive' | 'muted'
+  tone?: 'negative' | 'positive'
 }) {
   const toneClass =
     tone === 'negative'
       ? 'text-destructive'
       : tone === 'positive'
         ? 'text-emerald-700 dark:text-emerald-400'
-        : tone === 'muted'
-          ? 'text-muted-foreground'
-          : ''
+        : ''
   return (
     <div className="flex flex-col gap-0.5 rounded-md border bg-background p-2.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -88,6 +86,31 @@ function CalendarGrid({
   const lastDayNum = Number(monthBounds.to.slice(8, 10))
   const leadingEmpty = firstDay.getUTCDay()
   const dayByIso = new Map<string, ForecastDay>(currency.days.map((d) => [d.date, d]))
+
+  // Carry end-of-day cash forward so event-free days while overdrawn stay highlighted.
+  let running = currency.opening_cash.amount_minor
+  let cursor = 0
+  while (cursor < currency.days.length && currency.days[cursor].date < monthBounds.from) {
+    running = currency.days[cursor].closing_cash.amount_minor
+    cursor += 1
+  }
+  const dayCells: {
+    dayNum: number
+    iso: string
+    inRange: boolean
+    info: ForecastDay | undefined
+    isShortfall: boolean
+  }[] = []
+  for (let dayNum = 1; dayNum <= lastDayNum; dayNum += 1) {
+    const iso = `${activeMonth}-${String(dayNum).padStart(2, '0')}`
+    const info = dayByIso.get(iso)
+    if (cursor < currency.days.length && currency.days[cursor].date === iso) {
+      running = currency.days[cursor].closing_cash.amount_minor
+      cursor += 1
+    }
+    const inRange = iso >= from && iso <= to
+    dayCells.push({ dayNum, iso, inRange, info, isShortfall: inRange && running < 0 })
+  }
 
   const weekdays = weekdayDates.map((d) =>
     new Intl.DateTimeFormat(i18n.language, { weekday: 'short', timeZone: 'UTC' }).format(d),
@@ -133,16 +156,9 @@ function CalendarGrid({
           {Array.from({ length: leadingEmpty }, (_, i) => (
             <div key={`pad-${i}`} aria-hidden="true" />
           ))}
-          {Array.from({ length: lastDayNum }, (_, i) => {
-            const dayNum = i + 1
-            const iso = `${activeMonth}-${String(dayNum).padStart(2, '0')}`
-            const inRange = iso >= from && iso <= to
-            const info = dayByIso.get(iso)
+          {dayCells.map(({ dayNum, iso, inRange, info, isShortfall }) => {
             const hasInflow = !!info?.events.some((ev) => ev.direction === 'inflow')
             const hasOutflow = !!info?.events.some((ev) => ev.direction === 'outflow')
-            const isShortfall =
-              (info && info.closing_cash.amount_minor < 0) ||
-              (!info && iso === from && currency.opening_cash.amount_minor < 0)
             const isSelected = selectedDate === iso
 
             return (

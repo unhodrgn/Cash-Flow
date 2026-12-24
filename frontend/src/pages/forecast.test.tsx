@@ -166,6 +166,9 @@ it('navigates months and filters timeline when clicking a calendar date', async 
   expect(screen.getByText('Jan 2027')).toBeTruthy()
   expect(next.disabled).toBe(true)
 
+  // Event-free day after Jan 5 shortfall stays highlighted in destructive style.
+  expect(screen.getByRole('button', { name: 'Jan 6, 2027' }).className).toContain('border-destructive')
+
   fireEvent.click(screen.getByRole('button', { name: 'Jan 5, 2027' }))
   expect(screen.getByText('Showing events on Jan 5, 2027')).toBeTruthy()
   expect(screen.getByText('Rent')).toBeTruthy()
@@ -238,6 +241,44 @@ it('creates a one-off planned item hiding anchor and end date, pauses and delete
   click('Delete')
   await waitFor(() => expect(deleted).toEqual(['p1']))
   confirm.mockRestore()
+})
+
+it('edits an active planned item and resumes a paused one', async () => {
+  const pausedItem: Schemas['PlannedCashItemView'] = {
+    ...samplePlanned,
+    id: 'p_paused',
+    name: 'Paused bonus',
+    active: false,
+  }
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'GET /api/v1/planned-items': () => json(200, [samplePlanned, pausedItem]),
+    'GET /api/v1/reports/forecast': () => json(200, sampleForecast),
+    'PUT /api/v1/planned-items/p1': (body) => json(200, { ...samplePlanned, ...(body as object) }),
+    'PUT /api/v1/planned-items/p_paused': (body) => json(200, { ...pausedItem, ...(body as object) }),
+  })
+  renderAt('/reports/forecast')
+  const [editButton] = await screen.findAllByRole('button', { name: 'Edit' })
+  fireEvent.click(editButton!)
+  type('Name', 'Main salary')
+  type('Amount', '350000')
+  click('Save')
+  await waitFor(() =>
+    expect(bodies('PUT /api/v1/planned-items/p1')[0]).toMatchObject({
+      name: 'Main salary',
+      amount_minor: 350000,
+      active: true,
+    }),
+  )
+
+  fireEvent.click(await screen.findByText('Paused items'))
+  click('Resume')
+  await waitFor(() =>
+    expect(bodies('PUT /api/v1/planned-items/p_paused')[0]).toMatchObject({
+      name: 'Paused bonus',
+      active: true,
+    }),
+  )
 })
 
 it('renders converted summary for multi-currency and switches active currency', async () => {

@@ -176,7 +176,7 @@ pub async fn forecast(
         .and_then(|rates| {
             let rate_pairs: Vec<(String, Decimal)> =
                 rates.iter().map(|r| (r.from.clone(), r.rate)).collect();
-            let totals = compute_converted_totals(proj.from, &base, &proj.currencies, &rate_pairs)?;
+            let totals = compute_converted_totals(&proj, &base, &rate_pairs)?;
             Some(ConvertedForecast {
                 opening_cash: totals.opening_cash,
                 total_inflow: totals.total_inflow,

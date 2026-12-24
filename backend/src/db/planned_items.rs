@@ -132,8 +132,8 @@ pub async fn update(
     tx: &mut PgConnection,
     id: Uuid,
     item: &PlannedItemWrite<'_>,
-) -> sqlx::Result<bool> {
-    let rows = sqlx::query!(
+) -> sqlx::Result<()> {
+    sqlx::query!(
         "UPDATE planned_cash_items
          SET name = $2,
              direction = $3,
@@ -159,9 +159,8 @@ pub async fn update(
         item.note,
     )
     .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    Ok(rows > 0)
+    .await?;
+    Ok(())
 }
 
 pub async fn delete(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<bool> {

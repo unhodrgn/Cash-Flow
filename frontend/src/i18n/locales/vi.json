@@ -530,7 +530,6 @@
     "filteringDate": "Đang lọc các khoản vào ngày {{date}}",
     "endOfDayCash": "Tiền mặt cuối ngày",
     "lowestCash": "Đáy tiền mặt",
-    "lowestOn": "Thấp nhất ngày {{date}}",
     "shortfallTitle": "Cảnh báo thiếu hụt tiền mặt",
     "shortfallLine": "{{currency}} âm vào ngày {{date}} (thấp nhất {{amount}}).",
     "shortfallConverted": "Tổng quy đổi âm vào ngày {{date}} (thấp nhất {{amount}}).",

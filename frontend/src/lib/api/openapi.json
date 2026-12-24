@@ -8714,22 +8714,62 @@
         }
       },
       "UpdatePlannedItem": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/CreatePlannedItem"
+        "type": "object",
+        "required": [
+          "name",
+          "direction",
+          "amount_minor",
+          "currency",
+          "frequency",
+          "next_on",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
           },
-          {
-            "type": "object",
-            "required": [
-              "active"
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/PlannedDirection"
+          },
+          "due_day": {
+            "type": [
+              "integer",
+              "null"
             ],
-            "properties": {
-              "active": {
-                "type": "boolean"
-              }
-            }
+            "format": "int32"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/PlannedFrequency"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
-        ]
+        },
+        "additionalProperties": false
       },
       "UpsertBudget": {
         "type": "object",

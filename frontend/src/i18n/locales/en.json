@@ -530,7 +530,6 @@
     "filteringDate": "Showing events on {{date}}",
     "endOfDayCash": "End-of-day cash",
     "lowestCash": "Lowest cash",
-    "lowestOn": "Lowest on {{date}}",
     "shortfallTitle": "Projected cash shortfall",
     "shortfallLine": "{{currency}} drops below zero on {{date}} (lowest {{amount}}).",
     "shortfallConverted": "Total drops below zero on {{date}} (lowest {{amount}}).",

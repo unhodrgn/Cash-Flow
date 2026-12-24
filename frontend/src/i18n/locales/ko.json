@@ -530,7 +530,6 @@
     "filteringDate": "{{date}} 항목 표시 중",
     "endOfDayCash": "당일 마감 현금",
     "lowestCash": "최저 현금",
-    "lowestOn": "최저일 {{date}}",
     "shortfallTitle": "현금 부족 예상",
     "shortfallLine": "{{currency}} 잔액이 {{date}}에 마이너스가 됩니다 (최저 {{amount}}).",
     "shortfallConverted": "합계가 {{date}}에 마이너스가 됩니다 (최저 {{amount}}).",
