@@ -420,6 +420,7 @@ it('imports json backup and shows imported and skipped counts', async () => {
         fx_overrides: { imported: 0, skipped: 0 },
         budgets: { imported: 0, skipped: 0 },
         recurring_bills: { imported: 0, skipped: 0 },
+        planned_cash_items: { imported: 1, skipped: 1 },
       })
     }
     return json(404, { error: { code: 'not_found', message: '' } })
@@ -428,7 +429,7 @@ it('imports json backup and shows imported and skipped counts', async () => {
   const file = new File([JSON.stringify({ version: 1 })], 'backup.json', { type: 'application/json' })
   fireEvent.change(await screen.findByLabelText('Import JSON backup'), { target: { files: [file] } })
   fireEvent.click(screen.getByRole('button', { name: 'Import' }))
-  expect(await screen.findByText('Import complete: 7 imported, 3 skipped.')).toBeTruthy()
+  expect(await screen.findByText('Import complete: 8 imported, 4 skipped.')).toBeTruthy()
   expect(bodies).toEqual([{ version: 1 }])
 })
 
