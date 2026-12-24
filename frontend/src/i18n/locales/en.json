@@ -78,6 +78,8 @@
     "system_category": "This category can't be changed",
     "has_children": "Archive its subcategories first",
     "parent_archived": "Unarchive its parent category first",
+    "bill_inactive": "Resume this bill first",
+    "bill_cycle_already_handled": "This bill cycle was already paid or skipped",
     "stale": "Couldn't load the latest numbers. These may be out of date."
   },
   "fieldErrors": {
@@ -293,6 +295,7 @@
     "noCash": "None of your accounts counts as your cash yet. Add one here:",
     "cashFlowNote": "A card purchase counts here when you pay the card, not when you buy. Money moved between your own cash accounts doesn't count. An account opened on the 1st is already in the opening cash of that month, so it can differ from the closing cash of the month before.",
     "spending": "Spending",
+    "budgets": "Budgets",
     "netWorth": "Net worth",
     "inside": "Inside {{name}}",
     "noChild": "Without subcategory",
@@ -364,5 +367,64 @@
     "controlBody": "Your data belongs to you. You can export your ledger and permanently delete your account along with all of its data from Settings.",
     "backToLogin": "Back to log in",
     "backToSettings": "Back to settings"
+  },
+  "budgets": {
+    "title": "Budgets",
+    "setBudget": "Set budget",
+    "editBudget": "Edit",
+    "clearBudget": "Clear",
+    "amount": "Monthly limit",
+    "remaining": "{{amount}} left",
+    "overBy": "Over by {{amount}}",
+    "unbudgeted": "No budget set",
+    "totalBudget": "Total budget",
+    "totalSpent": "Total spent",
+    "noBudgets": "No budgets or spending in this month",
+    "note": "Budgets compare against your own spending (card purchases on the purchase day, shared bills with your part, refunds taken off). Loans, deposits, transfers, and card payments aren't counted. Changes apply from the chosen month forward.",
+    "save": "Save budget",
+    "cancel": "Cancel"
+  },
+  "bills": {
+    "title": "Recurring bills",
+    "add": "Add bill",
+    "edit": "Edit",
+    "empty": "No recurring bills yet",
+    "upcomingTitle": "Upcoming bills",
+    "manageAll": "Manage bills",
+    "name": "Name",
+    "amount": "Amount",
+    "currency": "Currency",
+    "category": "Category",
+    "account": "Account",
+    "noAccount": "No default account",
+    "frequency": "Frequency",
+    "frequencies": {
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly"
+    },
+    "nextDueOn": "Next due date",
+    "dueDay": "Anchor day (1–31)",
+    "remindDays": "Remind days before",
+    "note": "Note",
+    "dueStates": {
+      "overdue": "Overdue",
+      "due_today": "Due today",
+      "due_soon": "Due soon",
+      "upcoming": "Upcoming",
+      "paused": "Paused"
+    },
+    "recordPayment": "Record payment",
+    "confirmPayment": "Confirm payment",
+    "skip": "Skip cycle",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pausedSection": "Paused bills",
+    "confirmDelete": "Delete this recurring bill? Past entries stay in your ledger.",
+    "lastPaid": "Last paid: {{date}}",
+    "lastSkipped": "Last skipped: {{date}}",
+    "paymentDate": "Payment date",
+    "paymentDescription": "Description"
   }
 }

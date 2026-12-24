@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 const tabs = [
   { to: '/reports', label: 'reports.cashFlow' },
   { to: '/reports/spending', label: 'reports.spending' },
+  { to: '/reports/budgets', label: 'reports.budgets' },
   { to: '/reports/net-worth', label: 'reports.netWorth' },
 ]
 

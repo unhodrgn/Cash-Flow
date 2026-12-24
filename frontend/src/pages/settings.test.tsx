@@ -192,10 +192,12 @@ it('a session that ended sends save to the login page with a message', async () 
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
 })
 
-it('settings links to privacy', async () => {
+it('settings links to privacy and bills', async () => {
   serve({ 'GET /api/v1/me': () => json(200, me) })
   renderAt('/settings')
   expect((await screen.findByRole('link', { name: 'Privacy notice' })).getAttribute('href')).toBe('/privacy')
+  expect(screen.getByRole('link', { name: 'Recurring bills' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Recurring bills' }).getAttribute('href')).toBe('/bills')
 })
 
 it('password user deletes account and clears cache', async () => {

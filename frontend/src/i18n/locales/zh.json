@@ -78,6 +78,8 @@
     "system_category": "此分类不能更改",
     "has_children": "请先归档其子分类",
     "parent_archived": "请先取消归档其上级分类",
+    "bill_inactive": "请先恢复该账单",
+    "bill_cycle_already_handled": "本期账单已记录支付或已跳过",
     "stale": "无法加载最新数据，以下数字可能不是最新的。"
   },
   "fieldErrors": {
@@ -293,6 +295,7 @@
     "noCash": "还没有计入你的现金的账户。请添加一个：",
     "cashFlowNote": "刷卡消费在还款时才计入这里，而不是消费当天。你自己的现金账户之间的转账不计入。1 日起始的账户直接计入当月的期初现金，因此可能与上个月的期末现金不同。",
     "spending": "消费",
+    "budgets": "预算",
     "netWorth": "净资产",
     "inside": "{{name}}明细",
     "noChild": "未归入子分类",
@@ -364,5 +367,64 @@
     "controlBody": "数据归你所有。你可以在设置中导出账本，并永久删除账户及其全部数据。",
     "backToLogin": "返回登录",
     "backToSettings": "返回设置"
+  },
+  "budgets": {
+    "title": "预算",
+    "setBudget": "设置预算",
+    "editBudget": "编辑",
+    "clearBudget": "清除",
+    "amount": "月度限额",
+    "remaining": "剩余 {{amount}}",
+    "overBy": "超出 {{amount}}",
+    "unbudgeted": "未设预算",
+    "totalBudget": "总预算",
+    "totalSpent": "总支出",
+    "noBudgets": "本月暂无预算或支出",
+    "note": "预算按本人实际消费计算（刷卡按消费日计入、AA 仅计本人份额、退款冲减）。借出、押金、内部转账与还卡账单不计入。修改从所选月份起向后生效。",
+    "save": "保存预算",
+    "cancel": "取消"
+  },
+  "bills": {
+    "title": "定期账单",
+    "add": "添加账单",
+    "edit": "编辑",
+    "empty": "暂无定期账单",
+    "upcomingTitle": "即将到期账单",
+    "manageAll": "管理账单",
+    "name": "名称",
+    "amount": "金额",
+    "currency": "货币",
+    "category": "分类",
+    "account": "账户",
+    "noAccount": "不设默认账户",
+    "frequency": "周期",
+    "frequencies": {
+      "weekly": "每周",
+      "monthly": "每月",
+      "quarterly": "每季度",
+      "yearly": "每年"
+    },
+    "nextDueOn": "下次到期日",
+    "dueDay": "固定日 (1–31)",
+    "remindDays": "提前提醒天数",
+    "note": "备注",
+    "dueStates": {
+      "overdue": "已逾期",
+      "due_today": "今日到期",
+      "due_soon": "即将到期",
+      "upcoming": "未到期",
+      "paused": "已暂停"
+    },
+    "recordPayment": "记录付款",
+    "confirmPayment": "确认付款",
+    "skip": "跳过本期",
+    "pause": "暂停",
+    "resume": "恢复",
+    "pausedSection": "已暂停账单",
+    "confirmDelete": "删除此定期账单？已记录的历史账目将保留。",
+    "lastPaid": "上次已付：{{date}}",
+    "lastSkipped": "上次跳过：{{date}}",
+    "paymentDate": "付款日期",
+    "paymentDescription": "说明"
   }
 }

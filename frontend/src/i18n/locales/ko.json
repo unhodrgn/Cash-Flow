@@ -78,6 +78,8 @@
     "system_category": "변경할 수 없는 카테고리입니다",
     "has_children": "하위 카테고리를 먼저 보관하세요",
     "parent_archived": "상위 카테고리의 보관을 먼저 해제하세요",
+    "bill_inactive": "먼저 이 청구서를 다시 활성화하세요",
+    "bill_cycle_already_handled": "이번 주기는 이미 납부 또는 건너뛰기 처리되었습니다",
     "stale": "최신 금액을 불러오지 못했습니다. 아래 금액은 최신이 아닐 수 있습니다."
   },
   "fieldErrors": {
@@ -293,6 +295,7 @@
     "noCash": "내 현금에 포함된 계좌가 아직 없습니다. 계좌를 추가하세요:",
     "cashFlowNote": "카드로 산 것은 구매한 날이 아니라 카드 대금을 낼 때 여기에 포함됩니다. 내 현금 계좌 사이의 이체는 포함되지 않습니다. 1일에 시작한 계좌는 그달의 기초 현금에 바로 포함되므로, 이전 달의 기말 현금과 다를 수 있습니다.",
     "spending": "소비",
+    "budgets": "예산",
     "netWorth": "순자산",
     "inside": "{{name}} 자세히",
     "noChild": "하위 카테고리 없음",
@@ -364,5 +367,64 @@
     "controlBody": "데이터는 사용자의 소유입니다. 설정에서 가계부를 내보내거나 계정과 모든 데이터를 영구적으로 삭제할 수 있습니다.",
     "backToLogin": "로그인으로 돌아가기",
     "backToSettings": "설정으로 돌아가기"
+  },
+  "budgets": {
+    "title": "예산",
+    "setBudget": "예산 설정",
+    "editBudget": "수정",
+    "clearBudget": "해제",
+    "amount": "월 예산",
+    "remaining": "{{amount}} 남음",
+    "overBy": "{{amount}} 초과",
+    "unbudgeted": "예산 미설정",
+    "totalBudget": "총 예산",
+    "totalSpent": "총 지출",
+    "noBudgets": "이 달에는 예산이나 지출이 없습니다",
+    "note": "예산은 본인 소비와 비교합니다(카드 구매일 기준, 공동 결제 본인 몫, 환불 차감). 대여, 보증금, 이체, 카드 대금 납부는 제외됩니다. 변경 사항은 선택한 달부터 이후에 적용됩니다.",
+    "save": "예산 저장",
+    "cancel": "취소"
+  },
+  "bills": {
+    "title": "정기 청구서",
+    "add": "청구서 추가",
+    "edit": "수정",
+    "empty": "등록된 정기 청구서가 없습니다",
+    "upcomingTitle": "다가오는 청구서",
+    "manageAll": "청구서 관리",
+    "name": "이름",
+    "amount": "금액",
+    "currency": "통화",
+    "category": "카테고리",
+    "account": "계좌",
+    "noAccount": "기본 계좌 없음",
+    "frequency": "주기",
+    "frequencies": {
+      "weekly": "매주",
+      "monthly": "매월",
+      "quarterly": "분기별",
+      "yearly": "매년"
+    },
+    "nextDueOn": "다음 납부일",
+    "dueDay": "기준일 (1–31)",
+    "remindDays": "사전 알림 일수",
+    "note": "메모",
+    "dueStates": {
+      "overdue": "연체",
+      "due_today": "오늘 납부",
+      "due_soon": "납부 임박",
+      "upcoming": "예정",
+      "paused": "일시정지"
+    },
+    "recordPayment": "납부 기록",
+    "confirmPayment": "납부 확인",
+    "skip": "이번 주기 건너뛰기",
+    "pause": "일시정지",
+    "resume": "재개",
+    "pausedSection": "일시정지된 청구서",
+    "confirmDelete": "이 정기 청구서를 삭제할까요? 기존 거래 내역은 그대로 유지됩니다.",
+    "lastPaid": "최근 납부: {{date}}",
+    "lastSkipped": "최근 건너뜀: {{date}}",
+    "paymentDate": "납부일",
+    "paymentDescription": "설명"
   }
 }

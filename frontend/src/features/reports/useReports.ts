@@ -5,12 +5,13 @@ import { loaded, loading } from '@/features/ledger/useLedger'
 import { api } from '@/lib/api/client'
 import { addMonths, rangeOf } from './months'
 
-/** The month in the address, the running one if there is none or it is no month up to now. */
-export function useMonth(today: string) {
+/** The month in the address, the running one if there is none or it is outside range. */
+export function useMonth(today: string, allowFuture = false) {
   const [params, setParams] = useSearchParams()
   const current = today.slice(0, 7)
   const asked = params.get('month') ?? ''
-  const month = /^[12]\d{3}-(0[1-9]|1[0-2])$/.test(asked) && asked < current ? asked : current
+  const valid = /^[12]\d{3}-(0[1-9]|1[0-2])$/.test(asked)
+  const month = valid && (allowFuture || asked < current) ? asked : current
   return { month, current, go: (n: number) => setParams({ month: addMonths(month, n) }) }
 }
 

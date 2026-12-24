@@ -78,6 +78,8 @@
     "system_category": "Không thể thay đổi danh mục này",
     "has_children": "Hãy lưu trữ các danh mục con trước",
     "parent_archived": "Hãy bỏ lưu trữ danh mục cha trước",
+    "bill_inactive": "Hãy bật lại hóa đơn này trước",
+    "bill_cycle_already_handled": "Kỳ hóa đơn này đã được ghi nhận hoặc bỏ qua",
     "stale": "Không tải được số liệu mới nhất. Số liệu dưới đây có thể đã cũ."
   },
   "fieldErrors": {
@@ -293,6 +295,7 @@
     "noCash": "Chưa có tài khoản nào được tính vào tiền mặt của bạn. Hãy thêm một tài khoản:",
     "cashFlowNote": "Khoản mua bằng thẻ được tính ở đây khi bạn trả nợ thẻ, không phải khi mua. Tiền chuyển giữa các tài khoản tiền mặt của bạn không được tính. Tài khoản mở vào ngày 1 được tính luôn vào tiền mặt đầu kỳ của tháng đó, nên số này có thể khác tiền mặt cuối kỳ của tháng trước.",
     "spending": "Chi tiêu",
+    "budgets": "Ngân sách",
     "netWorth": "Tài sản ròng",
     "inside": "Chi tiết: {{name}}",
     "noChild": "Không thuộc danh mục con",
@@ -364,5 +367,64 @@
     "controlBody": "Dữ liệu thuộc về bạn. Bạn có thể xuất sổ thu chi và xóa vĩnh viễn tài khoản cùng toàn bộ dữ liệu trong phần Cài đặt.",
     "backToLogin": "Quay lại đăng nhập",
     "backToSettings": "Quay lại cài đặt"
+  },
+  "budgets": {
+    "title": "Ngân sách",
+    "setBudget": "Đặt ngân sách",
+    "editBudget": "Sửa",
+    "clearBudget": "Xóa mức",
+    "amount": "Hạn mức tháng",
+    "remaining": "Còn lại {{amount}}",
+    "overBy": "Vượt {{amount}}",
+    "unbudgeted": "Chưa đặt ngân sách",
+    "totalBudget": "Tổng ngân sách",
+    "totalSpent": "Tổng đã chi",
+    "noBudgets": "Chưa có ngân sách hoặc chi tiêu trong tháng này",
+    "note": "Ngân sách đối chiếu với chi tiêu của chính bạn (mua bằng thẻ tính ngày mua, chia bill chỉ tính phần mình, trừ hoàn tiền). Cho vay, tiền cọc, chuyển khoản và trả gốc thẻ không tính. Thay đổi áp dụng từ tháng đang chọn trở đi.",
+    "save": "Lưu ngân sách",
+    "cancel": "Hủy"
+  },
+  "bills": {
+    "title": "Hóa đơn định kỳ",
+    "add": "Thêm hóa đơn",
+    "edit": "Sửa",
+    "empty": "Chưa có hóa đơn định kỳ nào",
+    "upcomingTitle": "Hóa đơn sắp đến hạn",
+    "manageAll": "Quản lý hóa đơn",
+    "name": "Tên",
+    "amount": "Số tiền",
+    "currency": "Tiền tệ",
+    "category": "Danh mục",
+    "account": "Tài khoản",
+    "noAccount": "Không chọn mặc định",
+    "frequency": "Chu kỳ",
+    "frequencies": {
+      "weekly": "Hằng tuần",
+      "monthly": "Hằng tháng",
+      "quarterly": "Hằng quý",
+      "yearly": "Hằng năm"
+    },
+    "nextDueOn": "Ngày đến hạn tiếp theo",
+    "dueDay": "Ngày cố định (1–31)",
+    "remindDays": "Nhắc trước (ngày)",
+    "note": "Ghi chú",
+    "dueStates": {
+      "overdue": "Quá hạn",
+      "due_today": "Đến hạn hôm nay",
+      "due_soon": "Sắp đến hạn",
+      "upcoming": "Chưa đến hạn",
+      "paused": "Tạm dừng"
+    },
+    "recordPayment": "Ghi nhận đã trả",
+    "confirmPayment": "Xác nhận thanh toán",
+    "skip": "Bỏ qua kỳ",
+    "pause": "Tạm dừng",
+    "resume": "Bật lại",
+    "pausedSection": "Hóa đơn đang tạm dừng",
+    "confirmDelete": "Xóa hóa đơn định kỳ này? Các giao dịch đã ghi nhận vẫn giữ nguyên.",
+    "lastPaid": "Đã trả gần nhất: {{date}}",
+    "lastSkipped": "Đã bỏ qua gần nhất: {{date}}",
+    "paymentDate": "Ngày thanh toán",
+    "paymentDescription": "Mô tả"
   }
 }

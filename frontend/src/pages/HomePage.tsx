@@ -8,6 +8,7 @@ import { EntryForm } from '@/features/ledger/EntryForm'
 import { EntryList } from '@/features/ledger/EntryList'
 import { formatMoney } from '@/features/ledger/money'
 import { useAccounts, useEntries, useToConfirm } from '@/features/ledger/useLedger'
+import { useBills } from '@/features/planning/usePlanning'
 import type { components } from '@/lib/api/schema'
 
 type Schemas = components['schemas']
@@ -62,6 +63,32 @@ function ToConfirm() {
   )
 }
 
+/** Active bills overdue or due soon. */
+function UpcomingBills() {
+  const { t, i18n } = useTranslation()
+  const { data } = useBills()
+  const upcoming = data?.filter((b) => b.active && (b.due_state === 'overdue' || b.due_state === 'due_today' || b.due_state === 'due_soon')).slice(0, 3) ?? []
+  if (upcoming.length === 0) return null
+  return (
+    <section aria-labelledby="upcoming-bills" className="w-full max-w-sm">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 id="upcoming-bills" className="font-medium">{t('bills.upcomingTitle')}</h2>
+        <Link to="/bills" className="text-sm underline">{t('bills.manageAll')}</Link>
+      </div>
+      <ul className="divide-y text-sm">
+        {upcoming.map((bill) => (
+          <li key={bill.id} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="min-w-0 wrap-anywhere">
+              {bill.name} · {t(`bills.dueStates.${bill.due_state}`)}
+            </span>
+            <span className="shrink-0 tabular-nums">{formatMoney(bill.amount, i18n.language)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export default function HomePage() {
   const { t } = useTranslation()
   const { data: me } = useMe()
@@ -83,6 +110,7 @@ export default function HomePage() {
       {accounts && (isError || (entries.isError && entries.data)) && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
       {accounts && <Cash me={me} accounts={accounts} />}
       <ToConfirm />
+      <UpcomingBills />
       {!!entries.data?.pages[0].items.length && (
         <section>
           <h2 className="font-medium">{t('entry.list')}</h2>

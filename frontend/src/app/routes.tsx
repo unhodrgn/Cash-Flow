@@ -2,6 +2,8 @@ import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import AccountPage from '@/pages/AccountPage'
 import AccountsPage from '@/pages/AccountsPage'
+import BillsPage from '@/pages/BillsPage'
+import BudgetsPage from '@/pages/BudgetsPage'
 import CashFlowPage from '@/pages/CashFlowPage'
 import CategoriesPage from '@/pages/CategoriesPage'
 import EntriesPage from '@/pages/EntriesPage'
@@ -120,6 +122,22 @@ export const routes = [
         element: (
           <RequireAuth>
             <CashFlowPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'bills',
+        element: (
+          <RequireAuth>
+            <BillsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'reports/budgets',
+        element: (
+          <RequireAuth>
+            <BudgetsPage />
           </RequireAuth>
         ),
       },

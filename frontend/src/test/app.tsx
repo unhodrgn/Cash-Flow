@@ -52,6 +52,7 @@ const emptyLedger: Record<string, Handler> = {
   'GET /api/v1/categories': () => json(200, []),
   'GET /api/v1/entries': () => json(200, { items: [] }),
   'GET /api/v1/entries/to-confirm': () => json(200, { count: 0, amounts: [] }),
+  'GET /api/v1/bills': () => json(200, []),
 }
 
 /** Answers "METHOD /path" with its handler. Without one, the ledger is empty and anything else is a 404. */
