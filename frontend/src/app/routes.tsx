@@ -13,6 +13,7 @@ import LoginPage from '@/pages/LoginPage'
 import NetWorthPage from '@/pages/NetWorthPage'
 import NewEntryPage from '@/pages/NewEntryPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import NotificationsPage from '@/pages/NotificationsPage'
 import PeoplePage from '@/pages/PeoplePage'
 import PersonPage from '@/pages/PersonPage'
 import PrivacyPage from '@/pages/PrivacyPage'
@@ -37,6 +38,14 @@ export const routes = [
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
       { path: 'privacy', element: <PrivacyPage /> },
+      {
+        path: 'notifications',
+        element: (
+          <RequireAuth>
+            <NotificationsPage />
+          </RequireAuth>
+        ),
+      },
       {
         path: 'settings',
         element: (

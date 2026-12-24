@@ -18,6 +18,8 @@
     "timezone": "Time zone",
     "save": "Save",
     "saved": "Saved",
+    "dailyReminder": "Daily spending reminder",
+    "dailyReminderHour": "Reminder time",
     "linkedLogins": "Linked logins",
     "link": "Link",
     "linked": "Linked",
@@ -426,5 +428,18 @@
     "lastSkipped": "Last skipped: {{date}}",
     "paymentDate": "Payment date",
     "paymentDescription": "Description"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "bellUnread": "Notifications ({{count}} unread)",
+    "markAllRead": "Mark all as read",
+    "empty": "You're all caught up",
+    "reminderSettingsLink": "Reminder settings",
+    "billDueToday": "\"{{name}}\" ({{amount}}) is due today",
+    "billDueSoon": "\"{{name}}\" ({{amount}}) is due in {{days}} days ({{date}})",
+    "billOverdue": "\"{{name}}\" ({{amount}}) was due on {{date}}",
+    "budgetWarning": "{{category}} reached {{percent}}% of your {{month}} budget ({{spent}} / {{budget}})",
+    "budgetExceeded": "{{category}} is over your {{month}} budget by {{over}} ({{spent}} / {{budget}})",
+    "dailyReminder": "Don't forget to log your spending for {{date}}"
   }
 }

@@ -113,6 +113,40 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   await expect(page.getByText('Woori')).toBeVisible()
   await expect(page.getByText('Alipay')).toBeVisible()
 
+  // 10b. Set a monthly budget on Living costs (9,500 / 10,000 = 95% -> triggers budget_warning).
+  await page.getByRole('link', { name: 'Budgets' }).click()
+  await page.getByLabel('Category').selectOption('living')
+  await page.getByLabel('Monthly limit').fill('10000')
+  await page.getByRole('button', { name: 'Save budget' }).click()
+  await expect(page.getByText('95%').first()).toBeVisible()
+  await expect(page.getByTestId('unread-badge')).toHaveText('1')
+
+  // Open notifications, confirm budget warning, click to mark read and navigate to budgets.
+  await page.getByRole('link', { name: /Notifications \(1 unread\)/ }).click()
+  await expect(page.getByText(/Living costs reached 95%/)).toBeVisible()
+  await page.getByText(/Living costs reached 95%/).click()
+  await expect(page).toHaveURL(/\/reports\/budgets\?month=/)
+  await expect(page.getByTestId('unread-badge')).toBeHidden()
+
+  // 10c. Create a recurring bill due today and record payment (Woori drops by 30,000).
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: 'Recurring bills' }).click()
+  await page.getByRole('button', { name: 'Add bill' }).click()
+  await page.getByLabel('Name').fill('Phone')
+  await page.getByLabel('Amount').fill('30000')
+  await page.getByLabel('Category').selectOption('telecom')
+  await page.getByLabel('Account').selectOption({ label: 'Woori' })
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Phone', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Record payment' }).click()
+  await page.getByRole('button', { name: 'Confirm payment' }).click()
+  await expect(page.getByText(/Last paid:/)).toBeVisible()
+
+  // Verify Net Worth reflects the 30,000 bill payment.
+  await page.getByRole('link', { name: 'Reports' }).click()
+  await page.getByRole('link', { name: 'Net worth' }).click()
+  await expect(page.getByRole('row', { name: /Net worth/ }).first()).toContainText('₩1,340,500')
+
   // 11. Export JSON backup and re-import idempotently.
   await page.getByRole('link', { name: 'Settings' }).click()
   const downloadPromise = page.waitForEvent('download')
@@ -124,13 +158,19 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   const backup = JSON.parse(readFileSync(backupPath, 'utf8')) as {
     version: number
     fx_rates?: unknown
+    notifications?: unknown
     accounts: unknown[]
     entries: unknown[]
+    budgets: unknown[]
+    recurring_bills: unknown[]
   }
   expect(backup.version).toBe(1)
   expect(backup.fx_rates).toBeUndefined()
+  expect(backup.notifications).toBeUndefined()
   expect(backup.accounts.length).toBeGreaterThanOrEqual(2)
-  expect(backup.entries.length).toBeGreaterThanOrEqual(2)
+  expect(backup.entries.length).toBeGreaterThanOrEqual(3)
+  expect(backup.budgets.length).toBeGreaterThanOrEqual(1)
+  expect(backup.recurring_bills.length).toBeGreaterThanOrEqual(1)
 
   await page.getByLabel('Import JSON backup').setInputFiles(backupPath)
   await page.getByRole('button', { name: 'Import', exact: true }).click()
@@ -139,7 +179,7 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   // Reports are unchanged after re-import.
   await page.getByRole('link', { name: 'Reports' }).click()
   await page.getByRole('link', { name: 'Net worth' }).click()
-  await expect(page.getByRole('row', { name: /Net worth/ }).first()).toContainText('₩1,370,500')
+  await expect(page.getByRole('row', { name: /Net worth/ }).first()).toContainText('₩1,340,500')
 
   // 12. Delete account and verify sign-in fails afterwards.
   await page.getByRole('link', { name: 'Settings' }).click()

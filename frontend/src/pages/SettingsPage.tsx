@@ -35,7 +35,13 @@ function Notice() {
 }
 
 // The form remounts whenever these change, so it always shows the saved profile.
-const formKey = (me: Me) => [me.display_name, me.locale, me.base_currency, me.timezone].join('|')
+const formKey = (me: Me) =>
+  [me.display_name, me.locale, me.base_currency, me.timezone, me.daily_reminder_enabled, me.daily_reminder_hour].join('|')
+
+const hours = Array.from({ length: 24 }, (_, h) => ({
+  value: String(h),
+  label: `${String(h).padStart(2, '0')}:00`,
+}))
 
 // The saved key lives in the page: saving changes `me`, which remounts the form. A later change
 // (e.g. the header's language switch) gives a new key, which hides "Saved".
@@ -47,6 +53,8 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
   const [locale, setLocale] = useState(me.locale)
   const [currency, setCurrency] = useState(me.base_currency)
   const [timezone, setTimezone] = useState(me.timezone)
+  const [dailyReminderEnabled, setDailyReminderEnabled] = useState(me.daily_reminder_enabled)
+  const [dailyReminderHour, setDailyReminderHour] = useState(String(me.daily_reminder_hour))
   const [error, setError] = useState<string>()
   const [fields, setFields] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -62,7 +70,14 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
     setFields({})
     try {
       const { data, error } = await api.PATCH('/api/v1/me', {
-        body: { display_name: name, locale, base_currency: currency, timezone },
+        body: {
+          display_name: name,
+          locale,
+          base_currency: currency,
+          timezone,
+          daily_reminder_enabled: dailyReminderEnabled,
+          daily_reminder_hour: Number(dailyReminderHour),
+        },
       })
       if (data) {
         queryClient.setQueryData(['me'], data)
@@ -86,6 +101,24 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
       <SelectField error={fields.locale} label={t('settings.language')} value={locale} onChange={(e) => setLocale(e.target.value)} options={locales.map((l) => ({ value: l, label: localeNames[l] }))} />
       <SelectField error={fields.base_currency} label={t('settings.baseCurrency')} value={currency} onChange={(e) => setCurrency(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} />
       <SelectField error={fields.timezone} label={t('settings.timezone')} value={timezone} onChange={(e) => setTimezone(e.target.value)} options={zones.map((z) => ({ value: z, label: z }))} />
+      <label htmlFor="daily-reminder-enabled" className="flex items-center gap-2 text-sm">
+        <input
+          id="daily-reminder-enabled"
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={dailyReminderEnabled}
+          onChange={(e) => setDailyReminderEnabled(e.target.checked)}
+        />
+        <span>{t('settings.dailyReminder')}</span>
+      </label>
+      <SelectField
+        error={fields.daily_reminder_hour}
+        label={t('settings.dailyReminderHour')}
+        value={dailyReminderHour}
+        disabled={!dailyReminderEnabled}
+        onChange={(e) => setDailyReminderHour(e.target.value)}
+        options={hours}
+      />
       {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
       {saved && <p role="status" className="text-sm">{t('settings.saved')}</p>}
       <Button type="submit" disabled={busy}>{t('settings.save')}</Button>

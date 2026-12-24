@@ -18,6 +18,8 @@
     "timezone": "시간대",
     "save": "저장",
     "saved": "저장되었습니다",
+    "dailyReminder": "매일 지출 기록 알림",
+    "dailyReminderHour": "알림 시간",
     "linkedLogins": "연결된 로그인",
     "link": "연결",
     "linked": "연결됨",
@@ -426,5 +428,18 @@
     "lastSkipped": "최근 건너뜀: {{date}}",
     "paymentDate": "납부일",
     "paymentDescription": "설명"
+  },
+  "notifications": {
+    "title": "알림",
+    "bellUnread": "알림 (읽지 않음 {{count}}개)",
+    "markAllRead": "모두 읽음으로 표시",
+    "empty": "새 알림이 없습니다",
+    "reminderSettingsLink": "알림 설정",
+    "billDueToday": "\"{{name}}\" ({{amount}}) 납부일이 오늘입니다",
+    "billDueSoon": "\"{{name}}\" ({{amount}}) 납부일까지 {{days}}일 남았습니다 ({{date}})",
+    "billOverdue": "\"{{name}}\" ({{amount}}) 납부일({{date}})이 지났습니다",
+    "budgetWarning": "{{category}} {{month}} 예산의 {{percent}}%를 사용했습니다 ({{spent}} / {{budget}})",
+    "budgetExceeded": "{{category}} {{month}} 예산을 {{over}} 초과했습니다 ({{spent}} / {{budget}})",
+    "dailyReminder": "{{date}} 지출을 기록하는 것을 잊지 마세요"
   }
 }

@@ -18,6 +18,8 @@
     "timezone": "Múi giờ",
     "save": "Lưu",
     "saved": "Đã lưu",
+    "dailyReminder": "Nhắc ghi chép chi tiêu hằng ngày",
+    "dailyReminderHour": "Giờ nhắc",
     "linkedLogins": "Đăng nhập đã liên kết",
     "link": "Liên kết",
     "linked": "Đã liên kết",
@@ -426,5 +428,18 @@
     "lastSkipped": "Đã bỏ qua gần nhất: {{date}}",
     "paymentDate": "Ngày thanh toán",
     "paymentDescription": "Mô tả"
+  },
+  "notifications": {
+    "title": "Thông báo",
+    "bellUnread": "Thông báo ({{count}} chưa đọc)",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "empty": "Không có thông báo mới",
+    "reminderSettingsLink": "Cài đặt nhắc nhở",
+    "billDueToday": "\"{{name}}\" ({{amount}}) đến hạn hôm nay",
+    "billDueSoon": "\"{{name}}\" ({{amount}}) sẽ đến hạn sau {{days}} ngày ({{date}})",
+    "billOverdue": "\"{{name}}\" ({{amount}}) đã quá hạn từ {{date}}",
+    "budgetWarning": "{{category}} đã đạt {{percent}}% ngân sách tháng {{month}} ({{spent}} / {{budget}})",
+    "budgetExceeded": "{{category}} đã vượt ngân sách tháng {{month}} thêm {{over}} ({{spent}} / {{budget}})",
+    "dailyReminder": "Đừng quên ghi lại chi tiêu ngày {{date}}"
   }
 }

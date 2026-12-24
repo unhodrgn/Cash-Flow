@@ -18,6 +18,8 @@
     "timezone": "时区",
     "save": "保存",
     "saved": "已保存",
+    "dailyReminder": "每日记账提醒",
+    "dailyReminderHour": "提醒时间",
     "linkedLogins": "已关联的登录方式",
     "link": "关联",
     "linked": "已关联",
@@ -426,5 +428,18 @@
     "lastSkipped": "上次跳过：{{date}}",
     "paymentDate": "付款日期",
     "paymentDescription": "说明"
+  },
+  "notifications": {
+    "title": "通知",
+    "bellUnread": "通知（{{count}} 条未读）",
+    "markAllRead": "全部标记为已读",
+    "empty": "暂无新通知",
+    "reminderSettingsLink": "提醒设置",
+    "billDueToday": "“{{name}}”（{{amount}}）今日到期",
+    "billDueSoon": "“{{name}}”（{{amount}}）将在 {{days}} 天后到期（{{date}}）",
+    "billOverdue": "“{{name}}”（{{amount}}）已于 {{date}} 逾期",
+    "budgetWarning": "{{category}} {{month}} 预算已使用 {{percent}}%（{{spent}} / {{budget}}）",
+    "budgetExceeded": "{{category}} {{month}} 预算已超出 {{over}}（{{spent}} / {{budget}}）",
+    "dailyReminder": "别忘了记录 {{date}} 的支出"
   }
 }

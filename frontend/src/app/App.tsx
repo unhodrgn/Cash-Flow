@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useMe } from '@/features/auth/useMe'
+import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { api, onUnauthenticated } from '@/lib/api/client'
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { ThemeToggle } from '@/theme/ThemeToggle'
@@ -65,6 +66,7 @@ export default function App() {
           </Link>
           <div className="flex flex-wrap items-center justify-end sm:gap-1">
             <ThemeToggle />
+            <NotificationBell />
             <SettingsLink />
             <LogoutButton />
             <LanguageSwitcher />

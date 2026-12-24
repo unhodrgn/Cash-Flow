@@ -57,7 +57,41 @@ it('saves settings with one patch', async () => {
   fireEvent.change(await screen.findByLabelText('Base currency'), { target: { value: 'VND' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByText('Saved')).toBeTruthy()
-  expect(bodies).toEqual([{ display_name: 'Minh', locale: 'en', base_currency: 'VND', timezone: 'Asia/Seoul' }])
+  expect(bodies).toEqual([{
+    display_name: 'Minh',
+    locale: 'en',
+    base_currency: 'VND',
+    timezone: 'Asia/Seoul',
+    daily_reminder_enabled: false,
+    daily_reminder_hour: 20,
+  }])
+})
+
+it('saves daily reminder toggle and hour', async () => {
+  const bodies: unknown[] = []
+  fetchMock.mockImplementation(async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname}`
+    if (key === 'PATCH /api/v1/me') {
+      const body = await req.json()
+      bodies.push(body)
+      return json(200, { ...me, ...body })
+    }
+    if (key === 'GET /api/v1/me') return json(200, me)
+    return json(404, { error: { code: 'not_found', message: '' } })
+  })
+  renderAt('/settings')
+  fireEvent.click(await screen.findByLabelText('Daily spending reminder'))
+  fireEvent.change(screen.getByLabelText('Reminder time'), { target: { value: '21' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Saved')).toBeTruthy()
+  expect(bodies).toEqual([{
+    display_name: 'Minh',
+    locale: 'en',
+    base_currency: 'KRW',
+    timezone: 'Asia/Seoul',
+    daily_reminder_enabled: true,
+    daily_reminder_hour: 21,
+  }])
 })
 
 it('shows field errors from a 422', async () => {
