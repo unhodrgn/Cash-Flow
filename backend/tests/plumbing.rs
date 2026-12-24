@@ -33,6 +33,7 @@ fn state() -> AppState {
         trust_proxy: false,
         google: None,
         kakao: None,
+        ai: None,
     };
     AppState {
         pool,

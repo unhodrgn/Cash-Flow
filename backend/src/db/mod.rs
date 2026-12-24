@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod ai_usage;
 pub mod audit;
 pub mod bills;
 pub mod budgets;

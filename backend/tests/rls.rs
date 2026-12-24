@@ -225,6 +225,7 @@ async fn every_user_owned_table_has_rls(pool: PgPool) {
         user_tables(&mut tx).await,
         [
             "accounts",
+            "ai_usage",
             "audit_log",
             "bill_occurrences",
             "budgets",

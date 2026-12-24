@@ -164,6 +164,11 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("INSERT INTO ai_usage (user_id, usage_date, count) VALUES ($1, '2026-03-01', 3)")
+        .bind(a_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Second session, OAuth identity, and an invite created by A.
     sqlx::query(
@@ -231,6 +236,11 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("INSERT INTO ai_usage (user_id, usage_date, count) VALUES ($1, '2026-03-01', 2)")
+        .bind(b_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Delete A.
     let (status, headers, _) = delete_me(
@@ -261,6 +271,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
         "recurring_bills",
         "bill_occurrences",
         "notifications",
+        "ai_usage",
     ] {
         assert_eq!(count_for_user(&pool, table, a_id).await, 0, "{table}");
     }
@@ -285,6 +296,7 @@ async fn deletes_user_with_full_ledger_and_audit_log(pool: PgPool) {
     assert_eq!(count_for_user(&pool, "recurring_bills", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "bill_occurrences", b_id).await, 1);
     assert_eq!(count_for_user(&pool, "notifications", b_id).await, 1);
+    assert_eq!(count_for_user(&pool, "ai_usage", b_id).await, 1);
     assert_eq!(b.get("/api/v1/me").await["email"], "b@x.com");
     assert_eq!(b.balance(&b_bank).await, -12_000);
 }
@@ -485,6 +497,11 @@ async fn rls_isolates_planning_tables_and_enforces_bill_account_fk(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("INSERT INTO ai_usage (user_id, usage_date, count) VALUES ($1, '2026-03-01', 1)")
+        .bind(a_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // User B sees 0 of user A's rows through cashflow_app + RLS.
     let mut tx = db::user_tx(&state.pool, b_id).await.unwrap();
@@ -493,6 +510,7 @@ async fn rls_isolates_planning_tables_and_enforces_bill_account_fk(pool: PgPool)
         "recurring_bills",
         "bill_occurrences",
         "notifications",
+        "ai_usage",
     ] {
         let visible: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
@@ -510,6 +528,8 @@ async fn rls_isolates_planning_tables_and_enforces_bill_account_fk(pool: PgPool)
          VALUES ($1, 'X', 'rent', NULL, 100, 'KRW', 'monthly', 1, '2026-04-01')",
         "INSERT INTO notifications (user_id, kind, dedupe_key, payload)
          VALUES ($1, 'daily_reminder', 'daily_reminder:2026-03-02', '{}'::jsonb)",
+        "INSERT INTO ai_usage (user_id, usage_date, count)
+         VALUES ($1, '2026-03-02', 1)",
     ] {
         let mut wtx = db::user_tx(&state.pool, b_id).await.unwrap();
         let err = sqlx::query(query)

@@ -48,6 +48,7 @@ pub async fn state(owner: &PgPool) -> AppState {
             trust_proxy: false,
             google: None,
             kakao: None,
+            ai: None,
         }),
         rate_limiter: Arc::new(RateLimiter::default()),
         http: reqwest::Client::new(),

@@ -13,6 +13,27 @@ pub struct Config {
     /// `None` when the client id is empty: the provider is disabled.
     pub google: Option<ProviderConfig>,
     pub kakao: Option<ProviderConfig>,
+    /// `None` when `AI_API_KEY` is empty: natural-language entry uses the local parser only.
+    pub ai: Option<AiConfig>,
+}
+
+#[derive(Clone)]
+pub struct AiConfig {
+    pub api_url: String,
+    pub api_key: String,
+    pub model: String,
+    pub daily_limit: i32,
+}
+
+impl fmt::Debug for AiConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AiConfig")
+            .field("api_url", &self.api_url)
+            .field("api_key", &"<redacted>")
+            .field("model", &self.model)
+            .field("daily_limit", &self.daily_limit)
+            .finish()
+    }
 }
 
 #[derive(Clone)]
@@ -50,6 +71,7 @@ impl fmt::Debug for Config {
             .field("trust_proxy", &self.trust_proxy)
             .field("google", &self.google)
             .field("kakao", &self.kakao)
+            .field("ai", &self.ai)
             .finish()
     }
 }
@@ -89,6 +111,12 @@ impl Config {
             "https://kapi.kakao.com/v2/user/me",
             &["profile_nickname", "account_email"],
         );
+        let ai = ai_config(
+            &env_or("AI_API_KEY", ""),
+            &env_or("AI_API_URL", DEFAULT_AI_API_URL),
+            &env_or("AI_MODEL", DEFAULT_AI_MODEL),
+            &env_or("AI_DAILY_LIMIT", "30"),
+        )?;
         Ok(Config {
             database_url,
             app_database_url,
@@ -97,8 +125,69 @@ impl Config {
             trust_proxy,
             google,
             kakao,
+            ai,
         })
     }
+}
+
+const DEFAULT_AI_API_URL: &str =
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const DEFAULT_AI_MODEL: &str = "gemini-2.5-flash-lite";
+
+fn check_ai_url(url: &str) -> Result<(), &'static str> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .ok_or("must start with http:// or https://")?;
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() || url.contains(char::is_whitespace) {
+        return Err("must have a non-empty host and no whitespace");
+    }
+    HeaderValue::from_str(url).map_err(|_| "contains invalid header characters")?;
+    Ok(())
+}
+
+fn ai_config(
+    raw_key: &str,
+    raw_url: &str,
+    raw_model: &str,
+    raw_limit: &str,
+) -> Result<Option<AiConfig>, ConfigError> {
+    let api_key = raw_key.trim();
+    if api_key.is_empty() {
+        return Ok(None);
+    }
+    let api_url = if raw_url.trim().is_empty() {
+        DEFAULT_AI_API_URL
+    } else {
+        raw_url.trim()
+    };
+    check_ai_url(api_url).map_err(|e| ConfigError::Invalid("AI_API_URL", e.into()))?;
+    let model = if raw_model.trim().is_empty() {
+        DEFAULT_AI_MODEL
+    } else {
+        raw_model.trim()
+    };
+    let daily_limit: i32 = if raw_limit.trim().is_empty() {
+        30
+    } else {
+        raw_limit
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::Invalid("AI_DAILY_LIMIT", "must be an integer".into()))?
+    };
+    if !(1..=1000).contains(&daily_limit) {
+        return Err(ConfigError::Invalid(
+            "AI_DAILY_LIMIT",
+            "must be between 1 and 1000".into(),
+        ));
+    }
+    Ok(Some(AiConfig {
+        api_url: api_url.into(),
+        api_key: api_key.into(),
+        model: model.into(),
+        daily_limit,
+    }))
 }
 
 /// CORS compares origins byte for byte, so a trailing slash or a path would silently never match.
@@ -169,13 +258,68 @@ mod tests {
                 scopes: vec![],
             }),
             kakao: None,
+            ai: Some(AiConfig {
+                api_url: "https://example.test/v1/chat/completions".into(),
+                api_key: "sk-secret-ai-key".into(),
+                model: "gemini-2.5-flash-lite".into(),
+                daily_limit: 30,
+            }),
         };
         let printed = format!("{config:?}");
-        for secret in ["pw-owner", "pw-app", "gsecret-x"] {
+        for secret in ["pw-owner", "pw-app", "gsecret-x", "sk-secret-ai-key"] {
             assert!(!printed.contains(secret), "{printed}");
         }
         assert!(printed.contains("google-id"), "{printed}");
         assert!(printed.contains("http://localhost:5173"), "{printed}");
+        assert!(printed.contains("gemini-2.5-flash-lite"), "{printed}");
+        assert!(printed.contains("30"), "{printed}");
+    }
+
+    #[test]
+    fn ai_config_validation_and_empty_key_disables() {
+        assert!(
+            ai_config("", DEFAULT_AI_API_URL, DEFAULT_AI_MODEL, "")
+                .unwrap()
+                .is_none()
+        );
+        assert!(ai_config("   ", "bad-url", "", "9999").unwrap().is_none());
+
+        let default_cfg = ai_config("key-1", "", "", "").unwrap().unwrap();
+        assert_eq!(default_cfg.api_url, DEFAULT_AI_API_URL);
+        assert_eq!(default_cfg.model, DEFAULT_AI_MODEL);
+        assert_eq!(default_cfg.daily_limit, 30);
+
+        assert_eq!(
+            ai_config("key-1", "http://127.0.0.1:9999/chat", "m", "1")
+                .unwrap()
+                .unwrap()
+                .daily_limit,
+            1
+        );
+        assert_eq!(
+            ai_config("key-1", "https://api.example/chat", "m", "1000")
+                .unwrap()
+                .unwrap()
+                .daily_limit,
+            1000
+        );
+
+        for bad_limit in ["0", "-1", "1001", "abc"] {
+            assert!(
+                ai_config("key-1", DEFAULT_AI_API_URL, DEFAULT_AI_MODEL, bad_limit).is_err(),
+                "{bad_limit}"
+            );
+        }
+        for bad_url in [
+            "ftp://example.com",
+            "https://",
+            "https://api.example/chat completions",
+        ] {
+            assert!(
+                ai_config("key-1", bad_url, DEFAULT_AI_MODEL, "30").is_err(),
+                "{bad_url}"
+            );
+        }
     }
 
     #[test]
