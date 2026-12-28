@@ -32,6 +32,7 @@
     "deleteConfirmLabel": "输入 DELETE 以确认",
     "deleteConfirmButton": "永久删除我的账户",
     "cancel": "取消",
+    "confirmDeleteAction": "确认删除",
     "dataTitle": "数据",
     "exportJson": "导出 JSON 备份",
     "exportCsv": "导出 CSV 表格",
@@ -147,6 +148,7 @@
   "nav": {
     "label": "主菜单",
     "skip": "跳到主要内容",
+    "back": "返回",
     "home": "首页",
     "accounts": "账户",
     "people": "联系人",
@@ -270,6 +272,16 @@
     "list": "记录",
     "all": "全部",
     "allEntries": "全部记录",
+    "searchPlaceholder": "搜索说明…",
+    "searchLabel": "搜索记录",
+    "filters": "筛选",
+    "allAccounts": "全部账户",
+    "allCurrencies": "全部货币",
+    "dateFrom": "开始日期",
+    "dateTo": "结束日期",
+    "clearFilters": "清除筛选",
+    "clearSearch": "清除搜索",
+    "dateRangeInvalid": "开始日期不能晚于结束日期",
     "open": "查看",
     "isToConfirm": "待确认",
     "followsPurchase": "分类与对应的支出一致",
@@ -390,7 +402,13 @@
     "totalInCurrency": "折合 {{currency}} 总计",
     "fxEffect": "汇率变动影响",
     "convertedCashFlowNote": "本人现金账户之间的换汇不计入流入或流出，与汇率的差额计入汇率变动影响。",
-    "noRateYet": "暂无可用汇率"
+    "noRateYet": "暂无可用汇率",
+    "chartCashFlow": "近 6 个月现金流",
+    "chartCashFlowSummary": "{{currency}} 近 6 个月现金流图表",
+    "chartSpendingSummary": "{{currency}} 支出占比",
+    "vsPrevious": "较上期",
+    "assetMix": "资产构成",
+    "debtRatio": "负债占比"
   },
   "rates": {
     "title": "汇率",
@@ -500,6 +518,7 @@
   },
   "quickParse": {
     "scanReceipt": "扫描收据",
+    "scanning": "正在识别收据…",
     "receiptInvalid": "请选择 JPEG、PNG 或 WebP 格式的收据图片。",
     "receiptTooLarge": "图片过大（压缩后最大 4 MB）。",
     "filledAi": "已通过 AI 填充 — 请在保存前检查。",
@@ -594,6 +613,9 @@
     "calendarTitle": "日历",
     "prevMonth": "上个月",
     "nextMonth": "下个月",
+    "shortfallLegend": "资金不足",
+    "chartTitle": "预计现金余额趋势",
+    "chartSummary": "{{from}} 至 {{to}} 预计现金余额，最低 {{lowest}}",
     "note": "备注（可选）"
   }
 }

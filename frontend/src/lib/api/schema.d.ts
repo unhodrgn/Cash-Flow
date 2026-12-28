@@ -4217,6 +4217,8 @@ export interface operations {
                 cash_row?: components["schemas"]["CashRow"];
                 /** @description `next` of the page before. */
                 cursor?: string;
+                /** @description Case-insensitive substring match against entry description. */
+                q?: string;
             };
             header?: never;
             path?: never;

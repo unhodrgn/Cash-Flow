@@ -73,6 +73,8 @@ pub struct Filter {
     pub cash_row: Option<CashRow>,
     /// Only what comes after this entry.
     pub cursor: Option<Uuid>,
+    /// Case-insensitive substring match against `description`.
+    pub q: Option<String>,
 }
 
 /// What a refund needs to know about its purchase.
@@ -271,6 +273,7 @@ async fn find(
                  AND ($10::text IS NULL OR EXISTS (
                      SELECT 1 FROM postings p WHERE p.entry_id = e.id AND p.currency = $10))
                  AND (($11 IS NULL AND $12 IS NULL) OR counted.amount_minor IS NOT NULL)
+                 AND ($13::text IS NULL OR strpos(lower(e.description), lower($13)) > 0)
                ORDER BY e.occurred_on DESC, e.created_at DESC, e.id DESC
                LIMIT $7
            )
@@ -297,6 +300,7 @@ async fn find(
         filter.currency,
         filter.category,
         filter.cash_row as Option<CashRow>,
+        filter.q,
     )
     .fetch_all(tx)
     .await?;

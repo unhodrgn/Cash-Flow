@@ -97,16 +97,15 @@ it('deletes after asking', async () => {
       return new Response(null, { status: 204 })
     },
   })
-  const confirm = vi.spyOn(window, 'confirm')
   renderAt('/rates')
   await screenFind('1 CNY = 195.5 KRW')
 
-  confirm.mockReturnValueOnce(false)
   click('Delete: 1 CNY = 195.5 KRW · Dec 20, 2026')
+  click('Cancel')
   expect(calls()).not.toContain('DELETE /api/v1/rates/own/o1')
 
-  confirm.mockReturnValueOnce(true)
   click('Delete: 1 CNY = 195.5 KRW · Dec 20, 2026')
+  click('Confirm delete')
   await vi.waitFor(() => expect(calls()).toContain('DELETE /api/v1/rates/own/o1'))
 })
 

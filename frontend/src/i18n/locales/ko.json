@@ -32,6 +32,7 @@
     "deleteConfirmLabel": "확인을 위해 DELETE를 입력하세요",
     "deleteConfirmButton": "내 계정 영구 삭제",
     "cancel": "취소",
+    "confirmDeleteAction": "삭제 확인",
     "dataTitle": "데이터",
     "exportJson": "JSON 백업 내보내기",
     "exportCsv": "CSV 스프레드시트 내보내기",
@@ -147,6 +148,7 @@
   "nav": {
     "label": "주 메뉴",
     "skip": "본문으로 건너뛰기",
+    "back": "뒤로",
     "home": "홈",
     "accounts": "계좌",
     "people": "사람",
@@ -270,6 +272,16 @@
     "list": "기록",
     "all": "전체",
     "allEntries": "전체 기록",
+    "searchPlaceholder": "설명 검색…",
+    "searchLabel": "기록 검색",
+    "filters": "필터",
+    "allAccounts": "모든 계좌",
+    "allCurrencies": "모든 통화",
+    "dateFrom": "시작일",
+    "dateTo": "종료일",
+    "clearFilters": "필터 초기화",
+    "clearSearch": "검색어 지우기",
+    "dateRangeInvalid": "시작일은 종료일보다 같거나 이전이어야 합니다",
     "open": "열기",
     "isToConfirm": "확인 필요",
     "followsPurchase": "카테고리는 원래 지출을 따릅니다",
@@ -390,7 +402,13 @@
     "totalInCurrency": "{{currency}} 합계",
     "fxEffect": "환율 변동 영향",
     "convertedCashFlowNote": "내 현금 계좌 간의 환전은 들어온 돈과 나간 돈에 포함되지 않으며, 환율과의 차이는 환율 변동 영향에 반영됩니다.",
-    "noRateYet": "아직 환율이 없습니다"
+    "noRateYet": "아직 환율이 없습니다",
+    "chartCashFlow": "6개월 현금 흐름",
+    "chartCashFlowSummary": "{{currency}} 6개월 현금 흐름 차트",
+    "chartSpendingSummary": "{{currency}} 지출 비중",
+    "vsPrevious": "이전 기간 대비",
+    "assetMix": "자산 구성",
+    "debtRatio": "부채 비율"
   },
   "rates": {
     "title": "환율",
@@ -500,6 +518,7 @@
   },
   "quickParse": {
     "scanReceipt": "영수증 스캔",
+    "scanning": "영수증을 읽는 중…",
     "receiptInvalid": "JPEG, PNG 또는 WebP 형식의 영수증 이미지를 선택해 주세요.",
     "receiptTooLarge": "이미지가 너무 큽니다 (압축 후 최대 4MB).",
     "filledAi": "AI로 채웠습니다 — 저장 전에 확인해 주세요.",
@@ -594,6 +613,9 @@
     "calendarTitle": "달력",
     "prevMonth": "이전 달",
     "nextMonth": "다음 달",
+    "shortfallLegend": "현금 부족",
+    "chartTitle": "예상 현금 잔액 추이",
+    "chartSummary": "{{from}}부터 {{to}}까지 예상 현금 잔액, 최저 {{lowest}}",
     "note": "메모 (선택)"
   }
 }

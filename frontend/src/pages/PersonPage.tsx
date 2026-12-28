@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
+import { BackLink } from '@/components/ui/back-link'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { DetailSkeleton } from '@/components/ui/skeleton'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
@@ -173,15 +175,26 @@ export default function PersonPage() {
   const { data: me } = useMe()
   const { data: people, isPending, isError } = usePeople()
   const patch = usePatchPerson(id)
-  if (!me || isPending) return null
+  if (!me) return null
+  if (isPending) {
+    return (
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+        <BackLink to="/people" />
+        <Card page className="w-full">
+          <CardContent><DetailSkeleton /></CardContent>
+        </Card>
+      </div>
+    )
+  }
   if (isError && !people) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
   const person = people?.find((p) => p.id === id)
   if (!person) return <NotFoundPage />
 
   return (
-    <>
-      {isError && <p role="alert" className="mx-auto mb-4 w-full max-w-sm text-sm text-destructive">{t('errors.stale')}</p>}
-      <Card page key={person.id} className="mx-auto w-full max-w-sm">
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+      <BackLink to="/people" />
+      {isError && <p role="alert" className="mb-2 text-sm text-destructive">{t('errors.stale')}</p>}
+      <Card page key={person.id} className="w-full">
         <CardHeader>
           <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{person.name}</h1>
           {person.archived && <p className="text-muted-foreground">{t('accounts.archived')}</p>}
@@ -205,10 +218,10 @@ export default function PersonPage() {
           <ArchiveButton archived={person.archived} patch={patch} context="person" />
         </CardContent>
       </Card>
-      <section className="mx-auto mt-6 w-full max-w-sm">
+      <section className="mt-4 w-full">
         <h2 className="text-lg font-semibold">{t('entry.list')}</h2>
         <EntryList filter={{ counterparty_id: person.id }} quiet={isError} />
       </section>
-    </>
+    </div>
   )
 }

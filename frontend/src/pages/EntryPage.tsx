@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { BackLink } from '@/components/ui/back-link'
+import { buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ConfirmDelete } from '@/components/ui/confirm-delete'
 import { formatDate } from '@/features/ledger/date'
 import { EntryForm, FormSkeleton } from '@/features/ledger/EntryForm'
 import { EntryList } from '@/features/ledger/EntryList'
@@ -23,7 +25,15 @@ function DeleteButton({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-4">
       <Notes message={message} />
-      <Button variant="destructive" disabled={busy} onClick={() => window.confirm(t('entry.confirmDelete')) && void save(remove)}>{t('entry.delete')}</Button>
+      <ConfirmDelete
+        label={t('entry.delete')}
+        prompt={t('entry.confirmDelete')}
+        confirmLabel={t('settings.confirmDeleteAction')}
+        cancelLabel={t('settings.cancel')}
+        variant="destructive"
+        busy={busy}
+        onConfirm={() => void save(remove)}
+      />
     </div>
   )
 }
@@ -59,7 +69,14 @@ export default function EntryPage() {
   // Not found loads again too, and is no reason to blink.
   if (entry === null) return <NotFoundPage />
   if ((isError && !entry) || (noAccounts && !accounts) || (noPeople && !people)) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
-  if (isPending || !accounts || !people || !refunds.isFetched) return <Card page className="mx-auto w-full max-w-sm"><CardContent><FormSkeleton /></CardContent></Card>
+  if (isPending || !accounts || !people || !refunds.isFetched) {
+    return (
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+        <BackLink to="/entries" />
+        <Card page className="w-full"><CardContent><FormSkeleton /></CardContent></Card>
+      </div>
+    )
+  }
 
   const hasRefunds = !!refunds.data?.pages[0].items.length
   const own = accountsOf(entry, accounts)
@@ -83,21 +100,24 @@ export default function EntryPage() {
   }
 
   return (
-    <Card page key={id} className="mx-auto w-full max-w-sm">
-      <CardHeader>
-        <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{titleOf(t, entry)}</h1>
-        {isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        {entry.refund_of && <PurchaseLink id={entry.refund_of} />}
-        {content(entry)}
-        {hasRefunds && (
-          <section aria-labelledby="refunds">
-            <h2 id="refunds" className="text-lg font-semibold">{t('entry.refunds')}</h2>
-            <EntryList filter={{ refund_of: id }} quiet={isError} />
-          </section>
-        )}
-      </CardContent>
-    </Card>
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+      <BackLink to="/entries" />
+      <Card page key={id} className="w-full">
+        <CardHeader>
+          <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{titleOf(t, entry)}</h1>
+          {isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          {entry.refund_of && <PurchaseLink id={entry.refund_of} />}
+          {content(entry)}
+          {hasRefunds && (
+            <section aria-labelledby="refunds">
+              <h2 id="refunds" className="text-lg font-semibold">{t('entry.refunds')}</h2>
+              <EntryList filter={{ refund_of: id }} quiet={isError} />
+            </section>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   )
 }

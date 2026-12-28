@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { useMe } from '@/features/auth/useMe'
 import { formatDate, todayIn } from '@/features/ledger/date'
 import { formatMoney } from '@/features/ledger/money'
@@ -187,6 +188,7 @@ export default function NotificationsPage() {
 
       <Notes message={error ?? (notifications.isError ? t(notifications.data ? 'errors.stale' : 'errors.unknown') : undefined)} />
 
+      {notifications.isPending && !notifications.data && <ListSkeleton rows={4} />}
       {notifications.data && items.length === 0 && (
         <p className="text-muted-foreground">{t('notifications.empty')}</p>
       )}

@@ -157,12 +157,25 @@ function patchServer(bodies: unknown[], meOverride = me) {
   })
 }
 
-it('save applies the saved language', async () => {
-  patchServer([])
+it('changing language applies and saves immediately', async () => {
+  const bodies: unknown[] = []
+  patchServer(bodies)
   renderAt('/settings')
   fireEvent.change(await screen.findByRole('combobox', { name: 'Language' }), { target: { value: 'ko' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('button', { name: '저장' })).toBeTruthy()
+  expect(bodies).toEqual([{ locale: 'ko' }])
+})
+
+it('reverts language and shows an error when saving fails', async () => {
+  serve({
+    'GET /api/v1/me': () => json(200, me),
+    'PATCH /api/v1/me': () => json(500, { error: { code: 'internal', message: '' } }),
+  })
+  renderAt('/settings')
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Language' }), { target: { value: 'ko' } })
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(i18n.language).toBe('en')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
 })
 
 it('save clears the notice from the url', async () => {

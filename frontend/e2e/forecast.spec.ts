@@ -75,7 +75,6 @@ test('forecast calendar: shortfall alert, same-day netting, calendar filter, and
 
   const context = await browser.newContext({ locale: 'en-US', timezoneId: 'Asia/Seoul' })
   const page = await context.newPage()
-  page.on('dialog', (dialog) => void dialog.accept())
 
   try {
     await signupAndAddBank(page, 'Minh', email)
@@ -125,6 +124,7 @@ test('forecast calendar: shortfall alert, same-day netting, calendar filter, and
 
     // Delete planned inflow -> shortfall banner returns.
     await page.getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('button', { name: 'Confirm delete' }).click()
     await expect(page.getByRole('alert')).toContainText('Projected cash shortfall')
   } finally {
     await deleteAccount(page)

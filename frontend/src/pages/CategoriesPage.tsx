@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BackLink } from '@/components/ui/back-link'
 import { Button } from '@/components/ui/button'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { ArchiveButton } from '@/features/ledger/ArchiveButton'
 import { CategoryForm } from '@/features/ledger/CategoryForm'
 import { ListHeader } from '@/features/ledger/ListHeader'
@@ -107,7 +109,7 @@ function Section({ kind, open, editing, setEditing, movingRef }: SectionProps) {
 
 export default function CategoriesPage() {
   const { t } = useTranslation()
-  const { data: categories, isError } = useCategories()
+  const { data: categories, isPending, isError } = useCategories()
   const [editing, setEditing] = useState<string>()
   const movingRef = useRef<Category>(null)
   const archived = categories?.filter((c) => c.archived) ?? []
@@ -116,8 +118,10 @@ export default function CategoriesPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to="/settings" />
       <ListHeader title={t('categoriesPage.title')} add={t('categoriesPage.add')} Form={CategoryForm} />
       {isError && <p role="alert" className="text-sm text-destructive">{t(categories ? 'errors.stale' : 'errors.unknown')}</p>}
+      {isPending && !categories && <ListSkeleton rows={4} />}
       {categories &&
         categoryKinds.map((kind) => (
           <Section key={kind} kind={kind} open={categories.filter((c) => c.kind === kind && !c.archived)} editing={editing} setEditing={setEditing} movingRef={movingRef} />

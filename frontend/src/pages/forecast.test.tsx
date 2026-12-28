@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { bodies, calls, click, json, me, renderAt, serve, type } from '@/test/app'
 import type { components } from '@/lib/api/schema'
 
@@ -155,7 +155,10 @@ it('navigates months and filters timeline when clicking a calendar date', async 
     'GET /api/v1/reports/forecast': () => json(200, sampleForecast),
   })
   renderAt('/reports/forecast')
-  await screen.findByText('Calendar')
+  expect(await screen.findByText('Calendar')).toBeTruthy()
+  const chart = screen.getByRole('img', { name: /Projected cash from/ })
+  expect(chart).toBeTruthy()
+  expect(chart.textContent).toContain('Jan 5, 2027')
 
   const prev = screen.getByRole('button', { name: 'Previous month' }) as HTMLButtonElement
   const next = screen.getByRole('button', { name: 'Next month' }) as HTMLButtonElement
@@ -180,7 +183,6 @@ it('navigates months and filters timeline when clicking a calendar date', async 
 })
 
 it('creates a one-off planned item hiding anchor and end date, pauses and deletes', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   const deleted: string[] = []
   serve({
     'GET /api/v1/me': () => json(200, me),
@@ -239,8 +241,8 @@ it('creates a one-off planned item hiding anchor and end date, pauses and delete
   )
 
   click('Delete')
+  click('Confirm delete')
   await waitFor(() => expect(deleted).toEqual(['p1']))
-  confirm.mockRestore()
 })
 
 it('edits an active planned item and resumes a paused one', async () => {

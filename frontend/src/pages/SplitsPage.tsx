@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { BackLink } from '@/components/ui/back-link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { SelectField } from '@/features/auth/SelectField'
 import { formatDate } from '@/features/ledger/date'
 import { categoriesFor } from '@/features/ledger/eventForms'
@@ -210,9 +212,22 @@ export default function SplitsPage() {
   const categories = useCategories()
   const refresh = useRefreshLedger()
 
-  if (splits.isPending) return null
+  if (splits.isPending) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col gap-4">
+        <BackLink to="/people" />
+        <h1 className="text-2xl font-bold tracking-tight">{t('splits.title')}</h1>
+        <ListSkeleton rows={3} />
+      </div>
+    )
+  }
   if (splits.isError && !splits.data) {
-    return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
+    return (
+      <div className="mx-auto flex max-w-xl flex-col gap-4">
+        <BackLink to="/people" />
+        <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
+      </div>
+    )
   }
 
   const incoming = splits.data?.incoming ?? []
@@ -222,7 +237,10 @@ export default function SplitsPage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <h1 className="text-2xl font-bold tracking-tight">{t('splits.title')}</h1>
+      <div className="flex flex-col gap-1">
+        <BackLink to="/people" />
+        <h1 className="text-2xl font-bold tracking-tight">{t('splits.title')}</h1>
+      </div>
 
       {splits.isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
 

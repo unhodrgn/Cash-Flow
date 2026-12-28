@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { formatDate } from './date'
 import { EntryRow } from './EntryRow'
 import { useAccounts, useCategories, useEntries, usePeople, type EntryFilter } from './useLedger'
@@ -20,7 +21,7 @@ export function EntryList({ filter = {}, limit, quiet, onFocusLost }: Props) {
   const { data, isError, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useEntries(filter)
   // A row needs them for its names and for the sign of its amount.
   const names = [useAccounts(), usePeople(), useCategories()]
-  if (names.some((q) => q.isPending)) return null
+  if (names.some((q) => q.isPending) || isLoading) return quiet ? null : <ListSkeleton rows={limit ?? 4} />
   const isLoaded = data && names.every((q) => q.data)
   const entries = (isLoaded ? data : undefined)?.pages.flatMap((page) => page.items).slice(0, limit) ?? []
   const dates = [...new Set(entries.map((e) => e.occurred_on))]

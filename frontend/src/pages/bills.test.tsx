@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { account, bodies, click, idempotencyKeys, json, me, renderAt, serve, type } from '@/test/app'
 
 const categories = [
@@ -28,7 +28,6 @@ const activeBill = {
 }
 
 it('creates edits pauses and deletes a recurring bill', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   const deleted: string[] = []
   serve({
     'GET /api/v1/me': () => json(200, me),
@@ -69,8 +68,8 @@ it('creates edits pauses and deletes a recurring bill', async () => {
   )
 
   click('Delete')
+  click('Confirm delete')
   await waitFor(() => expect(deleted).toEqual(['b1']))
-  confirm.mockRestore()
 })
 
 it('records payment with fluctuating amount and idempotency key', async () => {

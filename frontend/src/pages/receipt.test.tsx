@@ -217,3 +217,43 @@ it('maps backend 422 image_base64 validation errors to receipt messages', async 
     'This image is too large (max 4 MB after compression).',
   )
 })
+
+it('shows reading status and disables scan button while parsing receipt', async () => {
+  let resolveRequest!: (res: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    resolveRequest = resolve
+  })
+  serve(baseHandlers({ 'POST /api/v1/entries/parse-receipt': () => pending as unknown as Response }))
+
+  renderAt('/')
+  const input = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
+  fireEvent.change(input, {
+    target: { files: [new File([tinyPng], 'receipt.png', { type: 'image/png' })] },
+  })
+
+  expect(await screen.findByText('Reading receipt…')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Scan receipt' }) as HTMLButtonElement).disabled).toBe(true)
+
+  resolveRequest(
+    json(200, {
+      source: 'ai',
+      draft: {
+        type: 'expense',
+        occurred_on: '2026-12-24',
+        description: 'Coffee',
+        amount_minor: 4500,
+        currency: 'KRW',
+        account_id: 'a1',
+        second_account_id: null,
+        category_key: 'food',
+        counterparty_id: null,
+        others: [],
+      },
+      warnings: [],
+    }),
+  )
+
+  expect(await screen.findByText('Filled with AI — please review before saving.')).toBeTruthy()
+  expect(screen.queryByText('Reading receipt…')).toBeNull()
+  expect((screen.getByRole('button', { name: 'Scan receipt' }) as HTMLButtonElement).disabled).toBe(false)
+})

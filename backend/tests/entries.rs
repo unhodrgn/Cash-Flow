@@ -1381,3 +1381,66 @@ async fn counted_is_absent_elsewhere(pool: PgPool) {
     let counted = list(&ann, "currency=KRW&category=food").await.remove(0);
     assert_eq!(counted["counted"], krw(20));
 }
+
+#[sqlx::test]
+async fn search_by_description(pool: PgPool) {
+    let state = state(&pool).await;
+    let ann = User::new(&state, &pool, "ann@x.com").await;
+    let bank = ann.bank().await;
+    let card = ann
+        .account("card", "credit_card", "KRW", "2026-01-01")
+        .await;
+    let add = |date: &str, account: &Value, desc: &str, category: Option<&str>| {
+        json!({
+            "occurred_on": date,
+            "description": desc,
+            "type": "expense",
+            "from": account,
+            "category": category,
+            "amount": krw(10),
+        })
+    };
+    let ids = [
+        ann.saved(add("2026-03-01", &bank, "Morning Coffee", Some("food")))
+            .await["id"]
+            .clone(),
+        ann.saved(add("2026-03-02", &card, "Phở bò", Some("food")))
+            .await["id"]
+            .clone(),
+        ann.saved(add("2026-03-03", &bank, "Discount 50%_off", None))
+            .await["id"]
+            .clone(),
+        ann.saved(add("2026-03-04", &card, "coffee shop", None))
+            .await["id"]
+            .clone(),
+    ];
+    let bank_id = bank.as_str().unwrap();
+    let fourth = ids[3].as_str().unwrap();
+
+    for (query, expected) in [
+        ("q=coffee".into(), vec![3, 0]),
+        ("q=COFFEE".into(), vec![3, 0]),
+        ("q=ph%E1%BB%9F".into(), vec![1]),
+        ("q=50%25_".into(), vec![2]),
+        ("q=50%25x".into(), vec![]),
+        ("q=___".into(), vec![]),
+        ("q=%20%20".into(), vec![3, 2, 1, 0]),
+        ("q=".into(), vec![3, 2, 1, 0]),
+        (format!("q=coffee&account_id={bank_id}"), vec![0]),
+        ("q=coffee&from=2026-03-02".into(), vec![3]),
+        ("q=coffee&status=to_confirm".into(), vec![3]),
+        (format!("q=coffee&cursor={fourth}"), vec![0]),
+    ] {
+        let query: String = query;
+        let expected: Vec<Value> = expected
+            .into_iter()
+            .map(|n: usize| ids[n].clone())
+            .collect();
+        assert_eq!(ann.listed(&query).await.0, expected, "{query}");
+    }
+
+    invalid_query(&ann, "q=a%00b").await;
+
+    let bob = User::new(&state, &pool, "bob@x.com").await;
+    assert_eq!(bob.listed("q=coffee").await.0, Vec::<Value>::new());
+}

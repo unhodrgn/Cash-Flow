@@ -1,4 +1,4 @@
-import { Camera } from 'lucide-react'
+import { Camera, Loader2 } from 'lucide-react'
 import { useRef, useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -67,18 +67,23 @@ export function AmountBox({ result, onApply, ...props }: Props) {
           onApply && (
             // Over the end of the input.
             <Button type="button" variant="outline" size="icon" disabled={busy} aria-label={t('quickParse.scanReceipt')} onClick={() => fileRef.current?.click()} className="z-1 -ml-14 size-11 self-center rounded-full">
-              <Camera className="size-5" aria-hidden />
+              {busy ? (
+                <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
+              ) : (
+                <Camera className="size-5" aria-hidden />
+              )}
             </Button>
           )
         }
       />
       {onApply && <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label={t('quickParse.receiptPhoto')} tabIndex={-1} className="sr-only" onChange={(e) => void handleReceipt(e)} />}
+      {busy && <p role="status" className="text-sm text-muted-foreground">{t('quickParse.scanning')}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
       {result && (
         <div role="status" className="flex flex-col gap-1 text-sm text-muted-foreground">
           <p>{t('quickParse.filledAi')}</p>
           {result.warnings.length > 0 && (
-            <ul className="list-disc pl-4 text-amber-700 dark:text-amber-300">
+            <ul className="list-disc pl-4 text-warning-text">
               {result.warnings.map((w) => (
                 <li key={w}>{t(`quickParse.warnings.${w}`)}</li>
               ))}

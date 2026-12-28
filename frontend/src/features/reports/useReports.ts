@@ -29,6 +29,7 @@ export function useCashFlow(months: string[]) {
   const data = queries.map((q) => q.data).filter((d) => d !== undefined)
   return {
     data: data.length === months.length ? data : undefined,
+    isPending: queries.some((q) => q.isPending),
     isError: queries.some((q) => q.isError),
   }
 }

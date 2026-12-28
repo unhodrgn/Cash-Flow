@@ -14,7 +14,7 @@ import { localeNames } from './options'
 /** For visitors; the signed-in user has the language in the settings. */
 export function LanguageSwitcher() {
   const { t, i18n } = useTranslation()
-  const current = i18n.resolvedLanguage as Locale
+  const current = (locales.includes(i18n.resolvedLanguage as Locale) ? i18n.resolvedLanguage : i18n.language) as Locale
 
   return (
     <DropdownMenu>

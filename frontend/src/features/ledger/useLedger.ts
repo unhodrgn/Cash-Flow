@@ -39,6 +39,7 @@ export type EntryFilter = {
   currency?: string
   category?: string
   cash_row?: Schemas['CashRow']
+  q?: string
 }
 
 /** Entries, newest first, in pages of 50. */

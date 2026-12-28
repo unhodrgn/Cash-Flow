@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { Field } from '@/features/auth/Field'
 import { ListHeader } from '@/features/ledger/ListHeader'
 import { Notes } from '@/features/ledger/Notes'
@@ -63,7 +64,7 @@ function PersonList({ people }: { people: Person[] }) {
 
 export default function PeoplePage() {
   const { t } = useTranslation()
-  const { data: people, isError } = usePeople()
+  const { data: people, isPending, isError } = usePeople()
   const splits = useSplits()
   const pendingCount = splits.data?.pending_count ?? 0
   const archived = people?.filter((p) => p.archived) ?? []
@@ -88,7 +89,11 @@ export default function PeoplePage() {
         </Link>
       </div>
       {isError && <p role="alert" className="text-sm text-destructive">{t(people ? 'errors.stale' : 'errors.unknown')}</p>}
-      <PersonList people={people?.filter((p) => !p.archived) ?? []} />
+      {isPending && !people ? (
+        <ListSkeleton rows={4} />
+      ) : (
+        <PersonList people={people?.filter((p) => !p.archived) ?? []} />
+      )}
       {archived.length > 0 && (
         <details>
           <summary className="font-medium">{t('accounts.archived')}</summary>

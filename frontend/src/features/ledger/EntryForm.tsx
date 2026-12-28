@@ -243,12 +243,12 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
           onChange={(e) => setType((e.target.value || 'expense') as EventType)}
           className={cn(buttonVariants({ variant: otherType ? 'default' : 'outline' }), 'w-full appearance-none pr-7 pl-2 text-base desk:text-sm')}
         >
-          <option value="">{t('entry.short.more')}</option>
+          <option value="" className="bg-popover text-popover-foreground">{t('entry.short.more')}</option>
           {[...new Set([...moreTypes, draft.type, original?.type ?? draft.type])].filter((type) => !mainTypes.includes(type)).map((type) => (
-            <option key={type} value={type}>{t(`entry.types.${type}`)}</option>
+            <option key={type} value={type} className="bg-popover text-popover-foreground">{t(`entry.types.${type}`)}</option>
           ))}
         </select>
-        <ChevronDown aria-hidden className="pointer-events-none absolute top-4 right-2 size-4" />
+        <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2" />
       </div>
     </div>
   )

@@ -47,7 +47,7 @@ function Notice() {
 
 // The form remounts whenever these change, so it always shows the saved profile.
 const formKey = (me: Me) =>
-  [me.display_name, me.locale, me.base_currency, me.timezone, me.daily_reminder_enabled, me.daily_reminder_hour].join('|')
+  [me.display_name, me.base_currency, me.timezone, me.daily_reminder_enabled, me.daily_reminder_hour].join('|')
 
 const hours = Array.from({ length: 24 }, (_, h) => ({
   value: String(h),
@@ -61,7 +61,6 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
   const [, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const [name, setName] = useState(me.display_name)
-  const [locale, setLocale] = useState(me.locale)
   const [currency, setCurrency] = useState(me.base_currency)
   const [timezone, setTimezone] = useState(me.timezone)
   const [dailyReminderEnabled, setDailyReminderEnabled] = useState(me.daily_reminder_enabled)
@@ -83,7 +82,7 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
       const { data, error } = await api.PATCH('/api/v1/me', {
         body: {
           display_name: name,
-          locale,
+          locale: me.locale,
           base_currency: currency,
           timezone,
           daily_reminder_enabled: dailyReminderEnabled,
@@ -92,7 +91,6 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
       })
       if (data) {
         queryClient.setQueryData(['me'], data)
-        await changeLocale(data.locale as Locale)
         setSavedKey(formKey(data))
         setSearchParams({}, { replace: true }) // drop the OAuth notice
       } else {
@@ -109,7 +107,6 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       <Field label={t('auth.displayName')} autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={fields.display_name} />
-      <SelectField error={fields.locale} label={t('settings.language')} value={locale} onChange={(e) => setLocale(e.target.value)} options={locales.map((l) => ({ value: l, label: localeNames[l] }))} />
       <SelectField error={fields.base_currency} label={t('settings.baseCurrency')} value={currency} onChange={(e) => setCurrency(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} />
       <SelectField error={fields.timezone} label={t('settings.timezone')} value={timezone} onChange={(e) => setTimezone(e.target.value)} options={zones.map((z) => ({ value: z, label: z }))} />
       <label htmlFor="daily-reminder-enabled" className="flex min-h-11 items-center gap-2 text-sm">
@@ -145,6 +142,8 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const authConfig = useAuthConfig()
   const [savedKey, setSavedKey] = useState<string>()
+  const [localeBusy, setLocaleBusy] = useState(false)
+  const [localeError, setLocaleError] = useState<string>()
   const {
     busy: resendBusy,
     sent: resendSent,
@@ -168,6 +167,28 @@ export default function SettingsPage() {
     }
   }
 
+  async function updateLanguage(nextLocale: Locale) {
+    if (!me || nextLocale === me.locale) return
+    const prevLocale = me.locale as Locale
+    setLocaleBusy(true)
+    setLocaleError(undefined)
+    await changeLocale(nextLocale)
+    try {
+      const { data, error } = await api.PATCH('/api/v1/me', { body: { locale: nextLocale } })
+      if (data) {
+        queryClient.setQueryData(['me'], data)
+      } else {
+        await changeLocale(prevLocale)
+        setLocaleError(errorKey(error))
+      }
+    } catch {
+      await changeLocale(prevLocale)
+      setLocaleError('errors.unknown')
+    } finally {
+      setLocaleBusy(false)
+    }
+  }
+
   return (
     <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
@@ -185,6 +206,16 @@ export default function SettingsPage() {
           ))}
         </nav>
         <SelectField label={t('settings.theme')} value={theme} onChange={(e) => setTheme(e.target.value as Theme)} options={(['light', 'dark', 'system'] as const).map((value) => ({ value, label: t(`theme.${value}`) }))} />
+        <div className="flex flex-col gap-1.5">
+          <SelectField
+            label={t('settings.language')}
+            value={me.locale}
+            disabled={localeBusy}
+            onChange={(e) => void updateLanguage(e.target.value as Locale)}
+            options={locales.map((l) => ({ value: l, label: localeNames[l] }))}
+          />
+          {localeError && <p role="alert" className="text-sm text-destructive">{t(localeError)}</p>}
+        </div>
         <SettingsForm saved={savedKey === formKey(me)} setSavedKey={setSavedKey} key={formKey(me)} me={me} />
         {me.email && (
           <section className="flex flex-col gap-2">

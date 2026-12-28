@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ReportSkeleton } from '@/components/ui/skeleton'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
@@ -23,8 +24,35 @@ type Schemas = components['schemas']
 
 function barColor(status: Schemas['BudgetStatus']) {
   if (status === 'over') return 'bg-destructive'
-  if (status === 'warning') return 'bg-amber-500'
+  if (status === 'warning') return 'bg-warning'
   return 'bg-primary-text'
+}
+
+function BudgetRing({ percent, status }: { percent: number; status: Schemas['BudgetStatus'] }) {
+  const r = 18
+  const c = 2 * Math.PI * r
+  const clamped = Math.min(Math.max(percent, 0), 100)
+  const strokeColor =
+    status === 'over'
+      ? 'var(--destructive)'
+      : status === 'warning'
+        ? 'var(--warning)'
+        : 'var(--primary-text)'
+  return (
+    <svg viewBox="0 0 44 44" aria-hidden className="size-11 shrink-0 -rotate-90">
+      <circle cx="22" cy="22" r={r} fill="none" stroke="var(--muted)" strokeWidth="5" />
+      <circle
+        cx="22"
+        cy="22"
+        r={r}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={`${(clamped / 100) * c} ${c}`}
+      />
+    </svg>
+  )
 }
 
 function Budgets({ me }: { me: Schemas['Me'] }) {
@@ -33,7 +61,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
   const picker = useMonth(today, true)
   const range = rangeOf(picker.month)
   const budgets = useBudgets(picker.month)
-  const { data: categories, isError: categoriesError } = useCategories()
+  const { data: categories, isPending: categoriesPending, isError: categoriesError } = useCategories()
   const amountRef = useRef<HTMLInputElement>(null)
 
   const eligible = (categories ?? []).filter(
@@ -90,182 +118,196 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
+        <MonthPicker {...picker} allowFuture />
+      </div>
       <ReportTabs />
-      <MonthPicker {...picker} allowFuture />
       <Notes message={errorMessage} />
 
-      <Card>
-        <CardHeader>
-          <h2 className="text-lg font-semibold">{t('budgets.setBudget')}</h2>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="flex flex-col gap-3">
-            <SelectField
-              label={t('entry.fields.category')}
-              value={selectedCategory}
-              onChange={(e) => setCategoryKey(e.target.value)}
-              options={eligible.map((c) => ({ value: c.key, label: nameOfCategory(t, categories ?? [], c.key) }))}
-              error={form.fields.category_key}
-            />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <SelectField
-                label={t('rates.currency')}
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                options={currencies.map((c) => ({ value: c, label: c }))}
-                error={form.fields.currency}
-              />
-              <Field
-                ref={amountRef}
-                label={t('budgets.amount')}
-                inputMode="decimal"
-                required
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                error={form.fields.amount_minor}
-              />
-            </div>
-            <Button type="submit" size="lg" disabled={form.busy || eligible.length === 0}>
-              {t('budgets.save')}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_300px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {!data && !budgets.isError && !categoriesError && (budgets.isPending || categoriesPending) && <ReportSkeleton />}
+          {data && data.currencies.length === 0 && (
+            <p className="text-muted-foreground">{t('budgets.noBudgets')}</p>
+          )}
 
-      {data && data.currencies.length === 0 && (
-        <p className="text-muted-foreground">{t('budgets.noBudgets')}</p>
-      )}
-
-      {data && data.currencies.map((c) => {
-        const overallPct = c.total_used_percent
-        const overallStatus: Schemas['BudgetStatus'] =
-          c.total_remaining && c.total_remaining.amount_minor < 0
-            ? 'over'
-            : overallPct !== null && overallPct !== undefined && overallPct >= 80
-              ? 'warning'
-              : 'ok'
-        return (
-          <section key={c.currency} className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{c.currency}</h2>
-            <div className="flex flex-col gap-1 text-sm tabular-nums">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span>{t('budgets.totalBudget')}: {formatMoney(c.total_budget, i18n.language)}</span>
-                <span>{t('budgets.totalSpent')}: {formatMoney(c.total_spent, i18n.language)}</span>
-              </div>
-              {c.total_remaining && overallPct !== null && overallPct !== undefined && (
-                <>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className={c.total_remaining.amount_minor < 0 ? 'font-medium text-destructive' : ''}>
-                      {c.total_remaining.amount_minor < 0
-                        ? t('budgets.overBy', { amount: formatMoney({ amount_minor: -c.total_remaining.amount_minor, currency: c.currency }, i18n.language) })
-                        : t('budgets.remaining', { amount: formatMoney(c.total_remaining, i18n.language) })}
-                    </span>
-                    <span>{overallPct}%</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={`h-full ${barColor(overallStatus)}`}
-                      style={{ width: `${Math.min(Math.max(overallPct, 0), 100)}%` }}
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-
-            <ul className="divide-y">
-              {c.items.map((item) => {
-                const name = nameOfCategory(t, categories!, item.category_key)
-                const drillTo = `/entries?${new URLSearchParams({ category: item.category_key, currency: c.currency, ...range })}`
-                return (
-                  <li key={item.category_key} className="flex flex-col gap-2 py-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-medium wrap-anywhere">{name}</span>
-                      <span className="shrink-0 tabular-nums">
-                        <Link to={drillTo} className="-my-2 inline-block py-2 underline">
-                          {formatMoney(item.spent, i18n.language)}
-                        </Link>
-                        {item.budget && (
-                          <span className="text-muted-foreground"> / {formatMoney(item.budget, i18n.language)}</span>
-                        )}
-                      </span>
+          {data && data.currencies.map((c) => {
+            const overallPct = c.total_used_percent
+            const overallStatus: Schemas['BudgetStatus'] =
+              c.total_remaining && c.total_remaining.amount_minor < 0
+                ? 'over'
+                : overallPct !== null && overallPct !== undefined && overallPct >= 80
+                  ? 'warning'
+                  : 'ok'
+            return (
+              <Card key={c.currency}>
+                <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <h2 className="text-lg font-semibold">{c.currency}</h2>
+                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground tabular-nums">
+                      <span>{t('budgets.totalBudget')}: {formatMoney(c.total_budget, i18n.language)}</span>
+                      <span>{t('budgets.totalSpent')}: {formatMoney(c.total_spent, i18n.language)}</span>
                     </div>
-
-                    {item.budget && item.remaining && item.used_percent !== null && item.used_percent !== undefined ? (
-                      <>
-                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
-                          <span className={item.remaining.amount_minor < 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}>
-                            {item.remaining.amount_minor < 0
-                              ? t('budgets.overBy', { amount: formatMoney({ amount_minor: -item.remaining.amount_minor, currency: c.currency }, i18n.language) })
-                              : t('budgets.remaining', { amount: formatMoney(item.remaining, i18n.language) })}
-                          </span>
-                          <span>{item.used_percent}%</span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            data-bar
-                            className={`h-full ${barColor(item.status)}`}
-                            style={{ width: `${Math.min(Math.max(item.used_percent, 0), 100)}%` }}
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {eligibleKeys.has(item.category_key) && (
-                            <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency, item.budget)}>
-                              {t('budgets.editBudget')}
-                            </Button>
-                          )}
-                          <Button type="button" variant="ghost" size="sm" disabled={clearForm.busy} onClick={() => clear(item.category_key, c.currency)}>
-                            {t('budgets.clearBudget')}
-                          </Button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span className="text-muted-foreground">{t('budgets.unbudgeted')}</span>
-                        {eligibleKeys.has(item.category_key) && (
-                          <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency)}>
-                            {t('budgets.setBudget')}
-                          </Button>
-                        )}
+                  </div>
+                  {overallPct !== null && overallPct !== undefined && (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <BudgetRing percent={overallPct} status={overallStatus} />
+                      <span className="text-lg font-bold tabular-nums">{overallPct}%</span>
+                    </div>
+                  )}
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  {c.total_remaining && overallPct !== null && overallPct !== undefined && (
+                    <div className="flex flex-col gap-1.5 text-sm tabular-nums">
+                      <span className={c.total_remaining.amount_minor < 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}>
+                        {c.total_remaining.amount_minor < 0
+                          ? t('budgets.overBy', { amount: formatMoney({ amount_minor: -c.total_remaining.amount_minor, currency: c.currency }, i18n.language) })
+                          : t('budgets.remaining', { amount: formatMoney(c.total_remaining, i18n.language) })}
+                      </span>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full rounded-full ${barColor(overallStatus)}`}
+                          style={{ width: `${Math.min(Math.max(overallPct, 0), 100)}%` }}
+                        />
                       </div>
-                    )}
+                    </div>
+                  )}
 
-                    {item.children.length > 0 && (
-                      <details>
-                        <summary className="text-sm text-muted-foreground">
-                          {t('reports.inside', { name })}
-                        </summary>
-                        <ul className="flex flex-col gap-1 pt-2 pl-3 text-sm tabular-nums">
-                          {item.children.map((child) => (
-                            <li key={child.key} className="flex items-baseline justify-between gap-2">
-                              <span className="wrap-anywhere">{nameOfCategory(t, categories!, child.key)}</span>
-                              <Link
-                                to={`/entries?${new URLSearchParams({ category: child.key, currency: c.currency, ...range })}`}
-                                className="-my-0.5 shrink-0 py-0.5 underline"
-                              >
-                                {formatMoney(child.total, i18n.language)}
+                  <ul className="divide-y">
+                    {c.items.map((item) => {
+                      const name = nameOfCategory(t, categories!, item.category_key)
+                      const drillTo = `/entries?${new URLSearchParams({ category: item.category_key, currency: c.currency, ...range })}`
+                      return (
+                        <li key={item.category_key} className="flex flex-col gap-2 py-4">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="font-medium wrap-anywhere">{name}</span>
+                            <span className="shrink-0 tabular-nums">
+                              <Link to={drillTo} className="-my-2 inline-block py-2 underline">
+                                {formatMoney(item.spent, i18n.language)}
                               </Link>
-                            </li>
-                          ))}
-                          {item.own.amount_minor !== 0 && (
-                            <li className="flex items-baseline justify-between gap-2">
-                              <span>{t('reports.noChild')}</span>
-                              <span>{formatMoney(item.own, i18n.language)}</span>
-                            </li>
-                          )}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        )
-      })}
+                              {item.budget && (
+                                <span className="text-muted-foreground"> / {formatMoney(item.budget, i18n.language)}</span>
+                              )}
+                            </span>
+                          </div>
 
-      <p className="text-sm text-muted-foreground">{t('budgets.note')}</p>
+                          {item.budget && item.remaining && item.used_percent !== null && item.used_percent !== undefined ? (
+                            <>
+                              <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
+                                <span className={item.remaining.amount_minor < 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}>
+                                  {item.remaining.amount_minor < 0
+                                    ? t('budgets.overBy', { amount: formatMoney({ amount_minor: -item.remaining.amount_minor, currency: c.currency }, i18n.language) })
+                                    : t('budgets.remaining', { amount: formatMoney(item.remaining, i18n.language) })}
+                                </span>
+                                <span>{item.used_percent}%</span>
+                              </div>
+                              <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                                <div
+                                  data-bar
+                                  className={`h-full rounded-full ${barColor(item.status)}`}
+                                  style={{ width: `${Math.min(Math.max(item.used_percent, 0), 100)}%` }}
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                {eligibleKeys.has(item.category_key) && (
+                                  <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency, item.budget)}>
+                                    {t('budgets.editBudget')}
+                                  </Button>
+                                )}
+                                <Button type="button" variant="ghost" size="sm" disabled={clearForm.busy} onClick={() => clear(item.category_key, c.currency)}>
+                                  {t('budgets.clearBudget')}
+                                </Button>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                              <span className="text-muted-foreground">{t('budgets.unbudgeted')}</span>
+                              {eligibleKeys.has(item.category_key) && (
+                                <Button type="button" variant="outline" size="sm" onClick={() => startEdit(item.category_key, c.currency)}>
+                                  {t('budgets.setBudget')}
+                                </Button>
+                              )}
+                            </div>
+                          )}
+
+                          {item.children.length > 0 && (
+                            <details>
+                              <summary className="text-sm text-muted-foreground">
+                                {t('reports.inside', { name })}
+                              </summary>
+                              <ul className="flex flex-col gap-1 pt-2 pl-3 text-sm tabular-nums">
+                                {item.children.map((child) => (
+                                  <li key={child.key} className="flex items-baseline justify-between gap-2">
+                                    <span className="wrap-anywhere">{nameOfCategory(t, categories!, child.key)}</span>
+                                    <Link
+                                      to={`/entries?${new URLSearchParams({ category: child.key, currency: c.currency, ...range })}`}
+                                      className="-my-0.5 shrink-0 py-0.5 underline"
+                                    >
+                                      {formatMoney(child.total, i18n.language)}
+                                    </Link>
+                                  </li>
+                                ))}
+                                {item.own.amount_minor !== 0 && (
+                                  <li className="flex items-baseline justify-between gap-2">
+                                    <span>{t('reports.noChild')}</span>
+                                    <span>{formatMoney(item.own, i18n.language)}</span>
+                                  </li>
+                                )}
+                              </ul>
+                            </details>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </CardContent>
+              </Card>
+            )
+          })}
+
+          <p className="text-sm text-muted-foreground">{t('budgets.note')}</p>
+        </div>
+
+        <Card className="order-first lg:order-last lg:sticky lg:top-4">
+          <CardHeader>
+            <h2 className="text-lg font-semibold">{t('budgets.setBudget')}</h2>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={submit} className="flex flex-col gap-3">
+              <SelectField
+                label={t('entry.fields.category')}
+                value={selectedCategory}
+                onChange={(e) => setCategoryKey(e.target.value)}
+                options={eligible.map((c) => ({ value: c.key, label: nameOfCategory(t, categories ?? [], c.key) }))}
+                error={form.fields.category_key}
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                <SelectField
+                  label={t('rates.currency')}
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  options={currencies.map((c) => ({ value: c, label: c }))}
+                  error={form.fields.currency}
+                />
+                <Field
+                  ref={amountRef}
+                  label={t('budgets.amount')}
+                  inputMode="decimal"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  error={form.fields.amount_minor}
+                />
+              </div>
+              <Button type="submit" size="lg" disabled={form.busy || eligible.length === 0}>
+                {t('budgets.save')}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

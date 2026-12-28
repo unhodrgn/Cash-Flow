@@ -788,3 +788,29 @@ it('base currency this month and missing rate in compared month', async () => {
   expect(screen.getByText('There is no exchange rate yet')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
 })
+
+it('cash flow dashboard renders the 6-month chart alongside the table', async () => {
+  start({ '2026-01': [january] })
+  renderAt('/reports?month=2026-01')
+  expect(await screen.findByRole('img', { name: /6-month cash flow in KRW/ })).toBeTruthy()
+  expect(screen.getByRole('table', { name: 'KRW' })).toBeTruthy()
+})
+
+it('spending dashboard renders the breakdown donut alongside category bars', async () => {
+  startSpending({ [DECEMBER]: [spent([['rent', 800], ['food', 200]])] })
+  renderAt('/reports/spending')
+  expect(await screen.findByRole('img', { name: /Spending breakdown in KRW/ })).toBeTruthy()
+  expect(await item('Rent')).toBeTruthy()
+})
+
+it('spending percentages use positive category sum when a category is negative', async () => {
+  startSpending(
+    { [DECEMBER]: [spent([['food', 100000], ['rent', 100000], ['own1', -100000]])] },
+    { 'GET /api/v1/categories': () => json(200, categories) },
+  )
+  renderAt('/reports/spending')
+  expect(await screen.findByText(totalLine('Dec 1, 2026 – Dec 23, 2026: ₩100,000'))).toBeTruthy()
+  expect(within(await item('Food')).getByText('50%')).toBeTruthy()
+  expect(within(await item('Rent')).getByText('50%')).toBeTruthy()
+  expect(within(screen.getByRole('img', { name: /Spending breakdown in KRW/ })).getByText('50%')).toBeTruthy()
+})

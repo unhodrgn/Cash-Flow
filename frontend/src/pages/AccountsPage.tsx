@@ -2,6 +2,7 @@ import { Banknote, CreditCard, HandCoins, KeyRound, Landmark, Package, Wallet, t
 import { createElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { useMe } from '@/features/auth/useMe'
 import { AccountForm } from '@/features/ledger/AccountForm'
 import { ListHeader } from '@/features/ledger/ListHeader'
@@ -41,7 +42,7 @@ function AccountList({ accounts }: { accounts: Account[] }) {
 
 export default function AccountsPage() {
   const { t } = useTranslation()
-  const { data: accounts, isError } = useAccounts()
+  const { data: accounts, isPending, isError } = useAccounts()
 
   const open = accounts?.filter((a) => !a.archived) ?? []
   const archived = accounts?.filter((a) => a.archived) ?? []
@@ -56,6 +57,7 @@ export default function AccountsPage() {
     <div className="flex flex-col gap-6">
       <ListHeader title={t('accounts.title')} add={t('accounts.add')} Form={AddAccount} />
       {isError && <p role="alert" className="text-sm text-destructive">{t(accounts ? 'errors.stale' : 'errors.unknown')}</p>}
+      {isPending && !accounts && <ListSkeleton rows={4} />}
       {groups.map((g) => (
         <section key={g.title}>
           <h2 className="text-lg font-semibold">{t(g.title)}</h2>

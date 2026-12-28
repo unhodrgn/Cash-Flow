@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
+import { BackLink } from '@/components/ui/back-link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
@@ -74,10 +75,12 @@ export default function LinkPersonPage() {
   }
 
   return (
-    <Card page className="mx-auto w-full max-w-sm">
-      <CardHeader>
-        <h1 className="text-2xl font-bold tracking-tight">{t('splits.linkPageTitle')}</h1>
-      </CardHeader>
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+      <BackLink to="/people" />
+      <Card page className="w-full">
+        <CardHeader>
+          <h1 className="text-2xl font-bold tracking-tight">{t('splits.linkPageTitle')}</h1>
+        </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form
           onSubmit={(e) => {
@@ -145,6 +148,7 @@ export default function LinkPersonPage() {
 
         <Notes message={error ?? previewError} />
       </CardContent>
-    </Card>
+      </Card>
+    </div>
   )
 }

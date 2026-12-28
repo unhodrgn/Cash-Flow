@@ -149,6 +149,8 @@ pub struct ListQuery {
     cash_row: Option<CashRow>,
     /// `next` of the page before.
     cursor: Option<Uuid>,
+    /// Case-insensitive substring match against entry description.
+    q: Option<String>,
 }
 
 #[utoipa::path(
@@ -174,6 +176,7 @@ pub async fn list(
         || matches!((query.from, query.to), (Some(from), Some(to)) if from > to)
         || nul(&query.currency)
         || nul(&query.category)
+        || nul(&query.q)
     {
         return Err(ApiError::bad_request("invalid_query"));
     }
@@ -189,6 +192,10 @@ pub async fn list(
         category: query.category,
         cash_row: query.cash_row,
         cursor: query.cursor,
+        q: query
+            .q
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
     };
     let mut tx = db::user_tx(&state.pool, user.id).await?;
     Ok(Json(db::entries::page(&mut tx, &filter).await?))

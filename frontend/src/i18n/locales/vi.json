@@ -32,6 +32,7 @@
     "deleteConfirmLabel": "Nhập DELETE để xác nhận",
     "deleteConfirmButton": "Xóa vĩnh viễn tài khoản của tôi",
     "cancel": "Hủy",
+    "confirmDeleteAction": "Xác nhận xóa",
     "dataTitle": "Dữ liệu",
     "exportJson": "Xuất bản sao lưu JSON",
     "exportCsv": "Xuất bảng tính CSV",
@@ -147,6 +148,7 @@
   "nav": {
     "label": "Menu chính",
     "skip": "Đến nội dung chính",
+    "back": "Quay lại",
     "home": "Trang chủ",
     "accounts": "Tài khoản",
     "people": "Mọi người",
@@ -270,6 +272,16 @@
     "list": "Giao dịch",
     "all": "Tất cả",
     "allEntries": "Tất cả giao dịch",
+    "searchPlaceholder": "Tìm theo mô tả…",
+    "searchLabel": "Tìm giao dịch",
+    "filters": "Bộ lọc",
+    "allAccounts": "Tất cả tài khoản",
+    "allCurrencies": "Tất cả tiền tệ",
+    "dateFrom": "Từ ngày",
+    "dateTo": "Đến ngày",
+    "clearFilters": "Xóa bộ lọc",
+    "clearSearch": "Xóa tìm kiếm",
+    "dateRangeInvalid": "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc",
     "open": "Mở",
     "isToConfirm": "Cần xác nhận",
     "followsPurchase": "Danh mục theo khoản chi được hoàn",
@@ -390,7 +402,13 @@
     "totalInCurrency": "Tổng quy đổi ({{currency}})",
     "fxEffect": "Chênh lệch tỷ giá",
     "convertedCashFlowNote": "Giao dịch đổi tiền giữa các tài khoản tiền mặt của chính bạn không tính vào tiền vào hay tiền ra; chênh lệch so với tỷ giá nằm ở dòng chênh lệch tỷ giá.",
-    "noRateYet": "Chưa có tỷ giá để quy đổi"
+    "noRateYet": "Chưa có tỷ giá để quy đổi",
+    "chartCashFlow": "Dòng tiền 6 tháng",
+    "chartCashFlowSummary": "Biểu đồ dòng tiền 6 tháng ({{currency}})",
+    "chartSpendingSummary": "Cơ cấu chi tiêu ({{currency}})",
+    "vsPrevious": "so với kỳ trước",
+    "assetMix": "Cơ cấu tài sản",
+    "debtRatio": "Tỷ lệ nợ"
   },
   "rates": {
     "title": "Tỷ giá",
@@ -500,6 +518,7 @@
   },
   "quickParse": {
     "scanReceipt": "Quét hóa đơn",
+    "scanning": "Đang đọc hóa đơn…",
     "receiptInvalid": "Vui lòng chọn ảnh hóa đơn định dạng JPEG, PNG hoặc WebP.",
     "receiptTooLarge": "Ảnh này quá lớn (tối đa 4 MB sau khi nén).",
     "filledAi": "Đã điền bằng AI — vui lòng kiểm tra trước khi lưu.",
@@ -594,6 +613,9 @@
     "calendarTitle": "Lịch",
     "prevMonth": "Tháng trước",
     "nextMonth": "Tháng sau",
+    "shortfallLegend": "Thiếu hụt",
+    "chartTitle": "Biểu đồ tiền mặt dự báo",
+    "chartSummary": "Tiền mặt dự báo từ {{from}} đến {{to}}, thấp nhất {{lowest}}",
     "note": "Ghi chú (tùy chọn)"
   }
 }

@@ -1,8 +1,11 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ConfirmDeleteBox } from '@/components/ui/confirm-delete'
+import { ReportSkeleton } from '@/components/ui/skeleton'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
@@ -18,6 +21,8 @@ import {
   usePlannedItems,
 } from '@/features/planning/usePlanning'
 import { Converted } from '@/features/reports/Converted'
+import { ForecastChart } from '@/features/reports/ForecastChart'
+import { KpiCard } from '@/features/reports/KpiCard'
 import { addMonths, monthName, rangeOf } from '@/features/reports/months'
 import { ReportTabs } from '@/features/reports/ReportTabs'
 import { currencies } from '@/i18n/options'
@@ -34,32 +39,6 @@ const frequencies: Schemas['PlannedFrequency'][] = ['once', 'weekly', 'monthly',
 
 // Fixed UTC Sun..Sat reference week (2026-01-04 is Sunday).
 const weekdayDates = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2026, 0, 4 + i)))
-
-function SummaryStat({
-  label,
-  value,
-  sub,
-  tone,
-}: {
-  label: string
-  value: string
-  sub?: string
-  tone?: 'negative' | 'positive'
-}) {
-  const toneClass =
-    tone === 'negative'
-      ? 'text-destructive'
-      : tone === 'positive'
-        ? 'text-emerald-700 dark:text-emerald-400'
-        : ''
-  return (
-    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 py-2.5 text-right">
-      <dt className="text-left text-sm text-muted-foreground">{label}</dt>
-      <dd className={`font-semibold tabular-nums ${toneClass}`}>{value}</dd>
-      {sub && <dd className="col-start-2 text-xs text-muted-foreground">{sub}</dd>}
-    </div>
-  )
-}
 
 function CalendarGrid({
   currency,
@@ -129,7 +108,7 @@ function CalendarGrid({
             aria-label={t('forecast.prevMonth')}
             onClick={() => onChangeMonth(addMonths(activeMonth, -1))}
           >
-            ←
+            <ChevronLeft aria-hidden className="size-4" />
           </Button>
           <span className="min-w-24 text-center text-sm font-medium">
             {monthName(activeMonth, i18n.language)}
@@ -142,7 +121,7 @@ function CalendarGrid({
             aria-label={t('forecast.nextMonth')}
             onClick={() => onChangeMonth(addMonths(activeMonth, 1))}
           >
-            →
+            <ChevronRight aria-hidden className="size-4" />
           </Button>
         </div>
       </CardHeader>
@@ -185,12 +164,12 @@ function CalendarGrid({
                   <span className="flex items-center gap-1" aria-hidden="true">
                     {hasInflow && (
                       <span
-                        className={`size-1.5 rounded-full ${isSelected ? 'bg-primary-foreground' : 'bg-emerald-500'}`}
+                        className={`size-1.5 rounded-full ${isSelected ? 'bg-primary-foreground' : 'bg-primary-text'}`}
                       />
                     )}
                     {hasOutflow && (
                       <span
-                        className={`size-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/80' : 'bg-rose-500'}`}
+                        className={`size-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/80' : 'bg-destructive'}`}
                       />
                     )}
                   </span>
@@ -198,6 +177,20 @@ function CalendarGrid({
               </button>
             )
           })}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="size-2 rounded-full bg-primary-text" />
+            {t('forecast.directions.inflow')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="size-2 rounded-full bg-destructive" />
+            {t('forecast.directions.outflow')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="size-3 rounded-sm border border-destructive bg-destructive/10" />
+            {t('forecast.shortfallLegend')}
+          </span>
         </div>
       </CardContent>
     </Card>
@@ -365,6 +358,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string>()
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string>()
 
   const forecast = useForecast(days)
   const planned = usePlannedItems()
@@ -415,9 +409,8 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
   }
 
   function removeItem(item: PlannedItem) {
-    if (window.confirm(t('forecast.confirmDelete'))) {
-      void action.save(() => deletePlannedItem(item.id))
-    }
+    setConfirmDeleteId(undefined)
+    void action.save(() => deletePlannedItem(item.id))
   }
 
   function renderPlannedItem(item: PlannedItem) {
@@ -438,8 +431,8 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                   isInflow
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    ? 'bg-primary-soft text-primary-text'
+                    : 'bg-negative-soft text-destructive'
                 }`}
               >
                 {t(`forecast.directions.${item.direction}`)}
@@ -455,7 +448,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
           </div>
           <span
             className={`shrink-0 font-medium tabular-nums ${
-              isInflow ? 'text-emerald-700 dark:text-emerald-400' : ''
+              isInflow ? 'text-primary-text' : ''
             }`}
           >
             {isInflow
@@ -481,21 +474,30 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
             variant="ghost"
             size="sm"
             disabled={action.busy}
-            onClick={() => removeItem(item)}
+            onClick={() => setConfirmDeleteId(item.id)}
           >
             {t('entry.delete')}
           </Button>
         </div>
+        {confirmDeleteId === item.id && (
+          <ConfirmDeleteBox
+            prompt={t('forecast.confirmDelete')}
+            confirmLabel={t('settings.confirmDeleteAction')}
+            cancelLabel={t('settings.cancel')}
+            busy={action.busy}
+            size="sm"
+            onConfirm={() => removeItem(item)}
+            onCancel={() => setConfirmDeleteId(undefined)}
+          />
+        )}
       </li>
     )
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
-      <ReportTabs />
-
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
         <div className="flex flex-wrap gap-2" role="group" aria-label={t('forecast.title')}>
           {horizons.map((h) => (
             <Button
@@ -510,18 +512,22 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
             </Button>
           ))}
         </div>
+      </div>
+      <ReportTabs />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {report ? (
+          <p className="text-sm text-muted-foreground">
+            {formatRange(report.from, report.to, i18n.language)}
+          </p>
+        ) : <span />}
         <Link to="/bills" className="text-sm text-muted-foreground underline">
           {t('bills.manageAll')}
         </Link>
       </div>
 
-      {report && (
-        <p className="text-sm text-muted-foreground">
-          {formatRange(report.from, report.to, i18n.language)}
-        </p>
-      )}
-
       <Notes message={failed ? t(hasAll ? 'errors.stale' : 'errors.unknown') : action.message} />
+      {!report && !forecast.isError && forecast.isPending && <ReportSkeleton />}
 
       {report && hasShortfall && (
         <div
@@ -555,32 +561,32 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
           rates={report.converted ? report.converted.rates.map((rate) => ({ rate, on: report.from })) : null}
         >
           {report.converted && (
-            <dl className="divide-y">
-              <SummaryStat
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <KpiCard
                 label={t('reports.opening')}
                 value={formatMoney(report.converted.opening_cash, i18n.language)}
               />
-              <SummaryStat
+              <KpiCard
                 label={t('reports.totalIn')}
                 value={formatMoney(report.converted.total_inflow, i18n.language, true)}
                 tone="positive"
               />
-              <SummaryStat
+              <KpiCard
                 label={t('reports.totalOut')}
                 value={formatMoney(report.converted.total_outflow, i18n.language)}
               />
-              <SummaryStat
+              <KpiCard
                 label={t('forecast.lowestCash')}
                 value={formatMoney(report.converted.lowest_cash, i18n.language)}
                 sub={formatDate(report.converted.lowest_on, i18n.language)}
-                tone={report.converted.lowest_cash.amount_minor < 0 ? 'negative' : undefined}
+                tone={report.converted.lowest_cash.amount_minor < 0 ? 'negative' : 'neutral'}
               />
-              <SummaryStat
+              <KpiCard
                 label={t('reports.closing')}
                 value={formatMoney(report.converted.closing_cash, i18n.language)}
-                tone={report.converted.closing_cash.amount_minor < 0 ? 'negative' : undefined}
+                tone={report.converted.closing_cash.amount_minor < 0 ? 'negative' : 'neutral'}
               />
-            </dl>
+            </div>
           )}
         </Converted>
       )}
@@ -608,130 +614,142 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
             </div>
           )}
 
-          <dl className="divide-y">
-            <SummaryStat
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <KpiCard
               label={t('reports.opening')}
               value={formatMoney(activeCurrency.opening_cash, i18n.language)}
             />
-            <SummaryStat
+            <KpiCard
               label={t('reports.totalIn')}
               value={formatMoney(activeCurrency.total_inflow, i18n.language, true)}
               tone="positive"
             />
-            <SummaryStat
+            <KpiCard
               label={t('reports.totalOut')}
               value={formatMoney(activeCurrency.total_outflow, i18n.language)}
             />
-            <SummaryStat
+            <KpiCard
               label={t('forecast.lowestCash')}
               value={formatMoney(activeCurrency.lowest_cash, i18n.language)}
               sub={formatDate(activeCurrency.lowest_on, i18n.language)}
-              tone={activeCurrency.lowest_cash.amount_minor < 0 ? 'negative' : undefined}
+              tone={activeCurrency.lowest_cash.amount_minor < 0 ? 'negative' : 'neutral'}
             />
-            <SummaryStat
+            <KpiCard
               label={t('reports.closing')}
               value={formatMoney(activeCurrency.closing_cash, i18n.language)}
-              tone={activeCurrency.closing_cash.amount_minor < 0 ? 'negative' : undefined}
+              tone={activeCurrency.closing_cash.amount_minor < 0 ? 'negative' : 'neutral'}
             />
-          </dl>
+          </div>
 
-          <CalendarGrid
+          <ForecastChart
             currency={activeCurrency}
             from={report.from}
             to={report.to}
-            activeMonth={activeMonth}
-            onChangeMonth={setMonthCursor}
             selectedDate={activeDate}
             onSelectDate={setSelectedDate}
           />
 
-          <section className="flex flex-col gap-3">
-            {activeDate && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-4 py-2 text-sm">
-                <span>
-                  {t('forecast.filteringDate', { date: formatDate(activeDate, i18n.language) })}
-                </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedDate(null)}>
-                  {t('forecast.showAll')}
-                </Button>
-              </div>
-            )}
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[340px_1fr]">
+            <CalendarGrid
+              currency={activeCurrency}
+              from={report.from}
+              to={report.to}
+              activeMonth={activeMonth}
+              onChangeMonth={setMonthCursor}
+              selectedDate={activeDate}
+              onSelectDate={setSelectedDate}
+            />
 
-            {timelineDays.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {activeDate ? t('forecast.noEventsOnDate') : t('forecast.noEvents')}
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {timelineDays.map((day) => (
-                  <li key={day.date} className="flex flex-col gap-2 py-3">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2">
-                      <span className="font-medium">{formatDate(day.date, i18n.language)}</span>
-                      <span
-                        className={`text-sm font-medium tabular-nums ${
-                          day.closing_cash.amount_minor < 0 ? 'text-destructive' : ''
-                        }`}
-                      >
-                        {t('forecast.endOfDayCash')}: {formatMoney(day.closing_cash, i18n.language)}
-                      </span>
-                    </div>
-                    <ul className="flex flex-col gap-2">
-                      {day.events.map((ev, idx) => {
-                        const isInflow = ev.direction === 'inflow'
-                        return (
-                          <li
-                            key={`${ev.source}-${ev.source_id}-${idx}`}
-                            className="flex items-start justify-between gap-3 text-sm"
+            <Card>
+              <CardContent className="flex flex-col gap-3">
+                {activeDate && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-4 py-2 text-sm">
+                    <span>
+                      {t('forecast.filteringDate', { date: formatDate(activeDate, i18n.language) })}
+                    </span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedDate(null)}>
+                      {t('forecast.showAll')}
+                    </Button>
+                  </div>
+                )}
+
+                {timelineDays.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {activeDate ? t('forecast.noEventsOnDate') : t('forecast.noEvents')}
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {timelineDays.map((day) => (
+                      <li key={day.date} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2">
+                          <span className="font-medium">{formatDate(day.date, i18n.language)}</span>
+                          <span
+                            className={`text-sm font-medium tabular-nums ${
+                              day.closing_cash.amount_minor < 0 ? 'text-destructive' : ''
+                            }`}
                           >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className={`font-medium wrap-anywhere ${ev.affects_cash ? '' : 'text-muted-foreground'}`}>
-                                  {ev.name}
+                            {t('forecast.endOfDayCash')}: {formatMoney(day.closing_cash, i18n.language)}
+                          </span>
+                        </div>
+                        <ul className="flex flex-col gap-2">
+                          {day.events.map((ev, idx) => {
+                            const isInflow = ev.direction === 'inflow'
+                            return (
+                              <li
+                                key={`${ev.source}-${ev.source_id}-${idx}`}
+                                className="flex items-start justify-between gap-3 text-sm"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={`font-medium wrap-anywhere ${ev.affects_cash ? '' : 'text-muted-foreground'}`}>
+                                      {ev.name}
+                                    </span>
+                                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                                      {t(`forecast.sources.${ev.source}`)}
+                                    </span>
+                                    {ev.overdue && ev.original_due_on && (
+                                      <span className="rounded-full bg-negative-soft px-2 py-0.5 text-xs font-medium text-destructive">
+                                        {t('forecast.overdueFrom', {
+                                          date: formatDate(ev.original_due_on, i18n.language),
+                                        })}
+                                      </span>
+                                    )}
+                                    {!ev.affects_cash && (
+                                      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-text">
+                                        {t('forecast.nonCashBadge')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {(ev.account_name || ev.note) && (
+                                    <p className="text-xs text-muted-foreground wrap-anywhere">
+                                      {[ev.account_name, ev.note].filter(Boolean).join(' · ')}
+                                    </p>
+                                  )}
+                                </div>
+                                <span
+                                  className={`shrink-0 font-medium tabular-nums ${
+                                    !ev.affects_cash
+                                      ? 'text-muted-foreground line-through'
+                                      : isInflow
+                                        ? 'text-primary-text'
+                                        : 'text-destructive'
+                                  }`}
+                                >
+                                  {isInflow
+                                    ? formatMoney(ev.amount, i18n.language, true)
+                                    : formatMoney({ ...ev.amount, amount_minor: -ev.amount.amount_minor }, i18n.language)}
                                 </span>
-                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                                  {t(`forecast.sources.${ev.source}`)}
-                                </span>
-                                {ev.overdue && ev.original_due_on && (
-                                  <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
-                                    {t('forecast.overdueFrom', {
-                                      date: formatDate(ev.original_due_on, i18n.language),
-                                    })}
-                                  </span>
-                                )}
-                                {!ev.affects_cash && (
-                                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                                    {t('forecast.nonCashBadge')}
-                                  </span>
-                                )}
-                              </div>
-                              {(ev.account_name || ev.note) && (
-                                <p className="text-xs text-muted-foreground wrap-anywhere">
-                                  {[ev.account_name, ev.note].filter(Boolean).join(' · ')}
-                                </p>
-                              )}
-                            </div>
-                            <span
-                              className={`shrink-0 font-medium tabular-nums ${
-                                !ev.affects_cash
-                                  ? 'text-muted-foreground line-through'
-                                  : isInflow
-                                    ? 'text-emerald-700 dark:text-emerald-400'
-                                    : 'text-rose-700 dark:text-rose-400'
-                              }`}
-                            >
-                              {isInflow
-                                ? formatMoney(ev.amount, i18n.language, true)
-                                : formatMoney({ ...ev.amount, amount_minor: -ev.amount.amount_minor }, i18n.language)}
-                            </span>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </>
       )}
 

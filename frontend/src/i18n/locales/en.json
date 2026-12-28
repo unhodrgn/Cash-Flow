@@ -32,6 +32,7 @@
     "deleteConfirmLabel": "Type DELETE to confirm",
     "deleteConfirmButton": "Delete my account permanently",
     "cancel": "Cancel",
+    "confirmDeleteAction": "Confirm delete",
     "dataTitle": "Data",
     "exportJson": "Export JSON backup",
     "exportCsv": "Export CSV spreadsheet",
@@ -147,6 +148,7 @@
   "nav": {
     "label": "Main menu",
     "skip": "Skip to content",
+    "back": "Back",
     "home": "Home",
     "accounts": "Accounts",
     "people": "People",
@@ -270,6 +272,16 @@
     "list": "Entries",
     "all": "All",
     "allEntries": "All entries",
+    "searchPlaceholder": "Search descriptions…",
+    "searchLabel": "Search entries",
+    "filters": "Filters",
+    "allAccounts": "All accounts",
+    "allCurrencies": "All currencies",
+    "dateFrom": "From",
+    "dateTo": "To",
+    "clearFilters": "Clear filters",
+    "clearSearch": "Clear search",
+    "dateRangeInvalid": "Start date must be on or before end date",
     "open": "Open",
     "isToConfirm": "To confirm",
     "followsPurchase": "Its category follows the purchase",
@@ -390,7 +402,13 @@
     "totalInCurrency": "Total in {{currency}}",
     "fxEffect": "Effect of exchange rates",
     "convertedCashFlowNote": "Exchanges between your own cash accounts aren't counted in money in or money out; any difference against the rate is in the effect of exchange rates.",
-    "noRateYet": "There is no exchange rate yet"
+    "noRateYet": "There is no exchange rate yet",
+    "chartCashFlow": "6-month cash flow",
+    "chartCashFlowSummary": "6-month cash flow in {{currency}}",
+    "chartSpendingSummary": "Spending breakdown in {{currency}}",
+    "vsPrevious": "vs previous",
+    "assetMix": "Asset mix",
+    "debtRatio": "Debt ratio"
   },
   "rates": {
     "title": "Exchange rates",
@@ -500,6 +518,7 @@
   },
   "quickParse": {
     "scanReceipt": "Scan receipt",
+    "scanning": "Reading receipt…",
     "receiptInvalid": "Please choose a JPEG, PNG, or WebP receipt image.",
     "receiptTooLarge": "This image is too large (max 4 MB after compression).",
     "filledAi": "Filled with AI — please review before saving.",
@@ -594,6 +613,9 @@
     "calendarTitle": "Calendar",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
+    "shortfallLegend": "Shortfall",
+    "chartTitle": "Projected cash balance",
+    "chartSummary": "Projected cash from {{from}} to {{to}}, lowest {{lowest}}",
     "note": "Note (optional)"
   }
 }

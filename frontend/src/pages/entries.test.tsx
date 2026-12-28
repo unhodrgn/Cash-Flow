@@ -208,19 +208,23 @@ it('every screen refreshes after a save', async () => {
 })
 
 it('delete asks first', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const h = handlers([lunch()])
   let refused = true
   await openLunch({ ...h, [VOID]: () => (refused ? failure(409, 'has_refunds') : h[VOID]()) })
   click('Delete')
-  expect(confirm.mock.calls[0][0]).toMatch(/can't be undone/)
+  expect(screen.getByText(/can't be undone/)).toBeTruthy()
   expect(calls()).not.toContain(VOID)
-  confirm.mockReturnValue(true)
+  click('Cancel')
+  expect(calls()).not.toContain(VOID)
+  expect(screen.queryByText(/can't be undone/)).toBeNull()
+
   click('Delete')
+  click('Confirm delete')
   expect((await screen.findByRole('alert')).textContent).toBe('This purchase has refunds. Delete them first.')
   refused = false
   await waitFor(() => expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(false))
   click('Delete')
+  click('Confirm delete')
   expect(await screen.findByText('This entry was deleted')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   fireEvent.click(screen.getByRole('link', { name: 'Entries' }))
@@ -228,10 +232,10 @@ it('delete asks first', async () => {
 })
 
 it('a delete whose answer was lost shows as deleted', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const h = handlers([lunch()])
   await openLunch({ ...h, [VOID]: () => (h[VOID](), offline()) })
   click('Delete')
+  click('Confirm delete')
   expect(await screen.findByText('This entry was deleted')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -397,11 +401,11 @@ it('a list waits for its names without an error', async () => {
 })
 
 it('a delete shows even if the reload after it fails', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const h = handlers([lunch()])
   start({ ...h, 'GET /api/v1/entries/lunch': () => (h.db.entries[0].status === 'void' ? offline() : json(200, h.db.entries[0])) } as never)
   renderAt('/entries/lunch')
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }))
   expect(await screen.findByText('This entry was deleted')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })
@@ -468,4 +472,55 @@ it('leads to the form for a new entry, but not from the entries behind a figure'
   renderAt('/entries?category=food&currency=KRW&from=2026-12-01&to=2026-12-31')
   await screen.findByRole('link', { name: 'All entries' })
   expect(screen.queryByRole('link', { name: 'New entry' })).toBeNull()
+})
+
+it('searches entries by description and filters by account, currency, and date range', async () => {
+  const seen: string[] = []
+  const coffee = lunch({ id: 'coffee', description: 'Morning coffee' })
+  const rent = lunch({ id: 'rent', description: 'Monthly rent' })
+  const h = handlers([coffee, rent], (all, params) => {
+    seen.push(params.toString())
+    const q = params.get('q')?.toLowerCase() ?? ''
+    return all.filter((e) => !q || e.description.toLowerCase().includes(q))
+  })
+  start(h)
+  renderAt('/entries')
+  await row(/Morning coffee/)
+  expect(await row(/Monthly rent/)).toBeTruthy()
+
+  // Search debounces and sends `q`.
+  const search = screen.getByRole('searchbox', { name: 'Search entries' })
+  fireEvent.change(search, { target: { value: 'coffee' } })
+  await waitFor(() => expect(seen.some((s) => s.includes('q=coffee'))).toBe(true))
+  await waitFor(() => expect(screen.queryByRole('link', { name: /Monthly rent/ })).toBeNull())
+  expect(await row(/Morning coffee/)).toBeTruthy()
+
+  // Open filters panel and apply account, currency, and date range.
+  fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+  fireEvent.change(screen.getByLabelText('Account'), { target: { value: 'a1' } })
+  fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'KRW' } })
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-25' } })
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-10' } })
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe('Start date must be on or before end date')
+
+  // Fix date range so backend receives valid `from` and `to`.
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } })
+  await waitFor(() =>
+    expect(
+      seen.some(
+        (s) =>
+          s.includes('q=coffee') &&
+          s.includes('account_id=a1') &&
+          s.includes('currency=KRW') &&
+          s.includes('from=2026-12-01') &&
+          s.includes('to=2026-12-10'),
+      ),
+    ).toBe(true),
+  )
+
+  // Clearing filters resets query params and restores all entries.
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  await waitFor(() => expect((search as HTMLInputElement).value).toBe(''))
+  expect(await row(/Monthly rent/)).toBeTruthy()
 })

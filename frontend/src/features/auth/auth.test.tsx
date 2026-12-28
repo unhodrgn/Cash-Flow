@@ -162,6 +162,10 @@ it('a visitor can switch the language in the header', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Language' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
   expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeTruthy()
+  await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Ngôn ngữ' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: '한국어' }))
+  expect(await screen.findByRole('heading', { name: '로그인' })).toBeTruthy()
 })
 
 it('signup preselects currency from language and sends the timezone', async () => {

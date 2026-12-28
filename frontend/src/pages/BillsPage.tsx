@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BackLink } from '@/components/ui/back-link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ConfirmDeleteBox } from '@/components/ui/confirm-delete'
+import { ListSkeleton } from '@/components/ui/skeleton'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
@@ -21,8 +24,8 @@ const payableKinds = ['bank', 'cash', 'wallet', 'credit_card']
 const frequencies: Schemas['BillFrequency'][] = ['weekly', 'monthly', 'quarterly', 'yearly']
 
 function dueBadgeClass(state: Schemas['BillDueState']) {
-  if (state === 'overdue') return 'bg-destructive/15 text-destructive'
-  if (state === 'due_today' || state === 'due_soon') return 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+  if (state === 'overdue') return 'bg-negative-soft text-destructive'
+  if (state === 'due_today' || state === 'due_soon') return 'bg-warning-soft text-warning-text'
   return 'bg-muted text-muted-foreground'
 }
 
@@ -261,6 +264,7 @@ function Bills({ me }: { me: Schemas['Me'] }) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string>()
   const [payingId, setPayingId] = useState<string>()
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string>()
 
   const failed = bills.isError || accounts.isError || categories.isError
   const hasAll = !!bills.data && !!accounts.data && !!categories.data
@@ -286,7 +290,8 @@ function Bills({ me }: { me: Schemas['Me'] }) {
   }
 
   function remove(bill: Bill) {
-    if (window.confirm(t('bills.confirmDelete'))) void action.save(() => deleteBill(bill.id))
+    setConfirmDeleteId(undefined)
+    void action.save(() => deleteBill(bill.id))
   }
 
   const accountName = (id?: string | null) => accounts.data?.find((a) => a.id === id)?.name
@@ -350,11 +355,23 @@ function Bills({ me }: { me: Schemas['Me'] }) {
             <Button type="button" variant="ghost" size="sm" disabled={action.busy} onClick={() => toggleActive(bill)}>
               {bill.active ? t('bills.pause') : t('bills.resume')}
             </Button>
-            <Button type="button" variant="ghost" size="sm" disabled={action.busy} onClick={() => remove(bill)}>
+            <Button type="button" variant="ghost" size="sm" disabled={action.busy} onClick={() => setConfirmDeleteId(bill.id)}>
               {t('entry.delete')}
             </Button>
           </div>
         </div>
+
+        {confirmDeleteId === bill.id && (
+          <ConfirmDeleteBox
+            prompt={t('bills.confirmDelete')}
+            confirmLabel={t('settings.confirmDeleteAction')}
+            cancelLabel={t('settings.cancel')}
+            busy={action.busy}
+            size="sm"
+            onConfirm={() => remove(bill)}
+            onCancel={() => setConfirmDeleteId(undefined)}
+          />
+        )}
 
         {paying && accounts.data && (
           <PayBillForm me={me} bill={bill} accounts={accounts.data} onDone={() => setPayingId(undefined)} />
@@ -365,14 +382,19 @@ function Bills({ me }: { me: Schemas['Me'] }) {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold tracking-tight">{t('bills.title')}</h1>
-        <Button type="button" size="sm" onClick={() => setAdding((v) => !v)} disabled={!hasAll}>
-          {t('bills.add')}
-        </Button>
+      <div className="flex flex-col gap-1">
+        <BackLink to="/settings" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">{t('bills.title')}</h1>
+          <Button type="button" size="sm" onClick={() => setAdding((v) => !v)} disabled={!hasAll}>
+            {t('bills.add')}
+          </Button>
+        </div>
       </div>
 
       <Notes message={failed ? t(hasAll ? 'errors.stale' : 'errors.unknown') : action.message} />
+
+      {bills.isPending && !bills.data && <ListSkeleton rows={4} />}
 
       {adding && accounts.data && categories.data && (
         <BillForm me={me} accounts={accounts.data} categories={categories.data} onDone={() => setAdding(false)} />

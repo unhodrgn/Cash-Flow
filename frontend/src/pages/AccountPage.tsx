@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
+import { BackLink } from '@/components/ui/back-link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { DetailSkeleton } from '@/components/ui/skeleton'
 import { Field } from '@/features/auth/Field'
 import { useMe } from '@/features/auth/useMe'
 import { ArchiveButton } from '@/features/ledger/ArchiveButton'
@@ -101,15 +103,26 @@ export default function AccountPage() {
   const { data: me } = useMe()
   const { data: accounts, isPending, isError } = useAccounts()
   const patch = usePatchAccount(id)
-  if (!me || isPending) return null
+  if (!me) return null
+  if (isPending) {
+    return (
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+        <BackLink to="/accounts" />
+        <Card page className="w-full">
+          <CardContent><DetailSkeleton /></CardContent>
+        </Card>
+      </div>
+    )
+  }
   if (isError && !accounts) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
   const account = accounts?.find((a) => a.id === id)
   if (!account) return <NotFoundPage />
 
   return (
-    <>
-      {isError && <p role="alert" className="mx-auto mb-4 w-full max-w-sm text-sm text-destructive">{t('errors.stale')}</p>}
-      <Card page key={account.id} className="mx-auto w-full max-w-sm">
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+      <BackLink to="/accounts" />
+      {isError && <p role="alert" className="mb-2 text-sm text-destructive">{t('errors.stale')}</p>}
+      <Card page key={account.id} className="w-full">
         <CardHeader>
           <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{account.name}</h1>
           <p className="text-muted-foreground">{t(`kinds.${account.kind}`)}{account.archived && ` · ${t('accounts.archived')}`}</p>
@@ -125,10 +138,10 @@ export default function AccountPage() {
           <ArchiveButton archived={account.archived} patch={patch} />
         </CardContent>
       </Card>
-      <section className="mx-auto mt-6 w-full max-w-sm">
+      <section className="mt-4 w-full">
         <h2 className="text-lg font-semibold">{t('entry.list')}</h2>
         <EntryList filter={{ account_id: account.id }} quiet={isError} />
       </section>
-    </>
+    </div>
   )
 }
