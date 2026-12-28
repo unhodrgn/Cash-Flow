@@ -3,7 +3,7 @@
 # Credentials here are not used in production.
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     # Reaps a health check that timed out; Postgres as PID 1 would take it for a crash and restart.
     init: true
     restart: unless-stopped
@@ -25,7 +25,7 @@ services:
 
   # Gives the API's role its login, then exits. The first migration keeps a role that exists.
   db-role:
-    image: postgres:18
+    image: postgres:19
     depends_on:
       db:
         condition: service_healthy
