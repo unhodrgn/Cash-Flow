@@ -26,11 +26,11 @@ function Rates({ me }: { me: components['schemas']['Me'] }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold">{t('rates.title')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('rates.title')}</h1>
       <Notes message={failed ? t(hasData ? 'errors.stale' : 'errors.unknown') : undefined} />
 
       <section aria-labelledby="today-rates" className="flex flex-col gap-2">
-        <h2 id="today-rates" className="font-medium">{t('rates.today')}</h2>
+        <h2 id="today-rates" className="text-lg font-semibold">{t('rates.today')}</h2>
         {rates && rates.length === 0 && <p className="text-sm text-muted-foreground">{t('rates.noneYet')}</p>}
         {rates && rates.length > 0 && (
           <ul className="divide-y">
@@ -45,7 +45,7 @@ function Rates({ me }: { me: components['schemas']['Me'] }) {
 
       <Card className="mx-auto w-full max-w-sm">
         <CardHeader>
-          <h2 className="font-medium">{t('rates.addOwn')}</h2>
+          <h2 className="text-lg font-semibold">{t('rates.addOwn')}</h2>
         </CardHeader>
         <CardContent>
           <OwnRateForm key={me.base_currency} me={me} rates={rates} />
@@ -54,7 +54,7 @@ function Rates({ me }: { me: components['schemas']['Me'] }) {
 
       {ownRates && ownRates.length > 0 && (
         <section aria-labelledby="own-rates" className="flex flex-col gap-2">
-          <h2 id="own-rates" className="font-medium">{t('rates.ownTitle')}</h2>
+          <h2 id="own-rates" className="text-lg font-semibold">{t('rates.ownTitle')}</h2>
           <Notes message={deleteError} />
           <ul className="divide-y">
             {ownRates.map((rate) => {
@@ -62,7 +62,7 @@ function Rates({ me }: { me: components['schemas']['Me'] }) {
               return (
                 <li key={rate.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="min-w-0 text-sm wrap-anywhere">{label}</span>
-                  <Button variant="outline" aria-label={`${t('entry.delete')}: ${label}`} disabled={busy} onClick={() => remove(rate.id)}>
+                  <Button variant="outline" size="sm" aria-label={`${t('entry.delete')}: ${label}`} disabled={busy} onClick={() => remove(rate.id)}>
                     {t('entry.delete')}
                   </Button>
                 </li>

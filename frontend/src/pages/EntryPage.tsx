@@ -59,7 +59,7 @@ export default function EntryPage() {
   // Not found loads again too, and is no reason to blink.
   if (entry === null) return <NotFoundPage />
   if ((isError && !entry) || (noAccounts && !accounts) || (noPeople && !people)) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
-  if (isPending || !accounts || !people || !refunds.isFetched) return <Card className="mx-auto w-full max-w-sm"><CardContent><FormSkeleton /></CardContent></Card>
+  if (isPending || !accounts || !people || !refunds.isFetched) return <Card page className="mx-auto w-full max-w-sm"><CardContent><FormSkeleton /></CardContent></Card>
 
   const hasRefunds = !!refunds.data?.pages[0].items.length
   const own = accountsOf(entry, accounts)
@@ -83,9 +83,9 @@ export default function EntryPage() {
   }
 
   return (
-    <Card key={id} className="mx-auto w-full max-w-sm">
+    <Card page key={id} className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium wrap-anywhere">{titleOf(t, entry)}</h1>
+        <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{titleOf(t, entry)}</h1>
         {isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -93,7 +93,7 @@ export default function EntryPage() {
         {content(entry)}
         {hasRefunds && (
           <section aria-labelledby="refunds">
-            <h2 id="refunds" className="font-medium">{t('entry.refunds')}</h2>
+            <h2 id="refunds" className="text-lg font-semibold">{t('entry.refunds')}</h2>
             <EntryList filter={{ refund_of: id }} quiet={isError} />
           </section>
         )}

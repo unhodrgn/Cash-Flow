@@ -49,13 +49,13 @@ function OpeningDebtForm({ personId, me }: { personId: string; me: components['s
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <h2 className="font-medium">{t('accounts.openingBalance')}</h2>
+      <h2 className="text-lg font-semibold">{t('accounts.openingBalance')}</h2>
       <SelectField label={t('people.direction')} value={direction} onChange={(e) => setDirection(e.target.value as Direction)} options={[{ value: 'owed_to_me', label: t('people.theyOweMe') }, { value: 'owed_by_me', label: t('people.iOweThem') }]} error={fields.direction} />
       <SelectField label={t('accounts.currency')} value={currency} onChange={(e) => setCurrency(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} error={fields.currency} />
       <MoneyField label={t('people.amount')} currency={currency} value={amount} onChange={setAmount} error={fields.amount} />
       <Field label={t('people.date')} type="date" required value={date} onChange={(e) => setDate(e.target.value)} hint={t('people.openingHint')} error={fields.occurred_on} />
       <Notes message={message} notice={saved ? t('settings.saved') : undefined} />
-      <Button type="submit" disabled={busy}>{t('people.addOpening')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('people.addOpening')}</Button>
     </form>
   )
 }
@@ -121,7 +121,7 @@ function LinkAccountSection({ person }: { person: components['schemas']['Counter
 
   return (
     <div className="flex flex-col gap-3 border-t pt-4">
-      <h2 className="font-medium">{t('people.linkTitle')}</h2>
+      <h2 className="text-lg font-semibold">{t('people.linkTitle')}</h2>
       {person.linked_display_name ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">
@@ -181,9 +181,9 @@ export default function PersonPage() {
   return (
     <>
       {isError && <p role="alert" className="mx-auto mb-4 w-full max-w-sm text-sm text-destructive">{t('errors.stale')}</p>}
-      <Card key={person.id} className="mx-auto w-full max-w-sm">
+      <Card page key={person.id} className="mx-auto w-full max-w-sm">
         <CardHeader>
-          <h1 className="text-lg font-medium wrap-anywhere">{person.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{person.name}</h1>
           {person.archived && <p className="text-muted-foreground">{t('accounts.archived')}</p>}
           <p className="flex flex-col text-base">
             <PersonBalances balances={person.balances} />
@@ -206,7 +206,7 @@ export default function PersonPage() {
         </CardContent>
       </Card>
       <section className="mx-auto mt-6 w-full max-w-sm">
-        <h2 className="font-medium">{t('entry.list')}</h2>
+        <h2 className="text-lg font-semibold">{t('entry.list')}</h2>
         <EntryList filter={{ counterparty_id: person.id }} quiet={isError} />
       </section>
     </>

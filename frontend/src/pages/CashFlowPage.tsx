@@ -7,7 +7,7 @@ import { useCategories } from '@/features/ledger/useLedger'
 import { CashFlowTable, ConvertedCashFlowTable } from '@/features/reports/CashFlowTable'
 import { Converted } from '@/features/reports/Converted'
 import { MonthPicker } from '@/features/reports/MonthPicker'
-import { addMonths } from '@/features/reports/months'
+import { addMonths, rangeOf } from '@/features/reports/months'
 import { ReportTabs } from '@/features/reports/ReportTabs'
 import { useCashFlow, useMonth } from '@/features/reports/useReports'
 import type { components } from '@/lib/api/schema'
@@ -26,9 +26,14 @@ function CashFlow({ me }: { me: components['schemas']['Me'] }) {
   const currencies = data?.at(-1)?.currencies.map((flow) => flow.currency)
   const hasForeign = !!data?.some((report) => report.currencies.some((c) => c.currency !== me.base_currency))
   const hasConverted = !!data?.some((report) => report.converted !== null)
+  // The newest first, each with the day it stands for: the end of its month, or today.
+  const rates = (data ?? []).map((report, i) => {
+    const { to } = rangeOf(months[i])
+    return (report.converted?.rates ?? []).map((rate) => ({ rate, on: to < today ? to : today }))
+  }).toReversed().flat()
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
       <ReportTabs />
       <MonthPicker {...picker} />
       <Notes message={failed ? t(data ? 'errors.stale' : 'errors.unknown') : undefined} />
@@ -39,17 +44,14 @@ function CashFlow({ me }: { me: components['schemas']['Me'] }) {
         hasConverted ? (
           <Converted
             title={t('reports.totalInCurrency', { currency: me.base_currency })}
-            rates={[]}
-            usedRates={data.flatMap((r) => r.converted?.rates ?? [])}
+            rates={rates}
             note={t('reports.convertedCashFlowNote')}
           >
             {(titleId) => (
               <ConvertedCashFlowTable
-                currency={me.base_currency}
                 titleId={titleId}
                 months={months}
                 converted={data.map((r) => r.converted ?? null)}
-                today={today}
                 current={current}
               />
             )}

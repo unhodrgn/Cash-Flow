@@ -38,9 +38,9 @@ export default function VerifyEmailPage() {
   }
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('auth.verifyEmailTitle')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('auth.verifyEmailTitle')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {!token ? (
@@ -59,7 +59,7 @@ export default function VerifyEmailPage() {
                 {t(error)}
               </p>
             )}
-            <Button type="button" disabled={busy} onClick={() => void verify()}>
+            <Button type="button" size="lg" disabled={busy} onClick={() => void verify()}>
               {t('auth.verifyEmailButton')}
             </Button>
           </>

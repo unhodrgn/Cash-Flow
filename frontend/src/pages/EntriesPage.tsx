@@ -26,18 +26,18 @@ function UpcomingBills() {
   const upcoming = data?.filter((b) => b.active && (b.due_state === 'overdue' || b.due_state === 'due_today' || b.due_state === 'due_soon')).slice(0, 3) ?? []
   if (upcoming.length === 0) return null
   return (
-    <section aria-labelledby="upcoming-bills">
+    <section aria-labelledby="upcoming-bills" className="rounded-xl bg-muted px-4 pt-1 pb-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="upcoming-bills" className="font-medium">{t('bills.upcomingTitle')}</h2>
+        <h2 id="upcoming-bills" className="text-sm font-semibold">{t('bills.upcomingTitle')}</h2>
         <Link to="/bills" className="inline-flex min-h-11 items-center text-sm underline">{t('bills.manageAll')}</Link>
       </div>
-      <ul className="divide-y text-sm">
+      <ul className="text-sm">
         {upcoming.map((bill) => (
           <li key={bill.id} className="flex items-center justify-between gap-2 py-1.5">
             <span className="min-w-0 wrap-anywhere">
               {bill.name} · {t(`bills.dueStates.${bill.due_state}`)}
             </span>
-            <span className="shrink-0 tabular-nums">{formatMoney(bill.amount, i18n.language)}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{formatMoney(bill.amount, i18n.language)}</span>
           </li>
         ))}
       </ul>
@@ -63,13 +63,13 @@ export default function EntriesPage() {
     formatRange(figure.from, figure.to, i18n.language),
   ].filter((part) => part).join(' · ')
   const tab = (to: string, label: string, current: boolean) => (
-    <Link to={to} aria-current={current ? 'page' : undefined} className={cn(buttonVariants({ variant: current ? 'default' : 'outline' }))}>{label}</Link>
+    <Link to={to} aria-current={current ? 'page' : undefined} className={cn(buttonVariants({ variant: current ? 'default' : 'outline', size: 'sm' }), 'rounded-full px-4')}>{label}</Link>
   )
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold wrap-anywhere">{title ?? t('entry.list')}</h1>
-        {!figure && <Link to="/entries/new" className={buttonVariants()}>{t('entry.title')}</Link>}
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold tracking-tight wrap-anywhere">{title ?? t('entry.list')}</h1>
+        {!figure && <Link to="/entries/new" className={buttonVariants({ size: 'sm' })}>{t('entry.title')}</Link>}
       </div>
       {figure ? (
         <Link to="/entries" className="inline-flex min-h-11 items-center self-start underline">{t('entry.allEntries')}</Link>

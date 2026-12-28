@@ -25,12 +25,12 @@ export function CategoryBars({ consumption, range, categories }: Props) {
     return (
       <>
         <div className="flex items-baseline justify-between gap-3">
-          <span className="wrap-anywhere">{name}</span>
-          <span className="shrink-0 tabular-nums">
+          <span className="font-medium wrap-anywhere">{name}</span>
+          <span className="shrink-0 font-semibold tabular-nums">
             {key ? <Link to={`/entries?${new URLSearchParams({ category: key, currency, ...range })}`} className="-my-2.5 inline-block py-2.5 underline">{text}</Link> : text}
           </span>
         </div>
-        {amount.amount_minor > 0 && <div data-bar className="h-2 rounded-r bg-primary-text" style={{ width: `${(amount.amount_minor / largest) * 100}%` }} />}
+        {amount.amount_minor > 0 && <div data-bar className="h-2 rounded-full bg-primary-text" style={{ width: `${(amount.amount_minor / largest) * 100}%` }} />}
       </>
     )
   }
@@ -45,7 +45,7 @@ export function CategoryBars({ consumption, range, categories }: Props) {
             {key === 'uncategorised' && <Link to="/entries?status=to_confirm" className="inline-flex min-h-11 items-center self-start text-sm underline">{t('entry.isToConfirm')}</Link>}
             {children.length > 0 && (
               <details>
-                <summary className="cursor-pointer py-1 text-sm text-muted-foreground">{t('reports.inside', { name })}</summary>
+                <summary className="text-sm text-muted-foreground">{t('reports.inside', { name })}</summary>
                 <ul className="flex flex-col gap-3 pt-2 pl-3 text-sm">
                   {children.map((child) => <li key={child.key} className="flex flex-col gap-1">{bar(nameOfCategory(t, categories, child.key), child.total, child.key)}</li>)}
                   {own.amount_minor !== 0 && <li className="flex flex-col gap-1">{bar(t('reports.noChild'), own)}</li>}

@@ -30,9 +30,9 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('auth.forgotPasswordTitle')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('auth.forgotPasswordTitle')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-sm text-muted-foreground">{t('auth.forgotPasswordHint')}</p>
@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-4">
             <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" size="lg" disabled={busy}>
               {t('auth.forgotPasswordSubmit')}
             </Button>
           </form>

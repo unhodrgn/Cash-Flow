@@ -26,7 +26,7 @@ export function Nav() {
           key={to}
           to={to}
           end={to === '/'}
-          className="flex h-14 flex-1 flex-col items-center justify-center gap-1 text-xs text-muted-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary-text md:h-11 md:flex-none md:flex-row md:gap-2 md:px-3 md:text-sm desk:h-10"
+          className="press flex h-14 flex-1 flex-col items-center justify-center gap-1 text-xs text-muted-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary-text md:h-11 md:flex-none md:flex-row md:gap-2 md:px-3 md:text-sm"
         >
           <Icon aria-hidden className="size-5 md:size-4" />
           {t(label)}

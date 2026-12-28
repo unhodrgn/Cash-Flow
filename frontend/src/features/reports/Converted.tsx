@@ -9,23 +9,21 @@ export type RateNote = { rate: RateView; on: string }
 
 type Props = {
   title: string
-  /** `null` shows the missing-rate message; pass `[]` when rates are already rendered inside `children`. */
+  /** `null` shows the missing-rate message. */
   rates: RateNote[] | null
-  /** Rates already rendered inside `children`, so the provider link shows whenever any came from it. */
-  usedRates?: RateView[]
   note?: string
   children?: ReactNode | ((titleId: string) => ReactNode)
 }
 
 /** Converted summary in the user's base currency, with its rates and links. */
-export function Converted({ title, rates, usedRates = [], note, children }: Props) {
+export function Converted({ title, rates, note, children }: Props) {
   const { t } = useTranslation()
   const id = useId()
 
   if (rates === null) {
     return (
-      <section className="flex flex-col gap-2 rounded-lg border bg-background p-3">
-        <h2 id={id} className="font-medium">{title}</h2>
+      <section className="flex flex-col gap-2">
+        <h2 id={id} className="text-lg font-semibold">{title}</h2>
         <p className="text-sm text-muted-foreground">
           {t('reports.noRateYet')}{' '}
           <Link to="/rates" className="-my-3 inline-block py-3 underline">{t('rates.title')}</Link>
@@ -41,20 +39,26 @@ export function Converted({ title, rates, usedRates = [], note, children }: Prop
     seen.add(key)
     return true
   })
-  const usesProvider = [...rates.map((item) => item.rate), ...usedRates].some((r) => r.source === 'exchange_rate_api')
+  const usesProvider = rates.some(({ rate }) => rate.source === 'exchange_rate_api')
 
   return (
-    <section className="flex flex-col gap-2 rounded-lg border bg-background p-3">
-      <h2 id={id} className="font-medium">{title}</h2>
+    <section className="flex flex-col gap-2">
+      <h2 id={id} className="text-lg font-semibold">{title}</h2>
       {typeof children === 'function' ? children(id) : children}
       {uniqueRates.length > 0 && (
-        <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {uniqueRates.map(({ rate, on }) => (
-            <li key={`${rate.from}-${rate.to}-${rate.rate}-${rate.date}-${rate.source}-${rate.date > on}`}>
-              <RateLine rate={rate} on={on} />
-            </li>
-          ))}
-        </ul>
+        <details className="text-xs text-muted-foreground">
+          <summary>
+            {/* That one is later than the day it stands for must be seen without opening. */}
+            {[t('rates.used'), uniqueRates.some(({ rate, on }) => rate.date > on) && t('rates.noEarlier')].filter(Boolean).join(' · ')}
+          </summary>
+          <ul className="flex flex-col gap-1">
+            {uniqueRates.map(({ rate, on }) => (
+              <li key={`${rate.from}-${rate.to}-${rate.rate}-${rate.date}-${rate.source}-${rate.date > on}`}>
+                <RateLine rate={rate} on={on} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

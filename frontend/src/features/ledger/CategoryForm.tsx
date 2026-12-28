@@ -34,7 +34,7 @@ export function CategoryForm({ onSaved }: { onSaved: () => void }) {
         <SelectField label={t('categoriesPage.parent')} value={parent_key ?? ''} onChange={(e) => setParent(e.target.value)} options={[{ value: '', label: t('categoriesPage.noParent') }, ...parents.map((c) => ({ value: c.key, label: ownCategoryName(t, c) }))]} error={fields.parent_key} />
       )}
       <Notes message={message} />
-      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('settings.save')}</Button>
     </form>
   )
 }

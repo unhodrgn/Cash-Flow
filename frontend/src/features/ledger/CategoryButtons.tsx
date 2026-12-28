@@ -44,14 +44,14 @@ export function CategoryButtons({ label, error, value, onChange, options, catego
           const Icon = iconOf(c.key)
           const chosen = c.key === value
           return (
-            <Button key={c.key} variant="outline" aria-pressed={chosen} onClick={() => onChange(chosen ? '' : c.key)} className={cn('max-w-full rounded-full px-3 font-normal', chosen && 'border-primary-text bg-accent font-medium text-accent-foreground hover:bg-accent hover:text-accent-foreground dark:border-primary-text dark:bg-accent dark:hover:bg-accent')}>
+            <Button key={c.key} variant="outline" aria-pressed={chosen} onClick={() => onChange(chosen ? '' : c.key)} className={cn('h-11 max-w-full rounded-full px-3.5 font-normal', chosen && 'border-primary-text bg-accent font-medium text-accent-foreground hover:bg-accent hover:text-accent-foreground dark:border-primary-text dark:bg-accent dark:hover:bg-accent')}>
               <Icon aria-hidden />
               <span className="truncate">{nameOf(c)}</span>
             </Button>
           )
         })}
         {hasMore && (
-          <Button variant="ghost" aria-expanded={all} onClick={() => setAll(!all)} className="rounded-full px-3">{t('entry.all')}</Button>
+          <Button variant="ghost" aria-expanded={all} onClick={() => setAll(!all)} className="h-11 rounded-full px-3.5">{t('entry.all')}</Button>
         )}
       </div>
       {hint && <p id={`${id}-hint`} className="text-sm text-muted-foreground">{t('entry.noCategory')}</p>}

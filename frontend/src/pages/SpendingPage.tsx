@@ -30,8 +30,15 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
     if (spent.isError || isError || (compared.isError && compared.data)) return t('errors.stale')
     return compared.isError ? t('reports.noComparison') : undefined
   }
-  const total = ({ from, to }: typeof range, amount_minor: number, currency: string) =>
-    `${formatRange(from, to, i18n.language)}: ${formatMoney({ amount_minor, currency }, i18n.language)}`
+  const total = ({ from, to }: typeof range, amount_minor: number, currency: string, figure = 'font-medium') => (
+    <>
+      <span className="text-sm text-muted-foreground">{formatRange(from, to, i18n.language)}</span>
+      <span className="sr-only">: </span>
+      <span className={figure}>{formatMoney({ amount_minor, currency }, i18n.language)}</span>
+    </>
+  )
+  const now = 'flex flex-col'
+  const then = 'flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground'
 
   const base = me.base_currency
   const spentHasForeign = !!data?.some((c) => c.currency !== base)
@@ -50,7 +57,7 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
       <ReportTabs />
       <MonthPicker {...picker} />
       <Notes message={message()} />
@@ -58,9 +65,9 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
       {data && data.length > 0 && (spentHasForeign || comparedHasForeign) && (
         currentTotal && (spent.data?.converted || comparedData?.converted) ? (
           <Converted title={t('reports.totalInCurrency', { currency: base })} rates={rateNotes}>
-            <div className="tabular-nums">
-              <p className="font-medium">{total({ from: range.from, to: shownTo }, currentTotal.amount_minor, currentTotal.currency)}</p>
-              {comparedTotal && <p className="text-muted-foreground">{total(before, comparedTotal.amount_minor, comparedTotal.currency)}</p>}
+            <div className="flex flex-col gap-1 tabular-nums">
+              <p className={now}>{total({ from: range.from, to: shownTo }, currentTotal.amount_minor, currentTotal.currency, 'text-3xl font-bold tracking-tight')}</p>
+              {comparedTotal && <p className={then}>{total(before, comparedTotal.amount_minor, comparedTotal.currency)}</p>}
             </div>
           </Converted>
         ) : (
@@ -69,10 +76,10 @@ function Spending({ me }: { me: components['schemas']['Me'] }) {
       )}
       {data?.map((c) => (
         <section key={c.currency} className="flex flex-col gap-3">
-          <h2 className="font-medium">{c.currency}</h2>
-          <div className="tabular-nums">
-            <p className="font-medium">{total({ from: range.from, to: shownTo }, c.total.amount_minor, c.currency)}</p>
-            {compared.data && <p className="text-muted-foreground">{total(before, compared.data.currencies.find((b) => b.currency === c.currency)?.total.amount_minor ?? 0, c.currency)}</p>}
+          <h2 className="text-lg font-semibold">{c.currency}</h2>
+          <div className="flex flex-col gap-1 tabular-nums">
+            <p className={now}>{total({ from: range.from, to: shownTo }, c.total.amount_minor, c.currency, 'text-2xl font-bold tracking-tight')}</p>
+            {compared.data && <p className={then}>{total(before, compared.data.currencies.find((b) => b.currency === c.currency)?.total.amount_minor ?? 0, c.currency)}</p>}
           </div>
           <CategoryBars consumption={c} range={range} categories={categories!} />
         </section>

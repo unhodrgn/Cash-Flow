@@ -112,7 +112,7 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
       <SelectField error={fields.locale} label={t('settings.language')} value={locale} onChange={(e) => setLocale(e.target.value)} options={locales.map((l) => ({ value: l, label: localeNames[l] }))} />
       <SelectField error={fields.base_currency} label={t('settings.baseCurrency')} value={currency} onChange={(e) => setCurrency(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} />
       <SelectField error={fields.timezone} label={t('settings.timezone')} value={timezone} onChange={(e) => setTimezone(e.target.value)} options={zones.map((z) => ({ value: z, label: z }))} />
-      <label htmlFor="daily-reminder-enabled" className="flex items-center gap-2 text-sm">
+      <label htmlFor="daily-reminder-enabled" className="flex min-h-11 items-center gap-2 text-sm">
         <input
           id="daily-reminder-enabled"
           type="checkbox"
@@ -132,7 +132,7 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
       />
       {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
       {saved && <p role="status" className="text-sm">{t('settings.saved')}</p>}
-      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('settings.save')}</Button>
     </form>
   )
 }
@@ -169,16 +169,16 @@ export default function SettingsPage() {
   }
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('settings.title')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('settings.title')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <Notice />
-        <nav aria-label={t('settings.title')} className="flex flex-col gap-2">
+        <nav aria-label={t('settings.title')} className="flex flex-col">
           {pages.map(([to, label, Icon]) => (
-            <Link key={to} to={to} className={cn(buttonVariants({ variant: 'outline' }), 'justify-start gap-3 px-3')}>
-              <Icon aria-hidden />
+            <Link key={to} to={to} className={cn(buttonVariants({ variant: 'ghost' }), '-mx-2 h-14 justify-start gap-3 px-2 text-base')}>
+              <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground"><Icon aria-hidden className="size-5" /></span>
               <span className="flex-1">{t(label)}</span>
               <ChevronRight aria-hidden className="text-muted-foreground" />
             </Link>
@@ -188,7 +188,7 @@ export default function SettingsPage() {
         <SettingsForm saved={savedKey === formKey(me)} setSavedKey={setSavedKey} key={formKey(me)} me={me} />
         {me.email && (
           <section className="flex flex-col gap-2">
-            <h2 className="font-medium">{t('auth.email')}</h2>
+            <h2 className="text-lg font-semibold">{t('auth.email')}</h2>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="wrap-anywhere">{me.email}</span>
               <span className="text-muted-foreground">
@@ -208,7 +208,7 @@ export default function SettingsPage() {
         )}
         {visibleProviders.length > 0 && (
           <section className="flex flex-col gap-2">
-            <h2 className="font-medium">{t('settings.linkedLogins')}</h2>
+            <h2 className="text-lg font-semibold">{t('settings.linkedLogins')}</h2>
             {visibleProviders.map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2">
                 <span>{p.name}</span>

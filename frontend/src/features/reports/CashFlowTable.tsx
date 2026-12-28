@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { formatMoney } from '@/features/ledger/money'
 import { nameOfCategory } from '@/features/ledger/names'
-import { RateLine } from '@/features/rates/RateLine'
 import type { components } from '@/lib/api/schema'
 import { cn } from '@/lib/utils'
 import { cashRows, isCashRow } from './cashRows'
@@ -38,7 +37,7 @@ export function CashFlowTable({ currency, months, flows, current, categories }: 
   const line = (key: string, name: string, cell: (flow: CashFlow, month: string) => ReactNode, { strong = false, indent = false } = {}) => (
     <tr key={key} className={cn('border-t', strong && 'font-medium')}>
       <th scope="row" className={cn('sticky left-0 w-32 min-w-32 bg-background py-2 pr-2 text-left break-keep wrap-anywhere sm:w-44', strong ? 'font-medium' : 'font-normal', indent && 'pl-3')}>{name}</th>
-      {flows.map((flow, i) => <td key={months[i]} className="py-2 pl-4 text-right whitespace-nowrap tabular-nums">{(flow && cell(flow, months[i])) ?? '–'}</td>)}
+      {flows.map((flow, i) => <td key={months[i]} className="min-w-[calc((100cqw-8rem)/2)] py-2 pl-4 text-right whitespace-nowrap tabular-nums sm:min-w-0">{(flow && cell(flow, months[i])) ?? '–'}</td>)}
     </tr>
   )
   const money = (amount: Schemas['Money'], signed?: boolean) => formatMoney(amount, i18n.language, signed)
@@ -74,9 +73,9 @@ export function CashFlowTable({ currency, months, flows, current, categories }: 
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 id={id} className="font-medium">{currency}</h2>
+      <h2 id={id} className="text-lg font-semibold">{currency}</h2>
       {/* It takes the focus, so that arrow keys can scroll it. */}
-      <div ref={box} role="region" aria-labelledby={id} tabIndex={0} className="scroll-pl-36 overflow-x-auto">
+      <div ref={box} role="region" aria-labelledby={id} tabIndex={0} className="@container scroll-pl-36 overflow-x-auto">
         <table aria-labelledby={id} className="w-full text-sm">
           <thead>
             <tr>
@@ -115,16 +114,14 @@ export function CashFlowTable({ currency, months, flows, current, categories }: 
 }
 
 type ConvertedProps = {
-  currency: string
   titleId: string
   months: string[]
   converted: (Schemas['ConvertedCashFlow'] | null)[]
-  today: string
   current: string
 }
 
 /** Six months of converted cash flow in the user's base currency, without links. */
-export function ConvertedCashFlowTable({ currency, titleId, months, converted, today, current }: ConvertedProps) {
+export function ConvertedCashFlowTable({ titleId, months, converted, current }: ConvertedProps) {
   const { t, i18n } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   const last = months.at(-1)
@@ -133,21 +130,19 @@ export function ConvertedCashFlowTable({ currency, titleId, months, converted, t
   }, [last])
 
   const money = (amount: Schemas['Money'], signed?: boolean) => formatMoney(amount, i18n.language, signed)
-  const foreignOf = (rate: Schemas['RateView']) => (rate.from === currency ? rate.to : rate.from)
-  const rateCurrencies = [...new Set(converted.toReversed().flatMap((c) => c?.rates.map(foreignOf) ?? []))]
-  const line = (key: string, name: string, cell: (c: Schemas['ConvertedCashFlow'], month: string) => ReactNode, { strong = false, subtle = false } = {}) => (
+  const line = (key: string, name: string, cell: (c: Schemas['ConvertedCashFlow']) => ReactNode, { strong = false } = {}) => (
     <tr key={key} className={cn('border-t', strong && 'font-medium')}>
       <th scope="row" className={cn('sticky left-0 w-32 min-w-32 bg-background py-2 pr-2 text-left break-keep wrap-anywhere sm:w-44', strong ? 'font-medium' : 'font-normal')}>{name}</th>
       {converted.map((c, i) => (
-        <td key={months[i]} className={cn('py-2 pl-4 text-right whitespace-nowrap tabular-nums', subtle && 'min-w-36 text-xs whitespace-normal text-muted-foreground')}>
-          {(c && cell(c, months[i])) ?? '–'}
+        <td key={months[i]} className="min-w-[calc((100cqw-8rem)/2)] py-2 pl-4 text-right whitespace-nowrap tabular-nums sm:min-w-0">
+          {(c && cell(c)) ?? '–'}
         </td>
       ))}
     </tr>
   )
 
   return (
-    <div ref={box} role="region" aria-labelledby={titleId} tabIndex={0} className="scroll-pl-36 overflow-x-auto">
+    <div ref={box} role="region" aria-labelledby={titleId} tabIndex={0} className="@container scroll-pl-36 overflow-x-auto">
       <table aria-labelledby={titleId} className="w-full text-sm">
         <thead>
           <tr>
@@ -170,18 +165,6 @@ export function ConvertedCashFlowTable({ currency, titleId, months, converted, t
           {line('fx_effect', t('reports.fxEffect'), (c) => money(c.fx_effect, true))}
           {line('closing', t('reports.closing'), (c) => money(c.closing), { strong: true })}
         </tbody>
-        {rateCurrencies.length > 0 && (
-          <tbody>
-            {rateCurrencies.map((other) =>
-              line(`rate-${other}`, t('reports.rateOf', { currency: other }), (c, month) => {
-                const found = c.rates.find((r) => foreignOf(r) === other)
-                if (!found) return undefined
-                const to = rangeOf(month).to
-                return <RateLine rate={found} on={to < today ? to : today} />
-              }, { subtle: true }),
-            )}
-          </tbody>
-        )}
       </table>
     </div>
   )

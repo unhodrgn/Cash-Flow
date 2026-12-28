@@ -247,6 +247,8 @@ function startSpending(ranges: Record<string, Answer>, over: Parameters<typeof s
   })
 }
 const DECEMBER = '2026-12-01..2026-12-31'
+/** The paragraph of a total: its dates and its amount are apart. */
+const totalLine = (text: string) => (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === text
 const item = async (name: string) => (await screen.findByText(name)).closest('li')!
 const width = (li: HTMLElement) => li.querySelector<HTMLElement>('[data-bar]')?.style.width
 const linkIn = (li: HTMLElement, name: string) => within(li).getByRole('link', { name }).getAttribute('href')
@@ -254,7 +256,7 @@ const linkIn = (li: HTMLElement, name: string) => within(li).getByRole('link', {
 it('spending by category', async () => {
   startSpending({ [DECEMBER]: [spent([['rent', 8000], ['living', 1000, { food: 2500, coffee: 500 }]])] })
   renderAt('/reports/spending')
-  expect(await screen.findByText('Dec 1, 2026 – Dec 23, 2026: ₩12,000')).toBeTruthy()
+  expect(await screen.findByText(totalLine('Dec 1, 2026 – Dec 23, 2026: ₩12,000'))).toBeTruthy()
   const rent = await item('Rent')
   expect(width(rent)).toBe('100%')
   expect(linkIn(rent, '₩8,000')).toBe('/entries?category=rent&currency=KRW&from=2026-12-01&to=2026-12-31')
@@ -288,7 +290,7 @@ it('negative category has no bar', async () => {
   expect(within(living).getAllByText('-₩300')).toHaveLength(2)
   expect(width(living)).toBeUndefined()
   expect(width(await item('Rent'))).toBe('100%')
-  expect(screen.getByText('Dec 1, 2026 – Dec 23, 2026: -₩200')).toBeTruthy()
+  expect(screen.getByText(totalLine('Dec 1, 2026 – Dec 23, 2026: -₩200'))).toBeTruthy()
 })
 
 it.each([
@@ -530,7 +532,12 @@ it('converted cash flow', async () => {
   expect(last('Net cash flow')).toBe('-₩2,000')
   expect(last('Effect of exchange rates')).toBe('+₩10,000')
   expect(last('Closing cash')).toBe('₩1,388,000')
-  expect(last('CNY rate')).toBe('1 CNY = 200 KRW · Jan 31, 2026 · your rate')
+  expect(within(table).queryByText(/1 CNY =/)).toBeNull()
+  const used = screen.getByText('Rates used').closest('details')!
+  expect(within(used).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent)).toEqual([
+    '1 CNY = 200 KRW · Jan 31, 2026 · your rate',
+    '1 CNY = 190 KRW · Dec 31, 2025 · your rate',
+  ])
   expect(within(table).queryAllByRole('link')).toHaveLength(0)
   expect(screen.getByText(/Exchanges between your own cash accounts/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
@@ -551,8 +558,8 @@ it('converted spending', async () => {
   const totalHeading = await screen.findByRole('heading', { name: 'Total in KRW' })
   const cnyHeading = screen.getByRole('heading', { name: 'CNY' })
   expect(totalHeading.compareDocumentPosition(cnyHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(screen.getByText('Dec 1, 2026 – Dec 23, 2026: ₩2,000')).toBeTruthy()
-  expect(screen.getByText('Nov 1, 2026 – Nov 23, 2026: ₩1,900')).toBeTruthy()
+  expect(screen.getByText(totalLine('Dec 1, 2026 – Dec 23, 2026: ₩2,000'))).toBeTruthy()
+  expect(screen.getByText(totalLine('Nov 1, 2026 – Nov 23, 2026: ₩1,900'))).toBeTruthy()
   expect(screen.getByText('1 CNY = 200 KRW · Dec 23, 2026 · your rate')).toBeTruthy()
   expect(screen.getByText('1 CNY = 190 KRW · Nov 23, 2026 · your rate')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Exchange rates' }).getAttribute('href')).toBe('/rates')
@@ -635,21 +642,24 @@ it('a later rate says so', async () => {
     },
   })
   renderAt('/reports?month=2026-01')
-  expect(await screen.findByText(/there is no earlier rate/)).toBeTruthy()
+  expect(await screen.findByText('Rates used · there is no earlier rate')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 200 KRW · Dec 23, 2026 · Exchange Rate API · there is no earlier rate')).toBeTruthy()
 
   cleanup()
   startSpending({
     '2026-11-01..2026-11-30': { currencies: [cnySpent(1000)], converted: { total: krw(2000), rates: [futureRate] } },
   })
   renderAt('/reports/spending?month=2026-11')
-  expect(await screen.findByText(/there is no earlier rate/)).toBeTruthy()
+  expect(await screen.findByText('Rates used · there is no earlier rate')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 200 KRW · Dec 23, 2026 · Exchange Rate API · there is no earlier rate')).toBeTruthy()
 
   cleanup()
   startNetWorth({
     '2026-01-31': { currencies: [endOfJanuary, cnySheet], converted: { assets: krw(10), liabilities: krw(0), net_worth: krw(10), rates: [futureRate] } },
   })
   renderAt('/reports/net-worth?on=2026-01-31')
-  expect(await screen.findByText(/there is no earlier rate/)).toBeTruthy()
+  expect(await screen.findByText('Rates used · there is no earlier rate')).toBeTruthy()
+  expect(screen.getByText('1 CNY = 200 KRW · Dec 23, 2026 · Exchange Rate API · there is no earlier rate')).toBeTruthy()
 })
 
 it('one currency has no converted total', async () => {
@@ -721,7 +731,7 @@ it('a month without a rate shows a dash', async () => {
   expect(row('Opening cash')).toEqual(['–', '–', '–', '–', '–', '₩1,380,000'])
   expect(row('Closing cash')).toEqual(['–', '–', '–', '–', '–', '₩1,388,000'])
   expect(row('Effect of exchange rates')).toEqual(['–', '–', '–', '–', '–', '+₩10,000'])
-  expect(row('CNY rate')).toEqual(['–', '–', '–', '–', '–', '1 CNY = 200 KRW · Jan 31, 2026 · your rate'])
+  expect(screen.getByText('1 CNY = 200 KRW · Jan 31, 2026 · your rate')).toBeTruthy()
 })
 
 it('changing base currency reloads converted totals', async () => {

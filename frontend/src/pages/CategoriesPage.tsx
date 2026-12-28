@@ -35,7 +35,7 @@ function CategoryRow({ category, editing, onEdit, movingRef }: { category: Categ
       <div className="flex min-h-12 items-center justify-between gap-3 py-2">
         <span className="min-w-0 wrap-anywhere">{name}</span>
         {!systemCategories.includes(category.key) && (
-          <Button variant="outline" aria-label={`${t('categoriesPage.edit')}: ${name}`} aria-expanded={editing} onClick={onEdit}>
+          <Button variant="outline" size="sm" aria-label={`${t('categoriesPage.edit')}: ${name}`} aria-expanded={editing} onClick={onEdit}>
             {t('categoriesPage.edit')}
           </Button>
         )}
@@ -85,7 +85,7 @@ function Section({ kind, open, editing, setEditing, movingRef }: SectionProps) {
 
   return (
     <section>
-      <h2 ref={heading} tabIndex={-1} className="font-medium">{t(`categoriesPage.${kind}`)}</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{t(`categoriesPage.${kind}`)}</h2>
       <ul className="divide-y">
         {open.filter((c) => !c.parent_key).map((c) => {
           const children = open.filter((child) => child.parent_key === c.key)
@@ -124,7 +124,7 @@ export default function CategoriesPage() {
         ))}
       {categories && archived.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium">{t('accounts.archived')}</summary>
+          <summary className="font-medium">{t('accounts.archived')}</summary>
           <ul className="divide-y">
             {archived.map((c) => <ArchivedRow key={c.key} category={c} name={categoryName(t, categories, c)} movingRef={movingRef} />)}
           </ul>

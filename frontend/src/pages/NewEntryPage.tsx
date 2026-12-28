@@ -10,9 +10,9 @@ export default function NewEntryPage() {
   const [params] = useSearchParams()
   return (
     <div className="mx-auto flex max-w-sm flex-col gap-4">
-      <Card>
+      <Card page>
         <CardHeader>
-          <h1 className="text-lg font-medium">{t('entry.title')}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t('entry.title')}</h1>
         </CardHeader>
         <CardContent>
           <EntryForm key={params.toString()} prefill={Object.fromEntries(params)} />

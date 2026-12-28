@@ -91,14 +91,14 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
       <ReportTabs />
       <MonthPicker {...picker} allowFuture />
       <Notes message={errorMessage} />
 
       <Card>
         <CardHeader>
-          <h2 className="font-medium">{t('budgets.setBudget')}</h2>
+          <h2 className="text-lg font-semibold">{t('budgets.setBudget')}</h2>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-3">
@@ -127,7 +127,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                 error={form.fields.amount_minor}
               />
             </div>
-            <Button type="submit" disabled={form.busy || eligible.length === 0}>
+            <Button type="submit" size="lg" disabled={form.busy || eligible.length === 0}>
               {t('budgets.save')}
             </Button>
           </form>
@@ -148,8 +148,8 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
               : 'ok'
         return (
           <section key={c.currency} className="flex flex-col gap-3">
-            <h2 className="font-medium">{c.currency}</h2>
-            <div className="flex flex-col gap-1 rounded-lg border p-3 text-sm tabular-nums">
+            <h2 className="text-lg font-semibold">{c.currency}</h2>
+            <div className="flex flex-col gap-1 text-sm tabular-nums">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span>{t('budgets.totalBudget')}: {formatMoney(c.total_budget, i18n.language)}</span>
                 <span>{t('budgets.totalSpent')}: {formatMoney(c.total_spent, i18n.language)}</span>
@@ -164,7 +164,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                     </span>
                     <span>{overallPct}%</span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded bg-muted">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       className={`h-full ${barColor(overallStatus)}`}
                       style={{ width: `${Math.min(Math.max(overallPct, 0), 100)}%` }}
@@ -174,12 +174,12 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
               )}
             </div>
 
-            <ul className="flex flex-col gap-3">
+            <ul className="divide-y">
               {c.items.map((item) => {
                 const name = nameOfCategory(t, categories!, item.category_key)
                 const drillTo = `/entries?${new URLSearchParams({ category: item.category_key, currency: c.currency, ...range })}`
                 return (
-                  <li key={item.category_key} className="flex flex-col gap-2 rounded-lg border p-3">
+                  <li key={item.category_key} className="flex flex-col gap-2 py-4">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="font-medium wrap-anywhere">{name}</span>
                       <span className="shrink-0 tabular-nums">
@@ -202,7 +202,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                           </span>
                           <span>{item.used_percent}%</span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded bg-muted">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                           <div
                             data-bar
                             className={`h-full ${barColor(item.status)}`}
@@ -233,7 +233,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
 
                     {item.children.length > 0 && (
                       <details>
-                        <summary className="cursor-pointer py-1 text-sm text-muted-foreground">
+                        <summary className="text-sm text-muted-foreground">
                           {t('reports.inside', { name })}
                         </summary>
                         <ul className="flex flex-col gap-1 pt-2 pl-3 text-sm tabular-nums">

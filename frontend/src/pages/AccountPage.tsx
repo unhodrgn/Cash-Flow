@@ -56,12 +56,12 @@ function CompareForm({ account, timezone }: { account: Account; timezone: string
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <h2 className="font-medium">{t('accounts.compare')}</h2>
+      <h2 className="text-lg font-semibold">{t('accounts.compare')}</h2>
       <p className="text-sm text-muted-foreground">{t('accounts.compareHint')}</p>
       <MoneyField signed label={t('accounts.realBalance')} currency={currency} value={real} onChange={setReal} hint={debtKinds.includes(account.kind) ? t('accounts.realDebtHint') : undefined} error={fields.amount} />
       <Field label={t('accounts.reason')} autoComplete="off" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} error={fields.description} />
       <Notes message={message} notice={notice && t(notice)} />
-      <Button type="submit" disabled={busy}>{t('accounts.adjust')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('accounts.adjust')}</Button>
     </form>
   )
 }
@@ -109,9 +109,9 @@ export default function AccountPage() {
   return (
     <>
       {isError && <p role="alert" className="mx-auto mb-4 w-full max-w-sm text-sm text-destructive">{t('errors.stale')}</p>}
-      <Card key={account.id} className="mx-auto w-full max-w-sm">
+      <Card page key={account.id} className="mx-auto w-full max-w-sm">
         <CardHeader>
-          <h1 className="text-lg font-medium wrap-anywhere">{account.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{account.name}</h1>
           <p className="text-muted-foreground">{t(`kinds.${account.kind}`)}{account.archived && ` · ${t('accounts.archived')}`}</p>
           <p>
             {t(debtKinds.includes(account.kind) ? 'accounts.owed' : 'accounts.balance')}:{' '}
@@ -126,7 +126,7 @@ export default function AccountPage() {
         </CardContent>
       </Card>
       <section className="mx-auto mt-6 w-full max-w-sm">
-        <h2 className="font-medium">{t('entry.list')}</h2>
+        <h2 className="text-lg font-semibold">{t('entry.list')}</h2>
         <EntryList filter={{ account_id: account.id }} quiet={isError} />
       </section>
     </>

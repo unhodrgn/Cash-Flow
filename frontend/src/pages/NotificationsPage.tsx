@@ -14,6 +14,7 @@ import {
   markNotificationRead,
   useNotifications,
 } from '@/features/notifications/useNotifications'
+import { monthName } from '@/features/reports/months'
 import type { components } from '@/lib/api/schema'
 
 type NotificationView = components['schemas']['NotificationView']
@@ -93,14 +94,14 @@ export default function NotificationsPage() {
         return t('notifications.budgetWarning', {
           category: nameOfCategory(t, cats, payload.category_key),
           percent: payload.used_percent,
-          month: payload.month,
+          month: monthName(payload.month, i18n.language),
           spent: formatMoney(payload.spent, i18n.language),
           budget: formatMoney(payload.budget, i18n.language),
         })
       case 'budget_exceeded':
         return t('notifications.budgetExceeded', {
           category: nameOfCategory(t, cats, payload.category_key),
-          month: payload.month,
+          month: monthName(payload.month, i18n.language),
           over: formatMoney(payload.over, i18n.language),
           spent: formatMoney(payload.spent, i18n.language),
           budget: formatMoney(payload.budget, i18n.language),
@@ -178,7 +179,7 @@ export default function NotificationsPage() {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{t('notifications.title')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('notifications.title')}</h1>
         <Button type="button" variant="outline" size="sm" disabled={busy || unreadCount === 0} onClick={() => void markAll()}>
           {t('notifications.markAllRead')}
         </Button>
@@ -191,7 +192,7 @@ export default function NotificationsPage() {
       )}
 
       {items.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul className="-mx-3 flex flex-col gap-1">
           {items.map((item) => {
             const unread = !item.read_at
             return (
@@ -200,8 +201,8 @@ export default function NotificationsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void openItem(item)}
-                  className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 ${
-                    unread ? 'border-primary-text/40 bg-muted/40 font-medium' : 'text-muted-foreground'
+                  className={`press flex w-full items-start gap-3 rounded-xl p-3 text-left hover:bg-muted/60 ${
+                    unread ? 'bg-muted/40 font-medium' : 'text-muted-foreground'
                   }`}
                 >
                   <span

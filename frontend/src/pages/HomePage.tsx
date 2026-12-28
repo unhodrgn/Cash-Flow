@@ -14,9 +14,9 @@ function FirstAccount({ me }: { me: Schemas['Me'] }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   return (
-    <Card className="w-full max-w-sm">
+    <Card page className="w-full max-w-sm">
       <CardHeader>
-        <h2 className="text-lg font-medium">{t('home.firstAccount')}</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{t('home.firstAccount')}</h2>
       </CardHeader>
       <CardContent>
         <AccountForm me={me} onSaved={() => void navigate('/accounts')} />
@@ -37,7 +37,7 @@ export default function HomePage() {
       {accounts?.length === 0 ? (
         <FirstAccount me={me} />
       ) : (
-        <Card>
+        <Card page>
           <CardContent>
             <EntryForm />
           </CardContent>

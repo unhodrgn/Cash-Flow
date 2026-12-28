@@ -45,9 +45,9 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('auth.resetPasswordTitle')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('auth.resetPasswordTitle')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && (
@@ -70,7 +70,7 @@ export default function ResetPasswordPage() {
             onChange={(e) => setPassword(e.target.value)}
             error={fields.password}
           />
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" size="lg" disabled={busy}>
             {t('auth.resetPasswordSubmit')}
           </Button>
         </form>

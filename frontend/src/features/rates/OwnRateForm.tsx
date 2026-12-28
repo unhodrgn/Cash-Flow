@@ -59,7 +59,7 @@ export function OwnRateForm({ me, rates }: Props) {
       />
       <Field label={t('rates.date')} type="date" required value={date} onChange={(e) => setDate(e.target.value)} error={fields.date} />
       <Notes message={message} />
-      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('settings.save')}</Button>
     </form>
   )
 }

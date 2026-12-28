@@ -36,9 +36,9 @@ export default function LoginPage() {
   if (me) return <Navigate to={next} replace />
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('auth.login')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('auth.login')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {message && (
@@ -54,7 +54,7 @@ export default function LoginPage() {
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <PasswordField label={t('auth.password')} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" size="lg" disabled={busy}>
             {t('auth.login')}
           </Button>
         </form>

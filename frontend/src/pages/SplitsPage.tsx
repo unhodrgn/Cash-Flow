@@ -67,10 +67,10 @@ function IncomingCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{p.peer_display_name}</span>
-            <span className="rounded bg-muted px-1.5 py-0.5 text-xs">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
               {t(`splits.kinds.${p.proposed_kind}`)}
             </span>
-            <span className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
+            <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
               {t(`splits.statuses.${p.status}`)}
             </span>
           </div>
@@ -174,7 +174,7 @@ function IncomingCard({
 function SummaryList({ items }: { items: Proposal[] }) {
   const { t, i18n } = useTranslation()
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="divide-y rounded-xl shadow-soft">
       {items.map((p) => (
         <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
           <div className="min-w-0 flex-1">
@@ -188,7 +188,7 @@ function SummaryList({ items }: { items: Proposal[] }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="tabular-nums">{formatMoney(p.amount, i18n.language)}</span>
-            <span className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
+            <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
               {t(`splits.statuses.${p.status}`)}
             </span>
             {p.entry_id && !p.recipient_entry_void && (
@@ -222,12 +222,12 @@ export default function SplitsPage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <h1 className="text-xl font-semibold">{t('splits.title')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('splits.title')}</h1>
 
       {splits.isError && <p role="alert" className="text-sm text-destructive">{t('errors.stale')}</p>}
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-medium">{t('splits.needsReview')}</h2>
+        <h2 className="text-lg font-semibold">{t('splits.needsReview')}</h2>
         {needsReview.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('splits.emptyPending')}</p>
         ) : (
@@ -244,7 +244,7 @@ export default function SplitsPage() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-medium">{t('splits.history')}</h2>
+        <h2 className="text-lg font-semibold">{t('splits.history')}</h2>
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('splits.emptyHistory')}</p>
         ) : (
@@ -254,7 +254,7 @@ export default function SplitsPage() {
 
       {outgoing.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="font-medium">{t('splits.sent')}</h2>
+          <h2 className="text-lg font-semibold">{t('splits.sent')}</h2>
           <SummaryList items={outgoing} />
         </section>
       )}

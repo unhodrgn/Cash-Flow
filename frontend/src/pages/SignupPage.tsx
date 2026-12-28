@@ -46,9 +46,9 @@ export default function SignupPage() {
   if (me) return <Navigate to="/" replace />
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('auth.signup')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('auth.signup')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && (
@@ -64,7 +64,7 @@ export default function SignupPage() {
           <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={fields.email} />
           <PasswordField label={t('auth.password')} autoComplete="new-password" required minLength={10} maxLength={128} hint={t('auth.passwordHint')} value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
           <SelectField label={t('auth.baseCurrency')} value={currency} onChange={(e) => setPicked(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} />
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" size="lg" disabled={busy}>
             {t('auth.signup')}
           </Button>
         </form>

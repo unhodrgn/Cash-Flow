@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -235,17 +236,20 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
         </Button>
       ))}
       {/* Its closed text is the kind itself, so a chosen one takes a row of its own to be read. */}
-      <select
-        aria-label={t('entry.more')}
-        value={otherType}
-        onChange={(e) => setType((e.target.value || 'expense') as EventType)}
-        className={cn(buttonVariants({ variant: otherType ? 'default' : 'outline' }), 'w-20 flex-auto px-2 text-base desk:text-sm', otherType && 'basis-full')}
-      >
-        <option value="">{t('entry.short.more')}</option>
-        {[...new Set([...moreTypes, draft.type, original?.type ?? draft.type])].filter((type) => !mainTypes.includes(type)).map((type) => (
-          <option key={type} value={type}>{t(`entry.types.${type}`)}</option>
-        ))}
-      </select>
+      <div className={cn('relative w-20 flex-auto', otherType && 'basis-full text-primary-foreground')}>
+        <select
+          aria-label={t('entry.more')}
+          value={otherType}
+          onChange={(e) => setType((e.target.value || 'expense') as EventType)}
+          className={cn(buttonVariants({ variant: otherType ? 'default' : 'outline' }), 'w-full appearance-none pr-7 pl-2 text-base desk:text-sm')}
+        >
+          <option value="">{t('entry.short.more')}</option>
+          {[...new Set([...moreTypes, draft.type, original?.type ?? draft.type])].filter((type) => !mainTypes.includes(type)).map((type) => (
+            <option key={type} value={type}>{t(`entry.types.${type}`)}</option>
+          ))}
+        </select>
+        <ChevronDown aria-hidden className="pointer-events-none absolute top-4 right-2 size-4" />
+      </div>
     </div>
   )
   return (
@@ -258,9 +262,9 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
       <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => { settle((name) => name === 'occurred_on'); set({ occurred_on: e.target.value }) }} error={errors.occurred_on} />
       {purchase && <RefundWarning purchase={purchase} except={entry?.id} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
       {/* On a phone it stays in sight, over the menu, with what the save told. */}
-      <div className="-mx-(--card-spacing) -my-2 flex flex-col gap-2 bg-card px-(--card-spacing) py-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-2">
+      <div className="-mx-(--card-spacing) -my-2 flex flex-col gap-2 bg-card px-(--card-spacing) py-2 max-sm:bg-background max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-2">
         <Notes message={message ?? (purchaseMissing ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
-        <Button type="submit" disabled={busy} focusableWhenDisabled>{t(busy ? 'settings.saving' : 'settings.save')}</Button>
+        <Button type="submit" size="lg" disabled={busy} focusableWhenDisabled>{t(busy ? 'settings.saving' : 'settings.save')}</Button>
       </div>
     </form>
   )
@@ -274,7 +278,7 @@ function ExchangeSuggestion({ from, to, paid, on, onUse }: { from?: string; to?:
   const { data } = useConvert(params)
   if (!data?.amount || !data.rate) return null
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border p-2.5 text-sm">
+    <div className="flex flex-col gap-1.5 rounded-xl p-3 text-sm shadow-soft">
       <p>{t('entry.aboutAmount', { amount: formatMoney(data.amount, i18n.language) })}</p>
       <p className="text-xs text-muted-foreground"><RateLine rate={data.rate} on={on} /></p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -303,7 +307,7 @@ function RefundWarning({ purchase, except, amount_minor, currency }: { purchase:
 export function FormSkeleton() {
   return (
     <div aria-busy="true" className="flex animate-pulse flex-col gap-4 motion-reduce:animate-none">
-      {['h-20', 'h-11', 'h-36', 'h-16', 'h-16', 'h-16', 'h-11'].map((height, i) => <div key={i} className={cn('rounded-lg bg-muted', height)} />)}
+      {['h-20', 'h-12', 'h-36', 'h-17', 'h-17', 'h-17', 'h-13'].map((height, i) => <div key={i} className={cn('rounded-lg bg-muted', height)} />)}
     </div>
   )
 }

@@ -115,7 +115,7 @@ function BillForm({
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-medium">{bill ? t('bills.edit') : t('bills.add')}</h2>
+        <h2 className="text-lg font-semibold">{bill ? t('bills.edit') : t('bills.add')}</h2>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="flex flex-col gap-3">
@@ -167,8 +167,8 @@ function BillForm({
           <Field label={t('bills.note')} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} error={form.fields.note} />
           <Notes message={form.message} />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={form.busy}>{t('settings.save')}</Button>
-            <Button type="button" variant="outline" onClick={onDone}>{t('budgets.cancel')}</Button>
+            <Button type="submit" size="lg" disabled={form.busy}>{t('settings.save')}</Button>
+            <Button type="button" variant="outline" size="lg" onClick={onDone}>{t('budgets.cancel')}</Button>
           </div>
         </form>
       </CardContent>
@@ -227,7 +227,7 @@ function PayBillForm({
   }
 
   return (
-    <form onSubmit={submit} className="mt-2 flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
+    <form onSubmit={submit} className="mt-2 flex flex-col gap-3 rounded-xl bg-muted/30 p-3 shadow-soft">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('bills.amount')} inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} error={form.fields.amount_minor} />
         <Field label={t('bills.paymentDate')} type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} error={form.fields.occurred_on} />
@@ -245,8 +245,8 @@ function PayBillForm({
       <Field label={t('bills.paymentDescription')} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} error={form.fields.description} />
       <Notes message={form.message} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={form.busy}>{t('bills.confirmPayment')}</Button>
-        <Button type="button" variant="outline" onClick={onDone}>{t('budgets.cancel')}</Button>
+        <Button type="submit" size="lg" disabled={form.busy}>{t('bills.confirmPayment')}</Button>
+        <Button type="button" variant="outline" size="lg" onClick={onDone}>{t('budgets.cancel')}</Button>
       </div>
     </form>
   )
@@ -303,12 +303,12 @@ function Bills({ me }: { me: Schemas['Me'] }) {
       )
     }
     return (
-      <li key={bill.id} className="flex flex-col gap-2 rounded-lg border p-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
+      <li key={bill.id} className="flex flex-col gap-3 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium wrap-anywhere">{bill.name}</span>
-              <span className={`rounded px-2 py-0.5 text-xs font-medium ${dueBadgeClass(bill.due_state)}`}>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${dueBadgeClass(bill.due_state)}`}>
                 {t(`bills.dueStates.${bill.due_state}`)}
               </span>
             </div>
@@ -328,29 +328,32 @@ function Bills({ me }: { me: Schemas['Me'] }) {
               </p>
             )}
           </div>
-          <span className="shrink-0 font-medium tabular-nums">{formatMoney(bill.amount, i18n.language)}</span>
+          <span className="shrink-0 text-lg font-semibold tabular-nums">{formatMoney(bill.amount, i18n.language)}</span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-between gap-2">
           {bill.active && (
-            <>
-              <Button type="button" size="sm" onClick={() => setPayingId(paying ? undefined : bill.id)}>
+            <div className="flex flex-wrap gap-2">
+              {/* Green only when it is time to pay. */}
+              <Button type="button" variant={bill.due_state === 'upcoming' ? 'outline' : 'default'} size="sm" onClick={() => setPayingId(paying ? undefined : bill.id)}>
                 {t('bills.recordPayment')}
               </Button>
               <Button type="button" variant="outline" size="sm" disabled={action.busy} onClick={() => void action.save(() => skipBill(bill.id))}>
                 {t('bills.skip')}
               </Button>
-            </>
+            </div>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={() => setEditingId(bill.id)}>
-            {t('bills.edit')}
-          </Button>
-          <Button type="button" variant="outline" size="sm" disabled={action.busy} onClick={() => toggleActive(bill)}>
-            {bill.active ? t('bills.pause') : t('bills.resume')}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={action.busy} onClick={() => remove(bill)}>
-            {t('entry.delete')}
-          </Button>
+          <div className="-mx-3 flex flex-wrap text-muted-foreground">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(bill.id)}>
+              {t('bills.edit')}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" disabled={action.busy} onClick={() => toggleActive(bill)}>
+              {bill.active ? t('bills.pause') : t('bills.resume')}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" disabled={action.busy} onClick={() => remove(bill)}>
+              {t('entry.delete')}
+            </Button>
+          </div>
         </div>
 
         {paying && accounts.data && (
@@ -363,8 +366,8 @@ function Bills({ me }: { me: Schemas['Me'] }) {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{t('bills.title')}</h1>
-        <Button type="button" onClick={() => setAdding((v) => !v)} disabled={!hasAll}>
+        <h1 className="text-2xl font-bold tracking-tight">{t('bills.title')}</h1>
+        <Button type="button" size="sm" onClick={() => setAdding((v) => !v)} disabled={!hasAll}>
           {t('bills.add')}
         </Button>
       </div>
@@ -380,13 +383,13 @@ function Bills({ me }: { me: Schemas['Me'] }) {
       )}
 
       {activeBills.length > 0 && (
-        <ul className="flex flex-col gap-3">{activeBills.map(renderBill)}</ul>
+        <ul className="divide-y">{activeBills.map(renderBill)}</ul>
       )}
 
       {pausedBills.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium">{t('bills.pausedSection')}</summary>
-          <ul className="flex flex-col gap-3 pt-3">{pausedBills.map(renderBill)}</ul>
+          <summary className="font-medium">{t('bills.pausedSection')}</summary>
+          <ul className="divide-y">{pausedBills.map(renderBill)}</ul>
         </details>
       )}
     </div>

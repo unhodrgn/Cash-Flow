@@ -45,12 +45,14 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
     --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
+    --radius-md: calc(var(--radius) - 2px);
     --radius-lg: var(--radius);
     --radius-xl: calc(var(--radius) * 1.4);
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    --shadow-soft: var(--elevation);
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
@@ -82,7 +84,9 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    /* 14px for buttons and inputs, 12px inside them (md), about 20px for cards (xl). */
+    --radius: 0.875rem;
+    --elevation: 0 1px 3px rgb(0 0 0 / 0.06), 0 4px 20px rgb(0 0 0 / 0.08);
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -95,6 +99,8 @@
 
 .dark {
     color-scheme: dark;
+    /* A shadow does not show on a dark page: the hairline stays. */
+    --elevation: 0 0 0 1px var(--border);
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -131,6 +137,23 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* What can be tapped gives way under the finger, at once, and springs back. */
+@utility press {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale 140ms var(--ease-spring),
+    opacity 200ms var(--ease-spring),
+    color 200ms var(--ease-spring),
+    background-color 200ms var(--ease-spring),
+    border-color 200ms var(--ease-spring),
+    box-shadow 200ms var(--ease-spring);
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled, [aria-disabled='true']) {
+      scale: 0.97;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -142,10 +165,20 @@
     @apply font-sans;
     scroll-padding-top: 2.5rem; /* the label of what takes the focus */
     }
+  /* Korean breaks between words, not inside them. */
+  html:lang(ko) {
+    word-break: keep-all;
+  }
   /* On a phone it also stays clear of the menu and of the Save bar on it. */
   @media (width < 48rem) {
     html {
-      scroll-padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+      scroll-padding-bottom: calc(10rem + env(safe-area-inset-bottom));
     }
+  }
+  summary {
+    @apply press cursor-pointer py-3;
+  }
+  details[open] > :not(summary) {
+    @apply duration-250 ease-spring motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2;
   }
 }

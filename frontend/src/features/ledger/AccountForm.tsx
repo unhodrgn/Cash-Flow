@@ -37,7 +37,7 @@ export function AccountForm({ me, onSaved }: { me: components['schemas']['Me']; 
       <SelectField label={t('accounts.kind')} value={kind} onChange={(e) => setKind(e.target.value)} options={accountKinds.map((k) => ({ value: k, label: t(`kinds.${k}`) }))} error={fields.kind} />
       <SelectField label={t('accounts.currency')} value={currency} onChange={(e) => setCurrency(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} error={fields.currency} />
       {cashKind && (
-        <label className="flex items-center gap-2 text-sm font-medium">
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
           <input type="checkbox" className="size-4 accent-primary-text" checked={isCash} onChange={(e) => setIsCash(e.target.checked)} />
           {t('accounts.isCash')}
         </label>
@@ -46,7 +46,7 @@ export function AccountForm({ me, onSaved }: { me: components['schemas']['Me']; 
       <MoneyField signed label={t('accounts.openingBalance')} currency={currency} value={opening} onChange={setOpening} hint={t(debtKinds.includes(kind) ? 'accounts.openingDebtHint' : 'accounts.openingHint')} error={fields.opening_balance} />
       <p className="text-sm text-muted-foreground">{t('accounts.fixedHint')}</p>
       {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
-      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('settings.save')}</Button>
     </form>
   )
 }

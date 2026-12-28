@@ -12,9 +12,9 @@ export default function PrivacyPage() {
   const { data: me } = useMe()
 
   return (
-    <Card className="mx-auto w-full max-w-xl">
+    <Card page className="mx-auto w-full max-w-xl">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('privacy.title')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('privacy.title')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-5 text-sm leading-relaxed">
         <p className="text-muted-foreground">{t('privacy.intro')}</p>

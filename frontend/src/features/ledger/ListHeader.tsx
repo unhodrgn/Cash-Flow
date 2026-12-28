@@ -12,7 +12,7 @@ function AddCard({ Form, onSaved }: { Form: AddForm; onSaved: () => void }) {
     if (card.current) onSaved()
   }
   return (
-    <Card ref={card} className="mx-auto w-full max-w-sm">
+    <Card ref={card} className="mx-auto w-full max-w-sm duration-250 ease-spring motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2">
       <CardContent>
         <Form onSaved={saved} />
       </CardContent>
@@ -33,8 +33,8 @@ export function ListHeader({ title, add, Form }: Props) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{title}</h1>
-        <Button ref={addButton} variant="outline" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <Button ref={addButton} variant="outline" size="sm" aria-expanded={adding} onClick={() => setAdding(!adding)}>
           {add}
         </Button>
       </div>

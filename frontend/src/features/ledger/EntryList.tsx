@@ -30,8 +30,8 @@ export function EntryList({ filter = {}, limit, quiet, onFocusLost }: Props) {
       {isLoaded && entries.length === 0 && <p className="text-muted-foreground">{t('entry.empty')}</p>}
       {dates.map((date) => (
         <section key={date}>
-          <h3 className="text-sm text-muted-foreground">{formatDate(date, i18n.language)}</h3>
-          <ul className="divide-y">
+          <h3 className="text-sm font-medium text-muted-foreground">{formatDate(date, i18n.language)}</h3>
+          <ul className={filter.status === 'to_confirm' ? 'divide-y' : undefined}>
             {entries.filter((e) => e.occurred_on === date).map((e) => <EntryRow key={e.id} entry={e} filter={filter} onFocusLost={onFocusLost} />)}
           </ul>
         </section>

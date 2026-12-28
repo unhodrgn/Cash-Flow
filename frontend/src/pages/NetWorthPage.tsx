@@ -38,7 +38,7 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
       <ReportTabs />
       <Field label={t('people.date')} type="date" max={today} value={typed} onChange={(e) => change(e.target.value)} error={typed > today ? 'in_future' : undefined} />
       <Notes message={isError ? t(data ? 'errors.stale' : 'errors.unknown') : undefined} />
@@ -49,7 +49,7 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
             {(titleId) => (
               <table aria-labelledby={titleId} className="w-full text-sm">
                 <tbody>
-                  <tr className="border-t font-medium">
+                  <tr className="font-medium">
                     <th scope="row" className="py-2 pr-3 text-left font-medium">{t('reports.assets')}</th>
                     <td className="py-2 text-right whitespace-nowrap tabular-nums">{formatMoney(data.converted!.assets, i18n.language)}</td>
                   </tr>
@@ -58,8 +58,8 @@ function NetWorth({ me }: { me: components['schemas']['Me'] }) {
                     <td className="py-2 text-right whitespace-nowrap tabular-nums">{formatMoney(data.converted!.liabilities, i18n.language)}</td>
                   </tr>
                   <tr className="border-t font-medium">
-                    <th scope="row" className="py-2 pr-3 text-left text-base font-medium">{t('reports.netWorth')}</th>
-                    <td className="py-2 text-right text-base whitespace-nowrap tabular-nums">{formatMoney(data.converted!.net_worth, i18n.language)}</td>
+                    <th scope="row" className="py-2 pr-3 text-left text-base font-semibold">{t('reports.netWorth')}</th>
+                    <td className="py-2 text-right text-2xl font-bold tracking-tight whitespace-nowrap tabular-nums">{formatMoney(data.converted!.net_worth, i18n.language)}</td>
                   </tr>
                 </tbody>
               </table>

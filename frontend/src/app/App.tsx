@@ -51,7 +51,7 @@ function VerifyEmailBanner() {
   if (!shouldCheck || !config.email_enabled) return null
 
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
       <div className="flex flex-col gap-0.5">
         <span>{t('auth.verifyBanner')}</span>
         {sent && <span role="status" className="text-xs text-muted-foreground">{t('auth.verificationSent')}</span>}
@@ -105,7 +105,7 @@ export default function App() {
         >
           {t('nav.skip')}
         </a>
-        <header className="flex items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
+        <header className="flex items-center justify-between gap-2 px-4 py-2 md:border-b">
           <Link to="/" className="flex h-11 items-center font-semibold whitespace-nowrap">
             {t('app.title')}
           </Link>

@@ -53,10 +53,10 @@ function SummaryStat({
         ? 'text-emerald-700 dark:text-emerald-400'
         : ''
   return (
-    <div className="flex flex-col gap-0.5 rounded-md border bg-background p-2.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={`text-sm font-medium tabular-nums ${toneClass}`}>{value}</dd>
-      {sub && <dd className="text-xs text-muted-foreground">{sub}</dd>}
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 py-2.5 text-right">
+      <dt className="text-left text-sm text-muted-foreground">{label}</dt>
+      <dd className={`font-semibold tabular-nums ${toneClass}`}>{value}</dd>
+      {sub && <dd className="col-start-2 text-xs text-muted-foreground">{sub}</dd>}
     </div>
   )
 }
@@ -119,7 +119,7 @@ function CalendarGrid({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-        <h2 className="font-medium">{t('forecast.calendarTitle')}</h2>
+        <h2 className="text-lg font-semibold">{t('forecast.calendarTitle')}</h2>
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -170,14 +170,14 @@ function CalendarGrid({
                 aria-pressed={isSelected}
                 onClick={() => onSelectDate(isSelected ? null : iso)}
                 className={[
-                  'flex h-11 flex-col items-center justify-center gap-1 rounded-md border text-xs tabular-nums transition-colors',
+                  'press flex h-11 flex-col items-center justify-center gap-1 rounded-md border text-xs tabular-nums',
                   !inRange
                     ? 'cursor-default border-transparent text-muted-foreground/40'
                     : isSelected
                       ? 'border-primary-text bg-primary text-primary-foreground'
                       : isShortfall
                         ? 'border-destructive bg-destructive/10 text-destructive hover:bg-destructive/15'
-                        : 'border-border bg-background hover:bg-muted',
+                        : 'border-transparent hover:bg-muted',
                 ].join(' ')}
               >
                 <span>{dayNum}</span>
@@ -272,7 +272,7 @@ function PlannedItemForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
+    <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl bg-muted/30 p-3 shadow-soft">
       <h3 className="font-medium">{item ? t('forecast.editPlanned') : t('forecast.addPlanned')}</h3>
       <Field
         label={t('bills.name')}
@@ -350,8 +350,8 @@ function PlannedItemForm({
       />
       <Notes message={form.message} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={form.busy}>{t('settings.save')}</Button>
-        <Button type="button" variant="outline" onClick={onDone}>{t('budgets.cancel')}</Button>
+        <Button type="submit" size="lg" disabled={form.busy}>{t('settings.save')}</Button>
+        <Button type="button" variant="outline" size="lg" onClick={onDone}>{t('budgets.cancel')}</Button>
       </div>
     </form>
   )
@@ -430,13 +430,13 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
     }
     const isInflow = item.direction === 'inflow'
     return (
-      <li key={item.id} className="flex flex-col gap-2 rounded-lg border p-3">
+      <li key={item.id} className="flex flex-col gap-2 py-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium wrap-anywhere">{item.name}</span>
               <span
-                className={`rounded px-2 py-0.5 text-xs font-medium ${
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                   isInflow
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
@@ -492,7 +492,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t('nav.reports')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('nav.reports')}</h1>
       <ReportTabs />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -526,7 +526,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
       {report && hasShortfall && (
         <div
           role="alert"
-          className="flex flex-col gap-1 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          className="flex flex-col gap-1 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
         >
           <p className="font-semibold">{t('forecast.shortfallTitle')}</p>
           {report.converted?.first_shortfall_on && (
@@ -555,7 +555,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
           rates={report.converted ? report.converted.rates.map((rate) => ({ rate, on: report.from })) : null}
         >
           {report.converted && (
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <dl className="divide-y">
               <SummaryStat
                 label={t('reports.opening')}
                 value={formatMoney(report.converted.opening_cash, i18n.language)}
@@ -608,7 +608,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
             </div>
           )}
 
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <dl className="divide-y">
             <SummaryStat
               label={t('reports.opening')}
               value={formatMoney(activeCurrency.opening_cash, i18n.language)}
@@ -647,7 +647,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
 
           <section className="flex flex-col gap-3">
             {activeDate && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-4 py-2 text-sm">
                 <span>
                   {t('forecast.filteringDate', { date: formatDate(activeDate, i18n.language) })}
                 </span>
@@ -662,9 +662,9 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
                 {activeDate ? t('forecast.noEventsOnDate') : t('forecast.noEvents')}
               </p>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="divide-y">
                 {timelineDays.map((day) => (
-                  <li key={day.date} className="flex flex-col gap-2 rounded-lg border p-3">
+                  <li key={day.date} className="flex flex-col gap-2 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2">
                       <span className="font-medium">{formatDate(day.date, i18n.language)}</span>
                       <span
@@ -681,25 +681,25 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
                         return (
                           <li
                             key={`${ev.source}-${ev.source_id}-${idx}`}
-                            className="flex flex-wrap items-start justify-between gap-2 text-sm"
+                            className="flex items-start justify-between gap-3 text-sm"
                           >
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className={`font-medium wrap-anywhere ${ev.affects_cash ? '' : 'text-muted-foreground'}`}>
                                   {ev.name}
                                 </span>
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                                   {t(`forecast.sources.${ev.source}`)}
                                 </span>
                                 {ev.overdue && ev.original_due_on && (
-                                  <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">
+                                  <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
                                     {t('forecast.overdueFrom', {
                                       date: formatDate(ev.original_due_on, i18n.language),
                                     })}
                                   </span>
                                 )}
                                 {!ev.affects_cash && (
-                                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
                                     {t('forecast.nonCashBadge')}
                                   </span>
                                 )}
@@ -737,7 +737,7 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-          <h2 className="font-medium">{t('forecast.plannedTitle')}</h2>
+          <h2 className="text-lg font-semibold">{t('forecast.plannedTitle')}</h2>
           <Button type="button" size="sm" onClick={() => setAdding((v) => !v)}>
             {t('forecast.addPlanned')}
           </Button>
@@ -750,15 +750,15 @@ function Forecast({ me }: { me: Schemas['Me'] }) {
           )}
 
           {activePlanned.length > 0 && (
-            <ul className="flex flex-col gap-3">{activePlanned.map(renderPlannedItem)}</ul>
+            <ul className="divide-y">{activePlanned.map(renderPlannedItem)}</ul>
           )}
 
           {pausedPlanned.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-sm font-medium">
+              <summary className="text-sm font-medium">
                 {t('forecast.pausedSection')}
               </summary>
-              <ul className="flex flex-col gap-3 pt-3">{pausedPlanned.map(renderPlannedItem)}</ul>
+              <ul className="divide-y">{pausedPlanned.map(renderPlannedItem)}</ul>
             </details>
           )}
         </CardContent>

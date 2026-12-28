@@ -21,7 +21,7 @@ export function PasswordField(props: Omit<ComponentProps<typeof Field>, 'type' |
       className="pr-12 [&::-ms-reveal]:hidden"
       action={
         // Over the end of the input.
-        <Button variant="ghost" size="icon" aria-label={t('auth.showPassword')} aria-pressed={shown} onClick={() => setShown(!shown)} className="z-1 -ml-13 desk:-ml-10">
+        <Button variant="ghost" size="icon" aria-label={t('auth.showPassword')} aria-pressed={shown} onClick={() => setShown(!shown)} className="z-1 -ml-14">
           <Icon aria-hidden className="size-5" />
         </Button>
       }

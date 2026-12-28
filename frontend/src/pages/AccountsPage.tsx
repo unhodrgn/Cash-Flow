@@ -1,3 +1,5 @@
+import { Banknote, CreditCard, HandCoins, KeyRound, Landmark, Package, Wallet, type LucideIcon } from 'lucide-react'
+import { createElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useMe } from '@/features/auth/useMe'
@@ -10,6 +12,8 @@ import type { components } from '@/lib/api/schema'
 
 type Account = components['schemas']['AccountView']
 
+const icons: Record<string, LucideIcon> = { bank: Landmark, cash: Banknote, wallet: Wallet, deposit: KeyRound, credit_card: CreditCard, loan: HandCoins }
+
 function AddAccount({ onSaved }: { onSaved: () => void }) {
   const { data: me } = useMe()
   return me && <AccountForm me={me} onSaved={onSaved} />
@@ -18,15 +22,16 @@ function AddAccount({ onSaved }: { onSaved: () => void }) {
 function AccountList({ accounts }: { accounts: Account[] }) {
   const { t, i18n } = useTranslation()
   return (
-    <ul className="divide-y">
+    <ul>
       {accounts.map((a) => (
         <li key={a.id}>
-          <Link to={`/accounts/${a.id}`} className="flex items-center justify-between gap-3 py-2 hover:bg-muted">
-            <span className="flex min-w-0 flex-col">
-              <span className="wrap-anywhere">{a.name}</span>
+          <Link to={`/accounts/${a.id}`} className="press -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-muted">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">{createElement(icons[a.kind] ?? Package, { 'aria-hidden': true, className: 'size-5' })}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium wrap-anywhere">{a.name}</span>
               <span className="text-sm text-muted-foreground">{t(`kinds.${a.kind}`)}</span>
             </span>
-            <span className="shrink-0 tabular-nums">{formatMoney(a.balance, i18n.language)}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{formatMoney(a.balance, i18n.language)}</span>
           </Link>
         </li>
       ))}
@@ -53,13 +58,13 @@ export default function AccountsPage() {
       {isError && <p role="alert" className="text-sm text-destructive">{t(accounts ? 'errors.stale' : 'errors.unknown')}</p>}
       {groups.map((g) => (
         <section key={g.title}>
-          <h2 className="font-medium">{t(g.title)}</h2>
+          <h2 className="text-lg font-semibold">{t(g.title)}</h2>
           <AccountList accounts={g.items} />
         </section>
       ))}
       {archived.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium">{t('accounts.archived')}</summary>
+          <summary className="font-medium">{t('accounts.archived')}</summary>
           <AccountList accounts={archived} />
         </details>
       )}

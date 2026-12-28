@@ -28,7 +28,7 @@ function PersonForm({ onSaved }: { onSaved: () => void }) {
     <form onSubmit={submit} className="flex flex-col gap-4">
       <Field label={t('people.name')} autoComplete="off" required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} error={fields.name} />
       <Notes message={message} />
-      <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
+      <Button type="submit" size="lg" disabled={busy}>{t('settings.save')}</Button>
     </form>
   )
 }
@@ -36,20 +36,23 @@ function PersonForm({ onSaved }: { onSaved: () => void }) {
 function PersonList({ people }: { people: Person[] }) {
   const { t } = useTranslation()
   return (
-    <ul className="divide-y">
+    <ul>
       {people.map((p) => (
         <li key={p.id}>
-          <Link to={`/people/${p.id}`} className="flex flex-col py-2 hover:bg-muted">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="wrap-anywhere">{p.name}</span>
-              {p.linked_display_name && (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                  {t('people.linkedWith', { name: p.linked_display_name })}
-                </span>
-              )}
-            </span>
-            <span className="flex flex-col text-sm">
-              <PersonBalances balances={p.balances} />
+          <Link to={`/people/${p.id}`} className="press -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-muted">
+            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground">{[...p.name][0]}</span>
+            <span className="flex min-w-0 flex-col">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium wrap-anywhere">{p.name}</span>
+                {p.linked_display_name && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                    {t('people.linkedWith', { name: p.linked_display_name })}
+                  </span>
+                )}
+              </span>
+              <span className="flex flex-col text-sm">
+                <PersonBalances balances={p.balances} />
+              </span>
             </span>
           </Link>
         </li>
@@ -88,7 +91,7 @@ export default function PeoplePage() {
       <PersonList people={people?.filter((p) => !p.archived) ?? []} />
       {archived.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium">{t('accounts.archived')}</summary>
+          <summary className="font-medium">{t('accounts.archived')}</summary>
           <PersonList people={archived} />
         </details>
       )}

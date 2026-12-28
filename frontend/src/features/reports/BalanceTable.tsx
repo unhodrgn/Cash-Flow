@@ -31,7 +31,7 @@ export function BalanceTable({ sheet, on }: { sheet: Schemas['BalanceSheet']; on
     ])
   return (
     <section className="flex flex-col gap-2">
-      <h2 id={id} className="font-medium">{sheet.currency} · {formatDate(on, i18n.language)}</h2>
+      <h2 id={id} className="text-lg font-semibold">{sheet.currency} · {formatDate(on, i18n.language)}</h2>
       <table aria-labelledby={id} className="w-full text-sm">
         <tbody>
           {side(false)}

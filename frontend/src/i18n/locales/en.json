@@ -389,7 +389,6 @@
     },
     "totalInCurrency": "Total in {{currency}}",
     "fxEffect": "Effect of exchange rates",
-    "rateOf": "{{currency}} rate",
     "convertedCashFlowNote": "Exchanges between your own cash accounts aren't counted in money in or money out; any difference against the rate is in the effect of exchange rates.",
     "noRateYet": "There is no exchange rate yet"
   },
@@ -397,6 +396,7 @@
     "title": "Exchange rates",
     "today": "Today's rates",
     "noneYet": "No exchange rates yet",
+    "used": "Rates used",
     "noEarlier": "there is no earlier rate",
     "source": {
       "exchange_rate_api": "Exchange Rate API",

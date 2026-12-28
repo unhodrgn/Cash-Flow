@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/features/auth/Field'
 import { formatMoney, parseAmount } from './money'
 
-type Props = Pick<ComponentProps<typeof Field>, 'label' | 'error' | 'hint' | 'action' | 'className'> & {
+type Props = Pick<ComponentProps<typeof Field>, 'label' | 'error' | 'hint' | 'action' | 'className' | 'placeholder'> & {
   currency: string
   value: string
   onChange: (value: string) => void

@@ -389,7 +389,6 @@
     },
     "totalInCurrency": "Tổng quy đổi ({{currency}})",
     "fxEffect": "Chênh lệch tỷ giá",
-    "rateOf": "Tỷ giá {{currency}}",
     "convertedCashFlowNote": "Giao dịch đổi tiền giữa các tài khoản tiền mặt của chính bạn không tính vào tiền vào hay tiền ra; chênh lệch so với tỷ giá nằm ở dòng chênh lệch tỷ giá.",
     "noRateYet": "Chưa có tỷ giá để quy đổi"
   },
@@ -397,6 +396,7 @@
     "title": "Tỷ giá",
     "today": "Tỷ giá hôm nay",
     "noneYet": "Chưa có tỷ giá nào",
+    "used": "Tỷ giá đã dùng",
     "noEarlier": "không có tỷ giá sớm hơn",
     "source": {
       "exchange_rate_api": "Exchange Rate API",
@@ -491,8 +491,8 @@
     "billDueToday": "\"{{name}}\" ({{amount}}) đến hạn hôm nay",
     "billDueSoon": "\"{{name}}\" ({{amount}}) sẽ đến hạn sau {{days}} ngày ({{date}})",
     "billOverdue": "\"{{name}}\" ({{amount}}) đã quá hạn từ {{date}}",
-    "budgetWarning": "{{category}} đã đạt {{percent}}% ngân sách tháng {{month}} ({{spent}} / {{budget}})",
-    "budgetExceeded": "{{category}} đã vượt ngân sách tháng {{month}} thêm {{over}} ({{spent}} / {{budget}})",
+    "budgetWarning": "{{category}} đã đạt {{percent}}% ngân sách {{month}} ({{spent}} / {{budget}})",
+    "budgetExceeded": "{{category}} đã vượt ngân sách {{month}} thêm {{over}} ({{spent}} / {{budget}})",
     "dailyReminder": "Đừng quên ghi lại chi tiêu ngày {{date}}",
     "splitReceived": "{{sender}} gửi {{kind}}: {{description}} ({{amount}})",
     "splitUpdated": "{{sender}} đã sửa {{kind}}: {{description}} ({{amount}})",

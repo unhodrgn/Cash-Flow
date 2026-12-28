@@ -107,7 +107,7 @@ export function ExportSection() {
 
   return (
     <section className="flex flex-col gap-3 border-t pt-6">
-      <h2 className="font-medium">{t('settings.dataTitle')}</h2>
+      <h2 className="text-lg font-semibold">{t('settings.dataTitle')}</h2>
       <div className="flex flex-col gap-2">
         <Button type="button" variant="outline" disabled={busy !== undefined} onClick={() => void download('json')}>
           {t('settings.exportJson')}
@@ -124,7 +124,7 @@ export function ExportSection() {
           id="import-json-file"
           type="file"
           accept="application/json,.json"
-          className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1 file:text-sm file:font-medium"
+          className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-2 file:text-sm file:font-medium"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null)
             setImportError(undefined)

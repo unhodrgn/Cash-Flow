@@ -61,11 +61,12 @@ export function AmountBox({ result, onApply, ...props }: Props) {
     <div className="flex flex-col gap-2">
       <MoneyField
         {...props}
-        className={cn('h-14 border-primary-text text-2xl font-semibold desk:h-14 desk:text-2xl', onApply && 'pr-14')}
+        placeholder="0"
+        className={cn('h-16 rounded-none border-x-0 border-t-0 border-b-2 border-primary-text px-0 text-4xl font-bold tracking-tight tabular-nums placeholder:text-muted-foreground/50 focus-visible:ring-0 aria-invalid:ring-0 desk:text-4xl dark:bg-transparent', onApply && 'pr-14')}
         action={
           onApply && (
             // Over the end of the input.
-            <Button type="button" variant="ghost" disabled={busy} aria-label={t('quickParse.scanReceipt')} onClick={() => fileRef.current?.click()} className="z-1 -ml-14 size-11 self-center desk:size-11">
+            <Button type="button" variant="outline" size="icon" disabled={busy} aria-label={t('quickParse.scanReceipt')} onClick={() => fileRef.current?.click()} className="z-1 -ml-14 size-11 self-center rounded-full">
               <Camera className="size-5" aria-hidden />
             </Button>
           )

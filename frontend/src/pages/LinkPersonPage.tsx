@@ -74,9 +74,9 @@ export default function LinkPersonPage() {
   }
 
   return (
-    <Card className="mx-auto w-full max-w-sm">
+    <Card page className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <h1 className="text-lg font-medium">{t('splits.linkPageTitle')}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t('splits.linkPageTitle')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form
@@ -137,7 +137,7 @@ export default function LinkPersonPage() {
               />
             )}
 
-            <Button type="submit" disabled={busy || (!selectedId && !effectiveNewName.trim())}>
+            <Button type="submit" size="lg" disabled={busy || (!selectedId && !effectiveNewName.trim())}>
               {t('splits.linkConfirm')}
             </Button>
           </form>
