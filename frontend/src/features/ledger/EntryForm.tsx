@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { useMe } from '@/features/auth/useMe'
@@ -9,19 +10,20 @@ import { ProviderLink, RateLine } from '@/features/rates/RateLine'
 import { useConvert } from '@/features/rates/useRates'
 import { currencies } from '@/i18n/options'
 import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
+import { AmountBox } from './AmountBox'
+import { CategoryButtons } from './CategoryButtons'
 import { formatDate, isDate } from './date'
 import { titleOf } from './entryView'
 import {
-  FRIEND, accepts, accountsFor, applyParsedDraft, categoriesFor, currencyOf, defaults, eventForms, friendsOf, isPurchase, loansFor, mainAmount, myPart, offered, suggestCategory, toDraft, toRequest,
+  FRIEND, accepts, accountsFor, applyParsedDraft, byUse, categoriesFor, currencyOf, defaults, eventForms, friendsOf, isPurchase, loansFor, mainAmount, myPart, offered, suggestCategory, toDraft, toRequest,
   type Draft, type EventType, type FieldSpec, type Lists,
 } from './eventForms'
 import { MoneyField } from './MoneyField'
 import { amountText, formatMoney, parseAmount } from './money'
-import { categoryName } from './names'
 import { Notes } from './Notes'
 import { OthersField } from './OthersField'
 import { PersonField } from './PersonField'
-import { QuickParseBar } from './QuickParseBar'
 import { useAccounts, useCategories, useCreateEntry, useEntries, useEntry, useLedgerForm, usePeople, useUpdateEntry } from './useLedger'
 
 type Schemas = components['schemas']
@@ -35,6 +37,18 @@ const moreTypes: EventType[] = ['shared_expense', 'pay_for', 'lend', 'collect', 
 
 /** The friends of a purchase, with their part of its refund still to type. */
 const partsOf = (purchase?: Entry) => (purchase ? friendsOf(purchase).map((person, i) => ({ id: `${purchase.id}-${i}`, person, amount: '' })) : [])
+
+/** Only what was typed or chosen. `chosen` is the account to go back to after a type that cannot use it. */
+type Typed = Partial<Draft> & Pick<Draft, 'type' | 'account'> & { chosen: string }
+
+/** What stays in the form after a save is no unfinished entry. */
+const lasting = ['account', 'chosen', 'occurred_on', 'currency']
+const isUnfinished = ({ type, ...rest }: Typed) => type !== 'expense' || Object.entries(rest).some(([key, value]) => value?.length && !lasting.includes(key))
+
+/** The inputs that come and go with the value of another. */
+const comesWith: Partial<Record<FieldSpec['input'], string[]>> = { account: ['paid_by', 'currency'], refund_of: ['others', 'category'], person: ['loan'] }
+/** What another account or purchase can put right in other inputs. */
+const linkedReasons = ['invalid', 'currency_mismatch', 'same_account', 'same_currency', 'before_opening', 'before_purchase', 'exceeds_total']
 
 type Props = {
   prefill?: Prefill
@@ -50,11 +64,16 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
   const { accounts, people, categories } = lists
   const accountFor = (type: EventType, id: string) => (accepts(type, id, accounts) ? id : defaults(me, accounts, recent, type).account)
 
-  // Only what was typed or chosen. Until then the date follows today, the category the description, and the
-  // friends of a refund its purchase.
-  // The account is fixed from the start, so that it never changes under the user's hands. `chosen` is the one to go
-  // back to after a type that cannot use it.
-  const [typed, setTyped] = useState<Partial<Draft> & Pick<Draft, 'type' | 'account'> & { chosen: string }>(() => {
+  // A new entry left unfinished is there on the way back: in memory only, and with the key of its save, so that one
+  // whose answer was lost is not posted twice. Not over what the address asks for.
+  const queryClient = useQueryClient()
+  const keeps = !entry && !Object.values(prefill).some(Boolean)
+  const [kept] = useState(() => (keeps ? queryClient.getQueryData<{ typed: Typed; key: string }>(['draft', me.id]) : undefined))
+
+  // Until something is typed the date follows today, the category the description, and the friends of a refund its
+  // purchase. The account is fixed from the start, so that it never changes under the user's hands.
+  const [typed, setTyped] = useState<Typed>(() => {
+    if (kept) return { ...kept.typed, account: kept.typed.account && accountFor(kept.typed.type, kept.typed.account) }
     if (entry) return { ...toDraft(entry), chosen: toDraft(entry).account }
     const type = prefill.type && Object.hasOwn(eventForms, prefill.type) ? (prefill.type as EventType) : 'expense'
     const account = accountFor(type, prefill.account_id ?? '')
@@ -62,7 +81,7 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
   })
   const [saved, setSaved] = useState<Entry>()
   const [parsed, setParsed] = useState<Schemas['ParseResult']>()
-  const { create } = useCreateEntry()
+  const { create, key } = useCreateEntry(kept?.key)
   const update = useUpdateEntry(entry?.id ?? '')
   const original = entry && toDraft(entry)
   // The chosen purchase may be an old one, or be pushed off the recent entries by newer ones.
@@ -80,15 +99,28 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
   const purchaseMissing = draft.type === 'refund' && !!typed.refund_of && !purchase
   const currency = currencyOf(draft, accounts)
   const inputs = ['occurred_on', 'description', ...[...eventForms[draft.type], ...specs].flatMap((f) => (f.input === 'person' && f.loans ? [f.name, 'loan'] : [f.name]))]
-  const { save, reject, clear, busy, fields: errors, message } = useLedgerForm(inputs)
+  const { save, reject, clear, settle, busy, fields: errors, message } = useLedgerForm(inputs)
+
+  useEffect(() => {
+    if (!keeps) return
+    // Not while it is being saved: who comes back meanwhile would save it again.
+    if (isUnfinished(typed) && !busy) queryClient.setQueryData(['draft', me.id], { typed, key })
+    else queryClient.removeQueries({ queryKey: ['draft', me.id] })
+  }, [keeps, typed, key, busy, me.id, queryClient])
+
+  // After a failed save, to the first input to correct.
+  const form = useRef<HTMLFormElement>(null)
+  const [failures, setFailures] = useState(0)
+  useEffect(() => {
+    if (failures > 0) form.current?.querySelector<HTMLElement>('[aria-invalid=true], [data-invalid] button, [data-invalid] select')?.focus()
+  }, [failures])
 
   const set = (change: Partial<typeof typed>) => setTyped((now) => ({ ...now, ...change }))
-  /** A choice that may bring other inputs, so the errors about the old ones go. */
-  function choose(change: Partial<typeof typed>) {
+  /** Another type has other inputs, so the errors about the old ones go. */
+  function setType(type: EventType) {
     clear()
-    set(change)
+    set({ type, account: accountFor(type, typed.chosen) })
   }
-  const setType = (type: EventType) => choose({ type, account: accountFor(type, typed.chosen) })
 
   function handleParsed(result: Schemas['ParseResult']) {
     clear()
@@ -99,6 +131,7 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
 
   async function submit(e: React.SyntheticEvent) {
     e.preventDefault()
+    if (busy) return
     setSaved(undefined)
     setParsed(undefined)
     if (purchaseMissing) {
@@ -107,9 +140,17 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
       return void linked.refetch()
     }
     const { body, errors } = toRequest(draft, accounts)
-    if (errors) return reject(errors)
+    if (errors) {
+      setFailures((n) => n + 1)
+      return reject(errors)
+    }
     const answer = await save(() => (entry ? update(body) : create(body)))
-    if (!answer) return
+    if (!answer) {
+      setFailures((n) => n + 1)
+      // For a user who left the page meanwhile, but not one who left the app.
+      if (keeps && queryClient.getQueryData<Schemas['Me']>(['me'])?.id === me.id) queryClient.setQueryData(['draft', me.id], (now: unknown) => now ?? { typed, key })
+      return
+    }
     setSaved(answer)
     if (entry) return
     // Empty again but for the date and the account, and for what was typed meanwhile.
@@ -127,20 +168,34 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
     label: [formatDate(p.occurred_on, i18n.language), titleOf(t, p), formatMoney(mainAmount(p.event!), i18n.language)].join(' · '),
   })
 
-  function input(field: FieldSpec) {
+  // Every kind has one; it stands first.
+  const main = specs.find((f) => f.input === 'money' && f.key === 'amount')
+  // Next to the kind, but for a refund: its purchase, further down, decides whether it has one.
+  const category = draft.type === 'refund' ? undefined : specs.find((f) => f.input === 'category')
+
+  function input(field: FieldSpec): ReactNode {
     const { name } = field
     const props = { label: label(name), error: errors[name] }
+    const settled = () => // the errors that a change of this field may have put right
+      settle((other, reason) => other === name || !!comesWith[field.input]?.includes(other) || ((field.input === 'account' || field.input === 'refund_of') && linkedReasons.includes(reason)))
+    function change(value: Partial<Typed>) {
+      settled()
+      set(value)
+    }
     switch (field.input) {
       case 'money': {
+        if (field === main) {
+          return <AmountBox {...props} key={name} signed={field.signed} currency={currency} value={draft.amount} onChange={(text) => change({ amount: text })} result={parsed} onApply={entry ? undefined : handleParsed} />
+        }
         const inCurrency = field.key === 'second_amount' ? currencyOf({ ...draft, account: draft.second }, accounts) : currency
-        const moneyField = <MoneyField {...props} key={name} signed={field.signed} currency={inCurrency} value={draft[field.key]} onChange={(text) => set({ [field.key]: text })} />
+        const moneyField = <MoneyField {...props} key={name} signed={field.signed} currency={inCurrency} value={draft[field.key]} onChange={(text) => change({ [field.key]: text })} />
         if (draft.type === 'exchange' && name === 'to_amount') {
           const fromCurrency = accounts.find((a) => a.id === draft.account)?.currency
           const toCurrency = accounts.find((a) => a.id === draft.second)?.currency
           return (
             <div key={name} className="flex flex-col gap-2">
               {moneyField}
-              <ExchangeSuggestion from={fromCurrency} to={toCurrency} paid={draft.amount} on={draft.occurred_on} onUse={(text) => set({ second_amount: text })} />
+              <ExchangeSuggestion from={fromCurrency} to={toCurrency} paid={draft.amount} on={draft.occurred_on} onUse={(text) => change({ second_amount: text })} />
             </div>
           )
         }
@@ -148,62 +203,66 @@ function LoadedForm({ me, recent, prefill = {}, entry, keepsType, ...lists }: Fo
       }
       case 'account': {
         const options = [...accountsFor(field, draft, accounts).map(accountLabel), ...(field.friend ? [{ value: FRIEND, label: t('entry.friendPaid') }] : [])]
-        return <SelectField {...props} key={name} value={draft[field.key]} onChange={(e) => choose({ [field.key]: e.target.value, ...(field.key === 'account' && { chosen: e.target.value }) })} options={[{ value: '', label: t(options.length > 0 ? 'entry.choose' : 'entry.noAccount') }, ...options]} />
+        return <SelectField {...props} key={name} value={draft[field.key]} onChange={(e) => change({ [field.key]: e.target.value, ...(field.key === 'account' && { chosen: e.target.value }) })} options={[{ value: '', label: t(options.length > 0 ? 'entry.choose' : 'entry.noAccount') }, ...options]} />
       }
       case 'person':
-        return <PersonField {...props} key={name} error={errors[name] ?? (field.loans ? errors.loan : undefined)} value={draft.person} onChange={(id) => set({ person: id })} people={people} loans={field.loans ? loansFor(draft, accounts).map(accountLabel) : undefined} />
+        return <PersonField {...props} key={name} error={errors[name] ?? (field.loans ? errors.loan : undefined)} value={draft.person} onChange={(id) => change({ person: id })} people={people} loans={field.loans ? loansFor(draft, accounts).map(accountLabel) : undefined} />
       case 'category':
-        return <SelectField {...props} key={name} value={draft.category} onChange={(e) => set({ category: e.target.value })} options={[{ value: '', label: t(field.required ? 'entry.choose' : 'entry.toConfirm') }, ...categoriesFor(field, categories, original?.category).map((c) => ({ value: c.key, label: categoryName(t, categories, c) }))]} />
+        return <CategoryButtons {...props} key={name} required={field.required} value={draft.category} onChange={(key) => change({ category: key })} options={byUse(categoriesFor(field, categories, original?.category), recent)} categories={categories} />
       case 'refund_of':
-        return <SelectField {...props} key={name} value={typed.refund_of ?? ''} onChange={(e) => choose({ refund_of: e.target.value, others: undefined })} options={[...(purchaseMissing ? [{ value: typed.refund_of!, label: t('entry.purchaseMissing') }] : []), { value: '', label: t('categoriesPage.noParent') }, ...purchases.map(purchaseLabel)]} />
+        return <SelectField {...props} key={name} value={typed.refund_of ?? ''} onChange={(e) => change({ refund_of: e.target.value, others: undefined })} options={[...(purchaseMissing ? [{ value: typed.refund_of!, label: t('entry.purchaseMissing') }] : []), { value: '', label: t('categoriesPage.noParent') }, ...purchases.map(purchaseLabel)]} />
       case 'currency':
-        return <SelectField {...props} key={name} label={t('accounts.currency')} value={draft.currency} onChange={(e) => set({ currency: e.target.value })} options={currencies.map((c) => ({ value: c, label: c }))} />
+        return <SelectField {...props} key={name} label={t('accounts.currency')} value={draft.currency} onChange={(e) => change({ currency: e.target.value })} options={currencies.map((c) => ({ value: c, label: c }))} />
       case 'direction':
-        return <SelectField {...props} key={name} label={t('people.direction')} value={draft.direction} onChange={(e) => set({ direction: e.target.value as Draft['direction'] })} options={[{ value: 'owed_to_me', label: t('people.theyOweMe') }, { value: 'owed_by_me', label: t('people.iOweThem') }]} />
+        return <SelectField {...props} key={name} label={t('people.direction')} value={draft.direction} onChange={(e) => change({ direction: e.target.value as Draft['direction'] })} options={[{ value: 'owed_to_me', label: t('people.theyOweMe') }, { value: 'owed_by_me', label: t('people.iOweThem') }]} />
       case 'others':
-        return <OthersField key={name} error={errors[name]} value={draft.others} onChange={(update) => setTyped((now) => ({ ...now, others: update(othersOf(now)) }))} people={people} currency={currency} myPart={myPart(draft, currency)} />
+        return <OthersField key={name} error={errors[name]} value={draft.others} onChange={(update) => { settled(); setTyped((now) => ({ ...now, others: update(othersOf(now)) })) }} people={people} currency={currency} myPart={myPart(draft, currency)} />
     }
   }
 
-  // The description comes right after the amount, so a quick entry is amount, description, Save.
-  const top = specs.findIndex((f) => f.input === 'money') + 1
   const notice = saved?.event && (
     <>
       {t('entry.saved', { what: titleOf(t, saved), amount: formatMoney(mainAmount(saved.event), i18n.language) })}{' '}
       <Link to={`/entries/${saved.id}`} className="underline">{t('entry.open')}</Link>
     </>
   )
+  const otherType = mainTypes.includes(draft.type) ? '' : draft.type
   const typePicker = (
-    <>
-      <div role="group" aria-label={t('accounts.kind')} className="flex gap-2">
-        {mainTypes.map((type) => (
-          <Button key={type} className="flex-auto" variant={draft.type === type ? 'default' : 'outline'} aria-pressed={draft.type === type} onClick={() => setType(type)}>
-            {t(`entry.types.${type}`)}
-          </Button>
-        ))}
-      </div>
-      <SelectField
-        label={t('entry.more')}
-        value={mainTypes.includes(draft.type) ? '' : draft.type}
+    <div role="group" aria-label={t('accounts.kind')} className="flex flex-wrap gap-2">
+      {mainTypes.map((type) => (
+        <Button key={type} className="min-w-11 flex-auto px-2" variant={draft.type === type ? 'default' : 'outline'} aria-pressed={draft.type === type} onClick={() => setType(type)}>
+          {t(`entry.short.${type}`)}
+        </Button>
+      ))}
+      {/* Its closed text is the kind itself, so a chosen one takes a row of its own to be read. */}
+      <select
+        aria-label={t('entry.more')}
+        value={otherType}
         onChange={(e) => setType((e.target.value || 'expense') as EventType)}
-        options={[{ value: '', label: t('entry.choose') }, ...[...new Set([...moreTypes, draft.type, original?.type ?? draft.type])].filter((type) => !mainTypes.includes(type)).map((type) => ({ value: type, label: t(`entry.types.${type}`) }))]}
-      />
-    </>
+        className={cn(buttonVariants({ variant: otherType ? 'default' : 'outline' }), 'w-20 flex-auto px-2 text-base desk:text-sm', otherType && 'basis-full')}
+      >
+        <option value="">{t('entry.short.more')}</option>
+        {[...new Set([...moreTypes, draft.type, original?.type ?? draft.type])].filter((type) => !mainTypes.includes(type)).map((type) => (
+          <option key={type} value={type}>{t(`entry.types.${type}`)}</option>
+        ))}
+      </select>
+    </div>
   )
   return (
-    <div className="flex flex-col gap-4">
-      {!entry && <QuickParseBar result={parsed} onApply={handleParsed} />}
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        {!keepsType && typePicker}
-        {specs.slice(0, top).map(input)}
-        <Field label={t('entry.description')} autoComplete="off" maxLength={500} value={draft.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
-        {specs.slice(top).map(input)}
-        <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => set({ occurred_on: e.target.value })} error={errors.occurred_on} />
-        {purchase && <RefundWarning purchase={purchase} except={entry?.id} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
+    <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
+      {main && input(main)}
+      {!keepsType && typePicker}
+      {category && input(category)}
+      <Field label={t('entry.description')} autoComplete="off" maxLength={500} value={draft.description} onChange={(e) => { settle((name) => name === 'description'); set({ description: e.target.value }) }} error={errors.description} />
+      {specs.filter((f) => f !== main && f !== category).map(input)}
+      <Field label={t('people.date')} type="date" value={draft.occurred_on} onChange={(e) => { settle((name) => name === 'occurred_on'); set({ occurred_on: e.target.value }) }} error={errors.occurred_on} />
+      {purchase && <RefundWarning purchase={purchase} except={entry?.id} amount_minor={parseAmount(draft.amount, currency)} currency={currency} />}
+      {/* On a phone it stays in sight, over the menu, with what the save told. */}
+      <div className="-mx-(--card-spacing) -my-2 flex flex-col gap-2 bg-card px-(--card-spacing) py-2 max-md:sticky max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] max-md:z-2">
         <Notes message={message ?? (purchaseMissing ? t('entry.purchaseMissing') : undefined)} notice={entry ? saved && t('settings.saved') : notice} />
-        <Button type="submit" disabled={busy}>{t('settings.save')}</Button>
-      </form>
-    </div>
+        <Button type="submit" disabled={busy} focusableWhenDisabled>{t(busy ? 'settings.saving' : 'settings.save')}</Button>
+      </div>
+    </form>
   )
 }
 
@@ -240,6 +299,15 @@ function RefundWarning({ purchase, except, amount_minor, currency }: { purchase:
   return <p role="status" className="text-sm">{t('entry.refundsAbove', { price: formatMoney(price, i18n.language) })}</p>
 }
 
+/** Holds the place of the form while it loads. */
+export function FormSkeleton() {
+  return (
+    <div aria-busy="true" className="flex animate-pulse flex-col gap-4 motion-reduce:animate-none">
+      {['h-20', 'h-11', 'h-36', 'h-16', 'h-16', 'h-16', 'h-11'].map((height, i) => <div key={i} className={cn('rounded-lg bg-muted', height)} />)}
+    </div>
+  )
+}
+
 /** The form for a new entry or a change of one, once everything it offers has loaded. */
 export function EntryForm(props: Props) {
   const { t } = useTranslation()
@@ -253,7 +321,8 @@ export function EntryForm(props: Props) {
   const linked = useEntry(refund_of)
 
   // Not `isLoading`: a purchase that was not found loads again after a save, and must not close the form.
-  if (!me || (refund_of && !linked.isFetched) || [accounts, people, categories, entries].some((q) => q.isPending)) return null
+  if (!me) return null
+  if ((refund_of && !linked.isFetched) || [accounts, people, categories, entries].some((q) => q.isPending)) return <FormSkeleton />
   if (!accounts.data || !people.data || !categories.data || !entries.data) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
   return <LoadedForm {...props} me={me} accounts={accounts.data} people={people.data} categories={categories.data} recent={recent} />
 }

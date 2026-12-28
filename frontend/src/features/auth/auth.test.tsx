@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RouterProvider, createMemoryRouter } from 'react-router'
@@ -61,6 +61,21 @@ it('login sets language from profile', async () => {
   expect(i18n.language).toBe('ko')
 })
 
+it('shows the password on request, and never submits by that', async () => {
+  serve({ 'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }) })
+  renderAt('/login')
+  const password = await screen.findByLabelText('Password')
+  fireEvent.change(password, { target: { value: 'correct horse battery' } })
+  const show = screen.getByRole('button', { name: 'Show password' })
+  expect([password.getAttribute('type'), show.getAttribute('aria-pressed')]).toEqual(['password', 'false'])
+  fireEvent.click(show)
+  expect([password.getAttribute('type'), show.getAttribute('aria-pressed')]).toEqual(['text', 'true'])
+  expect(screen.getByDisplayValue('correct horse battery')).toBe(password)
+  fireEvent.click(show)
+  expect(password.getAttribute('type')).toBe('password')
+  expect(fetchMock.mock.calls.some(([r]: Request[]) => r.method === 'POST')).toBe(false)
+})
+
 it('signup shows field errors', async () => {
   serve({
     'GET /api/v1/me': () => json(401, { error: { code: 'unauthenticated', message: '' } }),
@@ -105,8 +120,8 @@ it('logged-in user on /login is sent home', async () => {
 
 it('logout posts and shows the login page, even when the request fails', async () => {
   serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }) })
-  renderAt('/')
-  await screen.findByText('Hello, Minh')
+  renderAt('/settings')
+  await screen.findByRole('button', { name: 'Log out' })
   fetchMock.mockImplementation((req: Request) =>
     req.method === 'POST' ? Promise.reject(new TypeError('offline')) : Promise.resolve(json(200, { ...me, locale: 'en' })),
   )
@@ -118,43 +133,35 @@ it('logout posts and shows the login page, even when the request fails', async (
 
 it('logout sends POST /auth/logout', async () => {
   serve({ 'GET /api/v1/me': () => json(200, { ...me, locale: 'en' }), 'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }) })
-  renderAt('/')
+  renderAt('/settings')
   fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
   expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
   const posts = fetchMock.mock.calls.map(([r]: Request[]) => `${r.method} ${new URL(r.url).pathname}`)
   expect(posts).toContain('POST /api/v1/auth/logout')
 })
 
-it('language switch when logged in PATCHes /me and updates the cache', async () => {
-  let patched: unknown
-  fetchMock.mockImplementation(async (req: Request) => {
-    const key = `${req.method} ${new URL(req.url).pathname}`
-    if (key === 'PATCH /api/v1/me') {
-      patched = await req.json()
-      return json(200, { ...me, locale: 'vi' })
-    }
-    if (key === 'GET /api/v1/me') return json(200, { ...me, locale: 'en' })
-    return nothing(req)
-  })
+it('the header has only notifications and settings when signed in', async () => {
+  let answer: (() => void) | undefined
+  fetchMock.mockImplementation((req: Request) =>
+    new URL(req.url).pathname === '/api/v1/me' ? new Promise<Response>((r) => (answer = () => r(json(200, { ...me, locale: 'en' })))) : Promise.resolve(nothing(req)),
+  )
   renderAt('/')
+  await waitFor(() => expect(answer).toBeDefined())
+  const header = within(screen.getByRole('banner'))
+  // Nothing of a visitor's header flashes while the user loads.
+  expect(header.queryAllByRole('button')).toEqual([])
+  answer!()
   await screen.findByText('Hello, Minh')
-  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
-  expect(await screen.findByText('Xin chào, Minh')).toBeTruthy()
-  expect(patched).toEqual({ locale: 'vi' })
+  expect(header.queryAllByRole('button')).toEqual([])
+  expect(header.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/', '/notifications', '/settings'])
 })
 
-it('language switch survives a failed PATCH', async () => {
-  fetchMock.mockImplementation(async (req: Request) => {
-    if (req.method === 'PATCH') throw new TypeError('offline')
-    if (new URL(req.url).pathname === '/api/v1/me') return json(200, { ...me, locale: 'en' })
-    return nothing(req)
-  })
-  renderAt('/')
-  await screen.findByText('Hello, Minh')
-  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
+it('a visitor can switch the language in the header', async () => {
+  serve({ 'GET /api/v1/me': unauth })
+  renderAt('/login')
+  fireEvent.click(await screen.findByRole('button', { name: 'Language' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
-  expect(await screen.findByText('Xin chào, Minh')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeTruthy()
 })
 
 it('signup preselects currency from language and sends the timezone', async () => {

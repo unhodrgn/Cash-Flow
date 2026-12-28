@@ -20,7 +20,7 @@ export function NotificationBell() {
       aria-label={label}
       className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative')}
     >
-      <Bell aria-hidden className="size-4" />
+      <Bell aria-hidden className="size-5" />
       {unread > 0 && (
         <span
           data-testid="unread-badge"

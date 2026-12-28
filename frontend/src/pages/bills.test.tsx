@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { account, bodies, click, idempotencyKeys, json, me, renderAt, serve, type } from '@/test/app'
 
@@ -119,7 +119,7 @@ it('skips a bill cycle', async () => {
   await waitFor(() => expect(skipped).toBe(true))
 })
 
-it('home shows overdue and due-soon bills linking to bills page', async () => {
+it('the entries page shows overdue and due-soon bills, but not above the figure of a report', async () => {
   serve({
     'GET /api/v1/me': () => json(200, me),
     'GET /api/v1/accounts': () => json(200, [shinhan]),
@@ -130,12 +130,16 @@ it('home shows overdue and due-soon bills linking to bills page', async () => {
         { ...activeBill, id: 'b3', name: 'Later', due_state: 'upcoming' },
       ]),
   })
-  renderAt('/')
+  renderAt('/entries')
   expect(await screen.findByText('Upcoming bills')).toBeTruthy()
   expect(screen.getByText(/Rent · Overdue/)).toBeTruthy()
   expect(screen.getByText(/Phone · Due soon/)).toBeTruthy()
   expect(screen.queryByText(/Later/)).toBeNull()
   expect(screen.getByRole('link', { name: 'Manage bills' }).getAttribute('href')).toBe('/bills')
+  cleanup()
+  renderAt('/entries?category=telecom&currency=KRW&from=2026-12-01&to=2026-12-31')
+  await screen.findByText('No entries')
+  expect(screen.queryByText('Upcoming bills')).toBeNull()
 })
 
 it('pay form clears an archived default account and requires picking an open one', async () => {

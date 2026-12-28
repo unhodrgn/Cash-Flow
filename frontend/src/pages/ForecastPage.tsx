@@ -174,7 +174,7 @@ function CalendarGrid({
                   !inRange
                     ? 'cursor-default border-transparent text-muted-foreground/40'
                     : isSelected
-                      ? 'border-primary bg-primary text-primary-foreground'
+                      ? 'border-primary-text bg-primary text-primary-foreground'
                       : isShortfall
                         ? 'border-destructive bg-destructive/10 text-destructive hover:bg-destructive/15'
                         : 'border-border bg-background hover:bg-muted',

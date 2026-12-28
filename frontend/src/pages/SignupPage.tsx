@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
 import { SelectField } from '@/features/auth/SelectField'
 import { OAuthButtons } from '@/features/auth/OAuthButtons'
+import { PasswordField } from '@/features/auth/PasswordField'
 import { useAuthConfig } from '@/features/auth/useAuthConfig'
 import { useMe } from '@/features/auth/useMe'
 import { useAuthSubmit } from '@/features/auth/useAuthSubmit'
@@ -61,7 +62,7 @@ export default function SignupPage() {
           )}
           <Field label={t('auth.displayName')} autoComplete="name" required maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} error={fields.display_name} />
           <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={fields.email} />
-          <Field label={t('auth.password')} type="password" autoComplete="new-password" required minLength={10} maxLength={128} hint={t('auth.passwordHint')} value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
+          <PasswordField label={t('auth.password')} autoComplete="new-password" required minLength={10} maxLength={128} hint={t('auth.passwordHint')} value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
           <SelectField label={t('auth.baseCurrency')} value={currency} onChange={(e) => setPicked(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} />
           <Button type="submit" disabled={busy}>
             {t('auth.signup')}

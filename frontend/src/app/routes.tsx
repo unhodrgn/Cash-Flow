@@ -38,26 +38,27 @@ const SpendingPage = lazyPage(() => import('@/pages/SpendingPage'))
 const SplitsPage = lazyPage(() => import('@/pages/SplitsPage'))
 const VerifyEmailPage = lazyPage(() => import('@/pages/VerifyEmailPage'))
 
+/** `handle`: the text that names the page in the title of the window. That goes to the history of the browser, so it never holds a name from the ledger. */
 export const routes = [
   {
     element: <App />,
     children: [
       {
-        index: true,
+        index: true, handle: 'nav.home',
         element: (
           <RequireAuth>
             <HomePage />
           </RequireAuth>
         ),
       },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'signup', element: <SignupPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <ResetPasswordPage /> },
-      { path: 'verify-email', element: <VerifyEmailPage /> },
-      { path: 'privacy', element: <PrivacyPage /> },
+      { path: 'login', handle: 'auth.login', element: <LoginPage /> },
+      { path: 'signup', handle: 'auth.signup', element: <SignupPage /> },
+      { path: 'forgot-password', handle: 'auth.forgotPasswordTitle', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', handle: 'auth.resetPasswordTitle', element: <ResetPasswordPage /> },
+      { path: 'verify-email', handle: 'auth.verifyEmailTitle', element: <VerifyEmailPage /> },
+      { path: 'privacy', handle: 'privacy.title', element: <PrivacyPage /> },
       {
-        path: 'notifications',
+        path: 'notifications', handle: 'notifications.title',
         element: (
           <RequireAuth>
             <NotificationsPage />
@@ -65,7 +66,7 @@ export const routes = [
         ),
       },
       {
-        path: 'settings',
+        path: 'settings', handle: 'settings.title',
         element: (
           <RequireAuth>
             <SettingsPage />
@@ -73,7 +74,7 @@ export const routes = [
         ),
       },
       {
-        path: 'entries',
+        path: 'entries', handle: 'entry.list',
         element: (
           <RequireAuth>
             <EntriesPage />
@@ -81,7 +82,7 @@ export const routes = [
         ),
       },
       {
-        path: 'entries/:id',
+        path: 'entries/:id', handle: 'entry.list',
         element: (
           <RequireAuth>
             <EntryPage />
@@ -89,7 +90,7 @@ export const routes = [
         ),
       },
       {
-        path: 'entries/new',
+        path: 'entries/new', handle: 'entry.title',
         element: (
           <RequireAuth>
             <NewEntryPage />
@@ -97,7 +98,7 @@ export const routes = [
         ),
       },
       {
-        path: 'accounts',
+        path: 'accounts', handle: 'accounts.title',
         element: (
           <RequireAuth>
             <AccountsPage />
@@ -105,7 +106,7 @@ export const routes = [
         ),
       },
       {
-        path: 'accounts/:id',
+        path: 'accounts/:id', handle: 'accounts.title',
         element: (
           <RequireAuth>
             <AccountPage />
@@ -113,7 +114,7 @@ export const routes = [
         ),
       },
       {
-        path: 'people',
+        path: 'people', handle: 'people.title',
         element: (
           <RequireAuth>
             <PeoplePage />
@@ -121,7 +122,7 @@ export const routes = [
         ),
       },
       {
-        path: 'people/link',
+        path: 'people/link', handle: 'splits.linkPageTitle',
         element: (
           <RequireAuth>
             <LinkPersonPage />
@@ -129,7 +130,7 @@ export const routes = [
         ),
       },
       {
-        path: 'people/:id',
+        path: 'people/:id', handle: 'people.title',
         element: (
           <RequireAuth>
             <PersonPage />
@@ -137,7 +138,7 @@ export const routes = [
         ),
       },
       {
-        path: 'splits',
+        path: 'splits', handle: 'splits.title',
         element: (
           <RequireAuth>
             <SplitsPage />
@@ -145,7 +146,7 @@ export const routes = [
         ),
       },
       {
-        path: 'categories',
+        path: 'categories', handle: 'categoriesPage.title',
         element: (
           <RequireAuth>
             <CategoriesPage />
@@ -153,7 +154,7 @@ export const routes = [
         ),
       },
       {
-        path: 'rates',
+        path: 'rates', handle: 'rates.title',
         element: (
           <RequireAuth>
             <RatesPage />
@@ -161,7 +162,7 @@ export const routes = [
         ),
       },
       {
-        path: 'reports',
+        path: 'reports', handle: 'reports.cashFlow',
         element: (
           <RequireAuth>
             <CashFlowPage />
@@ -169,7 +170,7 @@ export const routes = [
         ),
       },
       {
-        path: 'bills',
+        path: 'bills', handle: 'bills.title',
         element: (
           <RequireAuth>
             <BillsPage />
@@ -177,7 +178,7 @@ export const routes = [
         ),
       },
       {
-        path: 'reports/budgets',
+        path: 'reports/budgets', handle: 'reports.budgets',
         element: (
           <RequireAuth>
             <BudgetsPage />
@@ -185,7 +186,7 @@ export const routes = [
         ),
       },
       {
-        path: 'reports/spending',
+        path: 'reports/spending', handle: 'reports.spending',
         element: (
           <RequireAuth>
             <SpendingPage />
@@ -193,7 +194,7 @@ export const routes = [
         ),
       },
       {
-        path: 'reports/net-worth',
+        path: 'reports/net-worth', handle: 'reports.netWorth',
         element: (
           <RequireAuth>
             <NetWorthPage />
@@ -201,14 +202,14 @@ export const routes = [
         ),
       },
       {
-        path: 'reports/forecast',
+        path: 'reports/forecast', handle: 'reports.forecast',
         element: (
           <RequireAuth>
             <ForecastPage />
           </RequireAuth>
         ),
       },
-      { path: '*', element: <NotFoundPage /> },
+      { path: '*', handle: 'notFound.title', element: <NotFoundPage /> },
       // On each page, not on <App>: the header and menu stay when a page fails.
     ].map((route) => ({ ...route, errorElement: <PageError /> })),
   },

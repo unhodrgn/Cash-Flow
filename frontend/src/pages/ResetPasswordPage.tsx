@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
+import { PasswordField } from '@/features/auth/PasswordField'
 import { api } from '@/lib/api/client'
 import { errorFields, errorKey } from '@/lib/api/errors'
 
@@ -58,9 +59,8 @@ export default function ResetPasswordPage() {
           {!urlToken && (
             <Field label={t('auth.resetToken')} autoComplete="off" required value={token} onChange={(e) => setToken(e.target.value)} />
           )}
-          <Field
+          <PasswordField
             label={t('auth.newPassword')}
-            type="password"
             autoComplete="new-password"
             required
             minLength={10}

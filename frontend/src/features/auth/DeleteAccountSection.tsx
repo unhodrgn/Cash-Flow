@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/features/auth/Field'
+import { PasswordField } from '@/features/auth/PasswordField'
 import { api } from '@/lib/api/client'
 import { errorFields, errorKey } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema'
@@ -64,9 +65,8 @@ export function DeleteAccountSection({ me }: { me: Me }) {
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">
           {me.has_password ? (
-            <Field
+            <PasswordField
               label={t('auth.password')}
-              type="password"
               autoComplete="current-password"
               required
               value={password}

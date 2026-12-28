@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field } from '@/features/auth/Field'
 import { OAuthButtons } from '@/features/auth/OAuthButtons'
+import { PasswordField } from '@/features/auth/PasswordField'
 import { safeNextPath } from '@/features/auth/safeNextPath'
 import { useAuthConfig } from '@/features/auth/useAuthConfig'
 import { useMe } from '@/features/auth/useMe'
@@ -52,7 +53,7 @@ export default function LoginPage() {
         )}
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label={t('auth.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Field label={t('auth.password')} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordField label={t('auth.password')} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Button type="submit" disabled={busy}>
             {t('auth.login')}
           </Button>

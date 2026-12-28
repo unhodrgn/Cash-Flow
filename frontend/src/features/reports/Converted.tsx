@@ -28,7 +28,7 @@ export function Converted({ title, rates, usedRates = [], note, children }: Prop
         <h2 id={id} className="font-medium">{title}</h2>
         <p className="text-sm text-muted-foreground">
           {t('reports.noRateYet')}{' '}
-          <Link to="/rates" className="underline">{t('rates.title')}</Link>
+          <Link to="/rates" className="-my-3 inline-block py-3 underline">{t('rates.title')}</Link>
         </p>
       </section>
     )
@@ -58,7 +58,7 @@ export function Converted({ title, rates, usedRates = [], note, children }: Prop
       )}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <Link to="/rates" className="text-muted-foreground underline">{t('rates.title')}</Link>
+        <Link to="/rates" className="inline-flex min-h-11 items-center text-muted-foreground underline">{t('rates.title')}</Link>
         {usesProvider && <ProviderLink />}
       </div>
     </section>

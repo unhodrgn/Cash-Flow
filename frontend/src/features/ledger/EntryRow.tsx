@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { createElement, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { SelectField } from '@/features/auth/SelectField'
 import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
+import { iconOfEntry } from './categoryIcons'
 import { amountOf, detailOf, titleOf } from './entryView'
 import { categoriesFor } from './eventForms'
 import { formatMoney } from './money'
@@ -28,7 +30,7 @@ export function EntrySummary({ entry, filter = {} }: { entry: Entry; filter?: En
         {detail && <span className="text-sm wrap-anywhere text-muted-foreground">{detail}</span>}
         {entry.status === 'to_confirm' && <span className="text-sm font-medium">{t('entry.isToConfirm')}</span>}
       </span>
-      <span className="shrink-0 tabular-nums">{formatMoney(amount, i18n.language, signed)}</span>
+      <span className={cn('shrink-0 tabular-nums', entry.type === 'income' && 'font-medium text-primary-text')}>{formatMoney(amount, i18n.language, signed)}</span>
     </>
   )
 }
@@ -76,8 +78,9 @@ export function EntryRow({ entry, filter, onFocusLost }: Props) {
   const followed = entry.event?.type === 'refund' && entry.event.category == null ? entry.refund_of : undefined
   return (
     <li>
-      <Link to={`/entries/${entry.id}`} className="flex items-center justify-between gap-3 py-2 hover:bg-muted">
-        <EntrySummary entry={entry} filter={filter} />
+      <Link to={`/entries/${entry.id}`} className="flex items-center gap-3 py-2 hover:bg-muted">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-accent-foreground">{createElement(iconOfEntry(entry), { 'aria-hidden': true, className: 'size-4' })}</span>
+        <span className="flex min-w-0 flex-1 items-center justify-between gap-3"><EntrySummary entry={entry} filter={filter} /></span>
       </Link>
       {filter.status === 'to_confirm' &&
         (followed ? (

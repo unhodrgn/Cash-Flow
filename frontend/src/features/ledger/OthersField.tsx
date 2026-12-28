@@ -37,7 +37,7 @@ export function OthersField({ value, onChange, people, currency, myPart, error }
   }
 
   return (
-    <fieldset aria-describedby={error ? errorId : undefined} className="flex flex-col gap-4 rounded-lg border p-3">
+    <fieldset data-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} className="flex flex-col gap-4 rounded-lg border p-3">
       <legend className="px-1 text-sm font-medium">{t('entry.friends')}</legend>
       {rows.map((row, i) => (
         <div key={row.id} className="flex flex-col gap-4 border-b pb-4">

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/features/auth/Field'
 import { formatMoney, parseAmount } from './money'
 
-type Props = Pick<ComponentProps<typeof Field>, 'label' | 'error' | 'hint'> & {
+type Props = Pick<ComponentProps<typeof Field>, 'label' | 'error' | 'hint' | 'action' | 'className'> & {
   currency: string
   value: string
   onChange: (value: string) => void
@@ -15,7 +15,7 @@ type Props = Pick<ComponentProps<typeof Field>, 'label' | 'error' | 'hint'> & {
 const minus = /^\s*[-－]/
 
 /** An amount as typed. The amount it is read as stands under it, so a misread shows before saving. */
-export function MoneyField({ label, currency, value, onChange, signed, hint, ...props }: Props) {
+export function MoneyField({ label, currency, value, onChange, signed, hint, action, ...props }: Props) {
   const { t, i18n } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const amount_minor = parseAmount(value, currency)
@@ -37,10 +37,12 @@ export function MoneyField({ label, currency, value, onChange, signed, hint, ...
       onChange={(e) => onChange(e.target.value)}
       hint={[read, hint].filter(Boolean).join(' · ')}
       action={
-        signed && (
+        signed ? (
           <Button variant="outline" size="icon" aria-label={`${t('accounts.changeSign')}: ${label}`} onClick={changeSign}>
             ±
           </Button>
+        ) : (
+          action
         )
       }
       {...props}

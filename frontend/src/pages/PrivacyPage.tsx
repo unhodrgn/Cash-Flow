@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { useMe } from '@/features/auth/useMe'
+import { cn } from '@/lib/utils'
 
 const sections = ['stored', 'access', 'thirdParties', 'control'] as const
 
@@ -24,7 +25,7 @@ export default function PrivacyPage() {
           </section>
         ))}
         <div>
-          <Link to={me ? '/settings' : '/login'} className={buttonVariants({ variant: 'outline' })}>
+          <Link to={me ? '/settings' : '/login'} className={cn(buttonVariants({ variant: 'outline' }))}>
             {t(me ? 'privacy.backToSettings' : 'privacy.backToLogin')}
           </Link>
         </div>

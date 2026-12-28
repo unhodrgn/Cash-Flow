@@ -1,4 +1,4 @@
-import { account, bodies, calls, click, describedBy, entry, failure, idempotencyKeys, json, me, person, renderAt, serve, type } from '@/test/app'
+import { account, bodies, calls, click, describedBy, entry, failure, idempotencyKeys, json, me, person, pick, picked, renderAt, serve, type } from '@/test/app'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -44,6 +44,7 @@ const handlers = (recent: Entry[] = []) => ({
 
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
 const options = (label: string) => [...(screen.getByLabelText(label) as unknown as HTMLSelectElement).options].map((o) => o.text)
+const names = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent)
 /** The error of the friends' parts, linked to their group. */
 const friendsError = () => document.getElementById(screen.getByRole('group', { name: 'Friends' }).getAttribute('aria-describedby') ?? '')?.textContent
 const open = async (path = '/') => {
@@ -58,7 +59,8 @@ it('lunch in three inputs', async () => {
   serve(handlers())
   await open()
   expect(field('Date').value).toBe('2026-12-23')
-  expect(options('Category')[(field('Category') as unknown as HTMLSelectElement).selectedIndex]).toBe('To confirm later')
+  expect(picked('Category')).toEqual([])
+  expect(describedBy('Category')).toEqual(['None chosen: the entry goes to “To confirm”.'])
   type('Amount', '9.500')
   type('Description', 'Lunch')
   click('Save')
@@ -77,7 +79,7 @@ it('after a save the date and the account stay, the rest is empty', async () => 
   click('Income')
   type('Amount', '1')
   type('To', 'a2')
-  type('Source', 'salary')
+  pick('Source', 'Salary')
   type('Date', '2026-12-20')
   click('Save')
   expect(await screen.findByText('Saved: Income · ₩1')).toBeTruthy()
@@ -85,7 +87,7 @@ it('after a save the date and the account stay, the rest is empty', async () => 
   expect(screen.getByRole('button', { name: 'Expense' }).getAttribute('aria-pressed')).toBe('true')
   expect(field('Paid from').value).toBe('a2')
   expect(field('Date').value).toBe('2026-12-20')
-  expect(field('Category').value).toBe('')
+  expect(picked('Category')).toEqual([])
 })
 
 it('what is typed during a save stays', async () => {
@@ -107,7 +109,7 @@ it('offers only open accounts and categories that fit', async () => {
   serve(handlers())
   await open()
   expect(options('Paid from')).toEqual(['Choose…', 'Shinhan (KRW · Bank account)', 'Pocket (KRW · Cash)', 'Shinhan (KRW · Credit card)', 'Dollars (USD · Bank account)', 'A friend paid'])
-  expect(options('Category')).toEqual(['To confirm later', 'Living costs', 'Living costs › Food'])
+  expect(names('Category')).toEqual(['Living costs', 'Food'])
   type('Paid from', 'card')
   type('Amount', '100')
 
@@ -170,19 +172,19 @@ it('suggests the category last used with the same description', async () => {
   serve(handlers(recent))
   await open()
   type('Description', 'lunch ')
-  expect(field('Category').value).toBe('food')
-  type('Category', '')
+  expect(picked('Category')).toEqual(['Food'])
+  pick('Category', 'Food')
   type('Description', 'LUNCH')
   // The user's own choice wins.
-  expect(field('Category').value).toBe('')
+  expect(picked('Category')).toEqual([])
   type('Amount', '9500')
   click('Save')
   await screen.findByText(/^Saved/)
   expect(bodies(ENTRY)).toMatchObject([{ category: null }])
   type('Description', 'lunch')
-  expect(field('Category').value).toBe('food')
+  expect(picked('Category')).toEqual(['Food'])
   click('Income')
-  expect(field('Source').value).toBe('salary')
+  expect(picked('Source')).toEqual(['Salary'])
 })
 
 it('the friends of a bill do not go along to a refund without a purchase', async () => {
@@ -201,7 +203,7 @@ it('does not suggest an archived category', async () => {
   serve(handlers([entry({ type: 'expense', from: 'a1', category: 'rent', amount: krw(1) }, { description: 'Room' })]))
   await open()
   type('Description', 'Room')
-  expect(field('Category').value).toBe('')
+  expect(picked('Category')).toEqual([])
 })
 
 it('an account chosen by hand comes back with a type that can use it', async () => {
@@ -327,10 +329,10 @@ it('form keeps its values after an error', async () => {
   await open()
   type('Amount', '9500')
   type('Description', 'Lunch')
-  type('Category', 'food')
+  pick('Category', 'Food')
   click('Save')
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect([field('Amount').value, field('Description').value, field('Category').value]).toEqual(['9500', 'Lunch', 'food'])
+  expect([field('Amount').value, field('Description').value, picked('Category')]).toEqual(['9500', 'Lunch', ['Food']])
 })
 
 it('retry_after_timeout', async () => {
@@ -383,10 +385,160 @@ it('double tap sends one request', async () => {
   serve(handlers())
   await open()
   type('Amount', '9500')
+  const save = screen.getByRole('button', { name: 'Save' })
+  save.focus()
+  fireEvent.click(save)
+  expect(save.textContent).toBe('Saving…')
+  expect(save.getAttribute('aria-disabled')).toBe('true')
+  // Not natively disabled, so the focus stays; neither a tap nor Enter in a field saves again.
+  expect(document.activeElement).toBe(save)
+  fireEvent.click(save)
+  fireEvent.submit(save.closest('form')!)
+  await screen.findByText(/^Saved/)
+  expect(save.textContent).toBe('Save')
+  expect(bodies(ENTRY)).toHaveLength(1)
+})
+
+it('a refused save goes to the first wrong field, and a change settles only its own error', async () => {
+  serve({ ...handlers(), [ENTRY]: () => failure(422, 'validation', { occurred_on: 'in_future', description: 'too_long' }) })
+  await open()
+  click('Income')
   click('Save')
+  expect(document.activeElement).toBe(field('Amount'))
+  type('Amount', '1')
+  expect(describedBy('Amount')).not.toContain('Required')
+  expect(describedBy('Source')).toEqual(['Required'])
+  // The first button stands for its group.
+  click('Save')
+  expect(document.activeElement).toBe(within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: 'Salary' }))
+  type('To', 'a2')
+  expect(describedBy('Source')).toEqual(['Required'])
+  pick('Source', 'Salary')
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  // The server's too, in the order of the screen.
+  click('Save')
+  await waitFor(() => expect(document.activeElement).toBe(field('Description')))
+  type('Description', 'Pay')
+  expect(field('Description').getAttribute('aria-invalid')).toBeNull()
+  expect(describedBy('Date')).toEqual(["The date can't be in the future"])
+  type('Date', '2026-12-20')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('the error of an input that goes away with a choice goes too', async () => {
+  serve(handlers())
+  await open()
+  type('Paid from', 'friend')
+  click('Save')
+  expect(describedBy('Who paid')).toEqual(['Required'])
+  type('Paid from', 'a1')
+  expect(describedBy('Amount')).toContain('Required')
+  type('Amount', '1')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+const goTo = (name: string) => fireEvent.click(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name }))
+const goHome = async () => {
+  goTo('Home')
+  await screen.findByRole('button', { name: 'Save' })
+}
+
+it('an unfinished entry is there on the way back, until it is saved', async () => {
+  serve(handlers())
+  await open()
+  click('Income')
+  type('Amount', '9500')
+  pick('Source', 'Salary')
+  type('Description', 'Pay')
+  goTo('People')
+  await goHome()
+  expect(field('Amount').value).toBe('9500')
+  expect(field('Description').value).toBe('Pay')
+  expect(picked('Source')).toEqual(['Salary'])
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('9500')
   click('Save')
   await screen.findByText(/^Saved/)
-  expect(bodies(ENTRY)).toHaveLength(1)
+  goTo('People')
+  await goHome()
+  expect(field('Amount').value).toBe('')
+  expect(picked('Type')).toEqual(['Expense'])
+})
+
+it('an address that fills in the form wins over the unfinished entry and leaves it alone', async () => {
+  serve(handlers())
+  await open()
+  type('Amount', '9500')
+  goTo('People')
+  fireEvent.click(await screen.findByRole('link', { name: /Lan/ }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Collect a debt' }))
+  await screen.findByRole('button', { name: 'Save' })
+  expect(field('Amount').value).toBe('')
+  expect(field('Person').value).toBe('p1')
+  type('Amount', '77')
+  await goHome()
+  expect(field('Amount').value).toBe('9500')
+})
+
+it('who comes back during a save finds an empty form; a failed one comes back with its key', async () => {
+  let answer: ((r: Response) => void) | undefined
+  serve({ ...handlers(), [ENTRY]: () => new Promise<Response>((r) => (answer = r)) })
+  await open()
+  type('Amount', '9500')
+  click('Save')
+  await waitFor(() => expect(answer).toBeDefined())
+  goTo('People')
+  await goHome()
+  expect(field('Amount').value).toBe('')
+  goTo('People')
+  answer!(failure(500, 'internal'))
+  await waitFor(async () => {
+    await goHome()
+    const { value } = field('Amount')
+    if (!value) goTo('People')
+    expect(value).toBe('9500')
+  })
+  click('Save')
+  await waitFor(() => expect(idempotencyKeys(ENTRY)).toHaveLength(2))
+  expect(new Set(idempotencyKeys(ENTRY)).size).toBe(1)
+})
+
+it.each(['logged out', 'the session ended'])('an unfinished entry is gone once %s', async (how) => {
+  let user: typeof me | null = me
+  serve({
+    ...handlers(),
+    'GET /api/v1/me': () => (user ? json(200, user) : failure(401, 'unauthenticated')),
+    'POST /api/v1/auth/logout': () => ((user = null), new Response(null, { status: 204 })),
+    'POST /api/v1/auth/login': () => json(200, (user = me)),
+    [ENTRY]: () => failure(401, 'unauthenticated'),
+  })
+  await open()
+  type('Amount', '9500')
+  if (how === 'logged out') {
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+  } else {
+    user = null
+    click('Save')
+  }
+  await screen.findByRole('button', { name: 'Log in' })
+  type('Email', 'a@b.co')
+  type('Password', 'correct horse')
+  click('Log in')
+  // The same user: another one has a place of their own.
+  await screen.findByRole('button', { name: 'Save' })
+  expect(field('Amount').value).toBe('')
+})
+
+it('holds the place of the form while its lists load', async () => {
+  let release: (() => void) | undefined
+  serve({ ...handlers(), 'GET /api/v1/categories': () => new Promise((r) => (release = () => r(json(200, categories)))) })
+  renderAt('/')
+  await waitFor(() => expect(release).toBeDefined())
+  expect(document.querySelector('main [aria-busy=true]')).toBeTruthy()
+  release!()
+  await screen.findByRole('button', { name: 'Save' })
+  expect(document.querySelector('main [aria-busy=true]')).toBeNull()
 })
 
 it('server field error is on its field', async () => {
@@ -427,7 +579,7 @@ it('refund above the price warns and still saves', async () => {
   await open()
   type('Other kinds', 'refund')
   expect(options('Purchase')).toEqual(['None', 'Dec 20, 2026 · Lunch · ₩9,500'])
-  type('Category', 'food')
+  pick('Category', 'Food')
   type('Purchase', 'lunch')
   // Its category is the purchase's.
   expect(screen.queryByLabelText('Category')).toBeNull()
@@ -469,8 +621,9 @@ it('a refund of what was paid for a friend asks for a category only for my part'
   type('Part of friend 1', '30000')
   expect(screen.queryByLabelText('Category')).toBeNull()
   type('Part of friend 1', '20000')
-  expect(options('Category')[0]).toBe('Choose…')
-  type('Category', 'food')
+  // Required here, so nothing says that it may stay empty.
+  expect(describedBy('Category')).toEqual([undefined])
+  pick('Category', 'Food')
   click('Save')
   await screen.findByText(/^Saved/)
   expect(bodies(ENTRY)).toMatchObject([{ refund_of: 'gift', category: 'food', others: [{ counterparty_id: 'p2', amount: krw(20000) }] }])
@@ -503,23 +656,10 @@ it('the person page leads to collect, repay and debt forgiven', async () => {
   click('Save')
   // A choice, so it is never left to confirm.
   expect(describedBy('Category')).toEqual(['Required'])
-  type('Category', 'food')
+  pick('Category', 'Food')
   click('Save')
   await screen.findByText('Saved: Debt forgiven · ₩3,000')
   expect(bodies(ENTRY)).toMatchObject([{ type: 'expense', from: null, paid_by: null, forgiven: 'p1', category: 'food', amount: krw(3000) }])
-})
-
-it('home shows the cash of today, per currency, after the form', async () => {
-  serve(handlers())
-  await open()
-  const cash = screen.getByRole('region', { name: /My cash/ })
-  expect(cash.textContent).toContain('Dec 23, 2026')
-  // Neither the card nor the archived account; currencies are never added up.
-  expect(within(cash).getByText('₩105,000')).toBeTruthy()
-  expect(within(cash).getByText('$12.50')).toBeTruthy()
-  expect(cash.querySelectorAll('p')).toHaveLength(2)
-  expect(within(cash).getByRole('link').getAttribute('href')).toBe('/reports/net-worth')
-  expect(screen.getByRole('button', { name: 'Save' }).compareDocumentPosition(cash)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 })
 
 it('the form does not open on lists that did not load', async () => {
@@ -760,4 +900,41 @@ it('a typed amount stays', async () => {
   click('Save')
   await screen.findByText(/^Saved/)
   expect(bodies(ENTRY)).toMatchObject([{ type: 'exchange', to_amount: krw(188000) }])
+})
+
+it('the main amount stands first, whatever a kind calls it', async () => {
+  serve(handlers())
+  await open()
+  const first = () => document.querySelector('main form input')
+  expect(first()).toBe(field('Amount'))
+  type('Other kinds', 'repay')
+  expect(first()).toBe(field('Principal'))
+  type('Other kinds', 'exchange')
+  expect(first()).toBe(field('Amount paid'))
+  click('Save')
+  expect(describedBy('Amount paid')).toContain('Required')
+})
+
+it('shows the five categories used most, and the others on request', async () => {
+  const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((key) => category(key, { name: key.toUpperCase() }))
+  const used = ['h', 'g', 'h'].map((key, i) => entry({ type: 'expense', from: 'a1', category: key, amount: krw(1) }, { id: `u${i}` }))
+  serve({ ...handlers(used), 'GET /api/v1/categories': () => json(200, many) })
+  await open()
+  expect(names('Category')).toEqual(['H', 'G', 'A', 'B', 'C', 'All'])
+  pick('Category', 'All')
+  expect(names('Category')).toEqual(['H', 'G', 'A', 'B', 'C', 'D', 'E', 'F', 'All'])
+  pick('Category', 'F')
+  // The chosen one stays in sight.
+  pick('Category', 'All')
+  expect(names('Category')).toEqual(['H', 'G', 'A', 'B', 'C', 'F', 'All'])
+  expect(picked('Category')).toEqual(['F'])
+  pick('Category', 'F')
+  expect(picked('Category')).toEqual([])
+})
+
+it('categories with the same name show their parent', async () => {
+  const same = [category('living'), category('x', { name: 'Gifts', parent_key: 'living' }), category('y', { name: 'Gifts' }), category('food', { parent_key: 'living' })]
+  serve({ ...handlers(), 'GET /api/v1/categories': () => json(200, same) })
+  await open()
+  expect(names('Category')).toEqual(['Living costs', 'Living costs › Gifts', 'Gifts', 'Food'])
 })

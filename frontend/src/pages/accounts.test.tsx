@@ -387,7 +387,8 @@ it('next user sees nothing cached', async () => {
   })
   renderAt('/accounts')
   await screen.findByText('Secret of A')
-  click('Log out')
+  fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
   await screen.findByRole('heading', { name: 'Log in' })
   expect(screen.queryByRole('navigation')).toBeNull()
 

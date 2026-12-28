@@ -8,7 +8,7 @@ export const PROVIDER_URL = 'https://www.exchangerate-api.com'
 /** Required attribution link for the free ExchangeRate-API Open Access feed. */
 export function ProviderLink() {
   return (
-    <a href={PROVIDER_URL} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground underline">
+    <a href={PROVIDER_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline">
       Rates By Exchange Rate API
     </a>
   )

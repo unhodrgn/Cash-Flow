@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { formatDate } from '@/features/ledger/date'
-import { EntryForm } from '@/features/ledger/EntryForm'
+import { EntryForm, FormSkeleton } from '@/features/ledger/EntryForm'
 import { EntryList } from '@/features/ledger/EntryList'
 import { EntrySummary } from '@/features/ledger/EntryRow'
 import { accountsOf, peopleOf, titleOf } from '@/features/ledger/entryView'
@@ -59,7 +59,7 @@ export default function EntryPage() {
   // Not found loads again too, and is no reason to blink.
   if (entry === null) return <NotFoundPage />
   if ((isError && !entry) || (noAccounts && !accounts) || (noPeople && !people)) return <p role="alert" className="text-sm text-destructive">{t('errors.unknown')}</p>
-  if (isPending || !accounts || !people || !refunds.isFetched) return null
+  if (isPending || !accounts || !people || !refunds.isFetched) return <Card className="mx-auto w-full max-w-sm"><CardContent><FormSkeleton /></CardContent></Card>
 
   const hasRefunds = !!refunds.data?.pages[0].items.length
   const own = accountsOf(entry, accounts)

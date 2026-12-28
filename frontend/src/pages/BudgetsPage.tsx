@@ -24,7 +24,7 @@ type Schemas = components['schemas']
 function barColor(status: Schemas['BudgetStatus']) {
   if (status === 'over') return 'bg-destructive'
   if (status === 'warning') return 'bg-amber-500'
-  return 'bg-primary'
+  return 'bg-primary-text'
 }
 
 function Budgets({ me }: { me: Schemas['Me'] }) {
@@ -183,7 +183,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="font-medium wrap-anywhere">{name}</span>
                       <span className="shrink-0 tabular-nums">
-                        <Link to={drillTo} className="underline">
+                        <Link to={drillTo} className="-my-2 inline-block py-2 underline">
                           {formatMoney(item.spent, i18n.language)}
                         </Link>
                         {item.budget && (
@@ -242,7 +242,7 @@ function Budgets({ me }: { me: Schemas['Me'] }) {
                               <span className="wrap-anywhere">{nameOfCategory(t, categories!, child.key)}</span>
                               <Link
                                 to={`/entries?${new URLSearchParams({ category: child.key, currency: c.currency, ...range })}`}
-                                className="shrink-0 underline"
+                                className="-my-0.5 shrink-0 py-0.5 underline"
                               >
                                 {formatMoney(child.total, i18n.language)}
                               </Link>

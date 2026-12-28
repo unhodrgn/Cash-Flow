@@ -116,7 +116,7 @@ it('suggestCategory ignores case and spaces and returns nothing without a match'
   expect(suggestCategory(recent, ' ')).toBeUndefined()
 })
 
-it('defaults: the account of the newest entry that has one, else the first in the base currency', () => {
+it('defaults: the account of the newest entry that has one, else the first in the base currency, else the only one', () => {
   const now = new Date('2026-12-22T15:30:00Z')
   const from = (id: string) => entry({ type: 'expense', from: id, category: 'food', amount: krw(1) })
   const paidByFriend = entry({ type: 'expense', from: null, paid_by: 'p1', category: null, amount: krw(1) })
@@ -128,7 +128,13 @@ it('defaults: the account of the newest entry that has one, else the first in th
   // Income does not arrive on a card.
   expect(account([from('card'), from('a2')], 'income')).toBe('a2')
   expect(account([], 'card_fee')).toBe('card')
-  // Not one that is archived, nor one in another currency.
+  // Not one that is archived.
   expect(account([from('a2')], 'expense', accounts.map((a) => ({ ...a, archived: a.id === 'a2' })))).toBe('a1')
-  expect(account([], 'expense', accounts.filter((a) => a.currency === 'USD'))).toBe('')
+  // In another currency only when there is nothing to choose between.
+  const usd = accounts.find((a) => a.id === 'usd')!
+  expect(account([], 'expense', [usd])).toBe('usd')
+  expect(account([], 'expense', [usd, { ...usd, id: 'usd2' }])).toBe('')
+  expect(account([], 'expense', [usd, { ...usd, id: 'old', archived: true }])).toBe('usd')
+  expect(account([], 'expense', [{ ...usd, archived: true }])).toBe('')
+  expect(account([], 'card_fee', [usd])).toBe('')
 })

@@ -18,6 +18,7 @@
     "baseCurrency": "Base currency",
     "timezone": "Time zone",
     "save": "Save",
+    "saving": "Saving…",
     "saved": "Saved",
     "dailyReminder": "Daily spending reminder",
     "dailyReminderHour": "Reminder time",
@@ -38,7 +39,8 @@
     "importButton": "Import",
     "importDone": "Import complete: {{imported}} imported, {{skipped}} skipped.",
     "emailVerified": "Verified",
-    "emailUnverified": "Not verified"
+    "emailUnverified": "Not verified",
+    "theme": "Appearance"
   },
   "notFound": {
     "title": "Page not found"
@@ -51,6 +53,7 @@
     "email": "Email",
     "password": "Password",
     "passwordHint": "At least 10 characters",
+    "showPassword": "Show password",
     "displayName": "Display name",
     "inviteCode": "Invite code",
     "continueWith": "Continue with {{provider}}",
@@ -143,6 +146,7 @@
   },
   "nav": {
     "label": "Main menu",
+    "skip": "Skip to content",
     "home": "Home",
     "accounts": "Accounts",
     "people": "People",
@@ -320,7 +324,14 @@
       "category": "Category",
       "source": "Source",
       "refund_of": "Purchase"
-    }
+    },
+    "short": {
+      "expense": "Expense",
+      "income": "Income",
+      "transfer": "Transfer",
+      "more": "Other"
+    },
+    "noCategory": "None chosen: the entry goes to “To confirm”."
   },
   "reports": {
     "cashFlow": "Cash flow",
@@ -406,7 +417,7 @@
     "accessTitle": "Who can access your data",
     "accessBody": "There is no end-to-end encryption. Because the database runs on our server, the administrator can technically read stored data. By policy, the administrator does not read users' ledgers and only inspects technical issues if you ask. Between users, PostgreSQL Row Level Security isolates each ledger so another user cannot read or change your data.",
     "thirdPartiesTitle": "Third parties and backups",
-    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. When transactional email is enabled, Resend receives only your email address and a one-time verification or password-reset link (never ledger data or your display name). Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When AI quick-entry parsing is enabled, only the sentence you type, today's date, and your open account, category, and person names are sent to the configured AI provider (never balances, past entries, email, or display name). When receipt scanning is used, the uploaded photo is sent to the configured AI provider for in-memory analysis and discarded immediately — it is never saved on the server. When you explicitly link a counterparty with another Cash Flow user, only your display name and the shared entry's date, description, amount, currency, and type are shared — never balances, bank accounts, categories, email, or private entries. Encrypted database backups are stored off-server solely to restore service if something fails.",
+    "thirdPartiesBody": "Google and Kakao are contacted only if you choose to sign in with or link them. When transactional email is enabled, Resend receives only your email address and a one-time verification or password-reset link (never ledger data or your display name). Daily exchange rates are fetched from ExchangeRate-API without sending any user data. When you scan a receipt, the photo, today's date, your language and base currency, and the names of your open accounts, categories, and people are sent to the configured AI provider (never balances, past entries, email, or display name). The photo is analyzed in memory and discarded immediately — it is never saved on the server. When you explicitly link a counterparty with another Cash Flow user, only your display name and the shared entry's date, description, amount, currency, and type are shared — never balances, bank accounts, categories, email, or private entries. Encrypted database backups are stored off-server solely to restore service if something fails.",
     "controlTitle": "Your control",
     "controlBody": "Your data belongs to you. You can export your ledger and permanently delete your account along with all of its data from Settings.",
     "backToLogin": "Back to log in",
@@ -488,24 +499,19 @@
     "splitVoided": "{{sender}} deleted shared entry: {{description}} ({{amount}})"
   },
   "quickParse": {
-    "label": "Quick input",
-    "placeholder": "e.g. lunch 9500 or coffee $4.50",
-    "fill": "Fill",
     "scanReceipt": "Scan receipt",
     "receiptInvalid": "Please choose a JPEG, PNG, or WebP receipt image.",
     "receiptTooLarge": "This image is too large (max 4 MB after compression).",
     "filledAi": "Filled with AI — please review before saving.",
-    "filledLocal": "Filled locally — please review before saving.",
     "warnings": {
-      "ai_unavailable": "AI is unavailable right now; filled using local rules.",
-      "quota_reached": "Daily AI limit reached; filled using local rules.",
-      "no_amount_found": "Could not find an amount. Please enter it below.",
+      "no_amount_found": "Could not find an amount. Please enter it.",
       "ambiguous_currency_account": "Multiple or no open accounts match this currency. Please choose an account.",
       "unknown_account": "Account not found. Please choose an account.",
       "unknown_person": "Person not found. Please choose or add them.",
       "date_in_future": "Future date was changed to today.",
       "invalid_split": "Shared amounts didn't add up; please enter friends' shares."
-    }
+    },
+    "receiptPhoto": "Receipt photo"
   },
   "splits": {
     "title": "Shared splits",

@@ -47,7 +47,7 @@ async function signupAndAddBank(page: Page, name: string, email: string) {
   await page.goto(`/signup?invite=${inviteCode}`)
   await page.getByLabel('Display name').fill(name)
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByLabel('Currency').selectOption('KRW')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible()
@@ -60,7 +60,7 @@ async function signupAndAddBank(page: Page, name: string, email: string) {
 async function deleteAccount(page: Page) {
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Delete account' }).click()
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Delete my account permanently' }).click()
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
 }

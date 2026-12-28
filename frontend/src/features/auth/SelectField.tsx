@@ -16,7 +16,7 @@ export function SelectField({ label, error, options, ...props }: Props) {
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm dark:bg-input/30"
+        className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base desk:h-8 desk:text-sm dark:bg-input/30"
         {...props}
       >
         {options.map((o) => (

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { account, bodies, calls, click, entry, json, me, person, renderAt, serve, type } from '@/test/app'
+import { account, bodies, calls, click, describedBy, entry, json, me, person, picked, renderAt, serve, type } from '@/test/app'
 
 const krw = (amount_minor: number) => ({ amount_minor, currency: 'KRW' })
 const accounts = [
@@ -25,165 +25,6 @@ function baseHandlers(extra: Record<string, (body: unknown, req: Request) => Res
   }
 }
 
-it('Enter in quick input parses and prefills without posting an entry', async () => {
-  serve(
-    baseHandlers({
-      'POST /api/v1/entries/parse': () =>
-        json(200, {
-          source: 'ai',
-          draft: {
-            type: 'expense',
-            occurred_on: '2026-12-20',
-            description: 'Lunch',
-            amount_minor: 9500,
-            currency: 'KRW',
-            account_id: 'a1',
-            second_account_id: null,
-            category_key: 'food',
-            counterparty_id: null,
-            others: [],
-          },
-          warnings: [],
-        }),
-    }),
-  )
-
-  renderAt('/')
-  const input = await screen.findByLabelText('Quick input')
-  type('Quick input', 'lunch 9500')
-  fireEvent.submit(input.closest('form')!)
-
-  await waitFor(() => expect(bodies('POST /api/v1/entries/parse')).toEqual([{ text: 'lunch 9500' }]))
-  expect(calls()).not.toContain('POST /api/v1/entries')
-  expect(await screen.findByText('Filled with AI — please review before saving.')).toBeTruthy()
-  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('9500')
-  expect((screen.getByLabelText('Description') as HTMLInputElement).value).toBe('Lunch')
-  expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('food')
-  expect((screen.getByLabelText('Paid from') as HTMLSelectElement).value).toBe('a1')
-  expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe('2026-12-20')
-})
-
-it('keeps uncertain category empty instead of guessing from recent entries', async () => {
-  const recent = entry(
-    { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'food', amount: krw(10000) },
-    { id: 'e0', description: 'Mystery', occurred_on: '2026-12-19' },
-  )
-  serve(
-    baseHandlers({
-      'GET /api/v1/entries': () => json(200, { items: [recent] }),
-      'POST /api/v1/entries/parse': () =>
-        json(200, {
-          source: 'local',
-          draft: {
-            type: 'expense',
-            occurred_on: '2026-12-24',
-            description: 'Mystery',
-            amount_minor: 5000,
-            currency: 'KRW',
-            account_id: 'a1',
-            second_account_id: null,
-            category_key: null,
-            counterparty_id: null,
-            others: [],
-          },
-          warnings: [],
-        }),
-    }),
-  )
-
-  renderAt('/')
-  await screen.findByLabelText('Quick input')
-  type('Quick input', 'Mystery 5000')
-  click('Fill')
-
-  await waitFor(() => expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('5000'))
-  expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('')
-})
-
-it('clears mismatched default account on ambiguous foreign currency and shows fallback warnings', async () => {
-  serve(
-    baseHandlers({
-      'POST /api/v1/entries/parse': () =>
-        json(200, {
-          source: 'local',
-          draft: {
-            type: 'expense',
-            occurred_on: '2026-12-24',
-            description: 'phở',
-            amount_minor: 65000,
-            currency: 'VND',
-            account_id: null,
-            second_account_id: null,
-            category_key: 'food',
-            counterparty_id: null,
-            others: [],
-          },
-          warnings: ['ai_unavailable', 'ambiguous_currency_account'],
-        }),
-    }),
-  )
-
-  renderAt('/')
-  await screen.findByLabelText('Quick input')
-  expect((screen.getByLabelText('Paid from') as HTMLSelectElement).value).toBe('a1')
-
-  type('Quick input', 'phở 65k VND')
-  click('Fill')
-
-  await waitFor(() =>
-    expect(screen.getByText('AI is unavailable right now; filled using local rules.')).toBeTruthy(),
-  )
-  expect(
-    screen.getByText('Multiple or no open accounts match this currency. Please choose an account.'),
-  ).toBeTruthy()
-  expect((screen.getByLabelText('Paid from') as HTMLSelectElement).value).toBe('')
-  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('65000')
-})
-
-it('renders quota_reached warning and hides quick input when editing an existing entry', async () => {
-  const existing = entry(
-    { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'food', amount: krw(9500) },
-    { id: 'e1', description: 'Lunch', occurred_on: '2026-12-20' },
-  )
-  serve(
-    baseHandlers({
-      'GET /api/v1/entries/e1': () => json(200, existing),
-      'POST /api/v1/entries/parse': () =>
-        json(200, {
-          source: 'local',
-          draft: {
-            type: 'expense',
-            occurred_on: '2026-12-24',
-            description: 'Coffee',
-            amount_minor: 4500,
-            currency: 'KRW',
-            account_id: 'a1',
-            second_account_id: null,
-            category_key: null,
-            counterparty_id: null,
-            others: [],
-          },
-          warnings: ['quota_reached'],
-        }),
-    }),
-  )
-
-  renderAt('/')
-  await screen.findByLabelText('Quick input')
-  type('Quick input', 'Coffee 4500')
-  click('Fill')
-  expect(
-    await screen.findByText('Daily AI limit reached; filled using local rules.'),
-  ).toBeTruthy()
-  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('4500')
-  cleanup()
-
-  renderAt('/entries/e1')
-  await screen.findByRole('button', { name: 'Save' })
-  expect(screen.queryByLabelText('Quick input')).toBeNull()
-  expect(screen.queryByLabelText('Scan receipt')).toBeNull()
-})
-
 const tinyPng = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
   0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
@@ -192,6 +33,62 @@ const tinyPng = Uint8Array.from([
   0x01, 0x05, 0x01, 0x02, 0xc7, 0x18, 0xe3, 0x66, 0x00, 0x00, 0x00, 0x00,
   0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ])
+
+/** Chooses a receipt photo that the server reads as `draft`. */
+async function scan(draft: object, warnings: string[] = [], extra = {}) {
+  serve(baseHandlers({
+    'POST /api/v1/entries/parse-receipt': () =>
+      json(200, {
+        source: 'ai',
+        draft: { type: 'expense', occurred_on: '2026-12-24', description: '', amount_minor: 5000, currency: 'KRW', account_id: 'a1', second_account_id: null, category_key: null, counterparty_id: null, others: [], ...draft },
+        warnings,
+      }),
+    ...extra,
+  }))
+  renderAt('/')
+  fireEvent.change(await screen.findByLabelText('Receipt photo'), { target: { files: [new File([tinyPng], 'receipt.png', { type: 'image/png' })] } })
+  await screen.findByText('Filled with AI — please review before saving.')
+}
+
+it('keeps uncertain category empty instead of guessing from recent entries', async () => {
+  const recent = entry(
+    { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'food', amount: krw(10000) },
+    { id: 'e0', description: 'Mystery', occurred_on: '2026-12-19' },
+  )
+  await scan({ description: 'Mystery' }, [], { 'GET /api/v1/entries': () => json(200, { items: [recent] }) })
+  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('5000')
+  expect(picked('Category')).toEqual([])
+})
+
+it('clears mismatched default account on ambiguous foreign currency and says why', async () => {
+  await scan({ description: 'phở', amount_minor: 65000, currency: 'VND', account_id: null, category_key: 'food' }, ['ambiguous_currency_account'])
+  expect(screen.getByText('Multiple or no open accounts match this currency. Please choose an account.')).toBeTruthy()
+  expect((screen.getByLabelText('Paid from') as HTMLSelectElement).value).toBe('')
+  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('65000')
+  expect(calls()).not.toContain('POST /api/v1/entries')
+})
+
+it('takes no sentence, and no receipt when editing an existing entry', async () => {
+  const existing = entry(
+    { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'food', amount: krw(9500) },
+    { id: 'e1', description: 'Lunch', occurred_on: '2026-12-20' },
+  )
+  serve(baseHandlers({ 'GET /api/v1/entries/e1': () => json(200, existing) }))
+  renderAt('/')
+  const amount = await screen.findByLabelText('Amount')
+  // The number pad of a phone.
+  expect(amount.getAttribute('inputmode')).toBe('decimal')
+  type('Amount', 'lunch 9500')
+  click('Save')
+  expect(describedBy('Amount')).toEqual(['Invalid'])
+  expect(calls().filter((c) => c.startsWith('POST'))).toEqual([])
+  cleanup()
+
+  renderAt('/entries/e1')
+  await screen.findByRole('button', { name: 'Save' })
+  expect(screen.queryByRole('button', { name: 'Scan receipt' })).toBeNull()
+  expect(screen.queryByLabelText('Receipt photo')).toBeNull()
+})
 
 it('uploading a valid PNG receipt calls parse-receipt, prefills EntryForm, and resets input without posting', async () => {
   serve(
@@ -217,7 +114,7 @@ it('uploading a valid PNG receipt calls parse-receipt, prefills EntryForm, and r
   )
 
   renderAt('/')
-  const input = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
   const file = new File([tinyPng], 'receipt.png', { type: 'image/png' })
   fireEvent.change(input, { target: { files: [file] } })
 
@@ -230,7 +127,7 @@ it('uploading a valid PNG receipt calls parse-receipt, prefills EntryForm, and r
   expect(await screen.findByText('Filled with AI — please review before saving.')).toBeTruthy()
   expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('6800')
   expect((screen.getByLabelText('Description') as HTMLInputElement).value).toBe('Cafe Receipt')
-  expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('food')
+  expect(picked('Category')).toEqual(['Food'])
   expect((screen.getByLabelText('Paid from') as HTMLSelectElement).value).toBe('a1')
   expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe('2026-12-21')
   expect(input.value).toBe('')
@@ -240,7 +137,7 @@ it('rejects non-image receipt uploads locally without calling the API', async ()
   serve(baseHandlers())
 
   renderAt('/')
-  const input = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
   const svg = new File(['<svg></svg>'], 'bad.svg', { type: 'image/svg+xml' })
   fireEvent.change(input, { target: { files: [svg] } })
 
@@ -260,7 +157,7 @@ it('shows localized errors for ai_not_configured and ai_quota_reached on receipt
   )
 
   renderAt('/')
-  const input = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
   fireEvent.change(input, {
     target: { files: [new File([tinyPng], 'receipt.png', { type: 'image/png' })] },
   })
@@ -277,7 +174,7 @@ it('shows localized errors for ai_not_configured and ai_quota_reached on receipt
   )
 
   renderAt('/')
-  const input2 = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  const input2 = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
   fireEvent.change(input2, {
     target: { files: [new File([tinyPng], 'receipt.png', { type: 'image/png' })] },
   })
@@ -295,7 +192,7 @@ it('maps backend 422 image_base64 validation errors to receipt messages', async 
   )
 
   renderAt('/')
-  const input = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  const input = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
   fireEvent.change(input, {
     target: { files: [new File([tinyPng], 'fake.jpg', { type: 'image/jpeg' })] },
   })
@@ -312,7 +209,7 @@ it('maps backend 422 image_base64 validation errors to receipt messages', async 
   )
 
   renderAt('/')
-  const input2 = (await screen.findByLabelText('Scan receipt')) as HTMLInputElement
+  const input2 = (await screen.findByLabelText('Receipt photo')) as HTMLInputElement
   fireEvent.change(input2, {
     target: { files: [new File([tinyPng], 'huge.png', { type: 'image/png' })] },
   })

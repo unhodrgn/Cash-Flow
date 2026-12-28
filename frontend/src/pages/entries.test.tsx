@@ -1,5 +1,5 @@
-import { account, bodies, calls, click, entry, failure, json, me, person, renderAt, serve, type } from '@/test/app'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { account, bodies, calls, click, entry, failure, json, me, person, picked, renderAt, serve, type } from '@/test/app'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { components } from '@/lib/api/schema'
 
@@ -99,7 +99,7 @@ async function openLunch(h = handlers([lunch()])) {
 it('edit sends the whole entry', async () => {
   await openLunch()
   expect(field('Amount').value).toBe('9500')
-  expect(field('Category').value).toBe('food')
+  expect(picked('Category')).toEqual(['Food'])
   type('Amount', '9,000')
   click('Save')
   expect(await screen.findByText('Saved')).toBeTruthy()
@@ -182,7 +182,7 @@ it('a refund can be parted from a purchase that does not load', async () => {
 it('an entry keeps its own archived category, and gets no suggestion instead of an empty one', async () => {
   const gym = lunch({ event: { type: 'expense', from: 'a1', paid_by: null, forgiven: null, category: 'gym', amount: krw(1) } })
   await openLunch(handlers([gym]))
-  expect(field('Category').value).toBe('gym')
+  expect(picked('Category')).toEqual(['categories.gym'])
   click('Save')
   await screen.findByText('Saved')
   expect(bodies(PUT)).toMatchObject([{ category: 'gym' }])
@@ -190,7 +190,7 @@ it('an entry keeps its own archived category, and gets no suggestion instead of 
 
 it('no category is suggested for an entry that was left to confirm', async () => {
   await openLunch(handlers([unsorted, { ...lunch(), id: 'other' }]))
-  expect(field('Category').value).toBe('')
+  expect(picked('Category')).toEqual([])
 })
 
 it('every screen refreshes after a save', async () => {
@@ -236,11 +236,25 @@ it('a delete whose answer was lost shows as deleted', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-it('home tells what is to confirm and leads to it', async () => {
-  start(handlers([unsorted]))
+it('home holds the form only', async () => {
+  const bill = { id: 'b1', name: 'Rent', amount: krw(1), currency: 'KRW', frequency: 'monthly', next_due_on: '2026-12-22', active: true, due_state: 'overdue' }
+  start({ ...handlers([unsorted]), 'GET /api/v1/bills': () => json(200, [bill]) } as never)
   renderAt('/')
-  fireEvent.click(await screen.findByRole('link', { name: 'To confirm: 1 · ₩9,500' }))
-  expect((await screen.findByRole('link', { name: 'To confirm' })).getAttribute('aria-current')).toBe('page')
+  await screen.findByRole('button', { name: 'Save' })
+  const main = within(screen.getByRole('main'))
+  expect(main.queryAllByRole('link')).toEqual([])
+  expect(main.queryByText(/My cash|Lunch|^To confirm|Upcoming bills/)).toBeNull()
+  expect(calls()).not.toContain('GET /api/v1/bills')
+})
+
+it('the entries page counts what is to confirm, and its list tells the amount', async () => {
+  start(handlers([unsorted]))
+  renderAt('/entries')
+  const tab = await screen.findByRole('link', { name: 'To confirm · 1' })
+  expect(screen.queryByText('₩9,500')).toBeNull()
+  fireEvent.click(tab)
+  expect(await screen.findByText('₩9,500')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'To confirm · 1' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBeNull()
   expect(await row(/Lunch/)).toBeTruthy()
 })
@@ -262,9 +276,8 @@ it('pick a category from the list', async () => {
   expect(bodies(PUT)).toEqual([{ ...unsorted.event, category: 'rent', description: 'Lunch', occurred_on: '2026-12-20' }])
   // The row went away with the focus.
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Entries' }))
-  fireEvent.click(screen.getByRole('link', { name: 'Home' }))
-  await screen.findByRole('button', { name: 'Save' })
-  expect(screen.queryByText(/^To confirm:/)).toBeNull()
+  // Nothing is left to count.
+  expect(screen.getByRole('link', { name: 'To confirm' })).toBeTruthy()
 })
 
 it('a refused category says why in its row', async () => {
@@ -383,15 +396,6 @@ it('a list waits for its names without an error', async () => {
   expect((await row(/Lunch/)).textContent).toBe('LunchTo confirm-₩9,500')
 })
 
-it('home shows only the first entries and leaves the rest to their page', async () => {
-  const many = Array.from({ length: 6 }, (_, i) => lunch({ id: `e${i}`, description: `Lunch ${i}` }))
-  start({ ...handlers(many), [LIST]: () => json(200, { items: many, next: 'e5' }) })
-  renderAt('/')
-  await row(/Lunch 4/)
-  expect(screen.queryByRole('link', { name: /Lunch 5/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
-})
-
 it('a delete shows even if the reload after it fails', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   const h = handlers([lunch()])
@@ -400,15 +404,6 @@ it('a delete shows even if the reload after it fails', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
   expect(await screen.findByText('This entry was deleted')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-})
-
-it('home, the account and the person show their entries', async () => {
-  const many = Array.from({ length: 7 }, (_, i) => ({ ...lunch(), id: `e${i}`, description: `Meal ${i}` }))
-  start(handlers(many))
-  renderAt('/')
-  await row(/Meal 4/)
-  expect(screen.queryByText('Meal 5')).toBeNull()
-  expect(screen.getByRole('link', { name: 'All entries' }).getAttribute('href')).toBe('/entries')
 })
 
 it.each([
@@ -445,7 +440,7 @@ it('report filter shows the counted part', async () => {
   expect((await row(/Dinner/)).textContent).toBe('DinnerFood · Lan-₩30,000')
   expect(Object.fromEntries(new URLSearchParams(asked))).toEqual(Object.fromEntries(new URLSearchParams(query)))
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Paid expenses · Food · KRW · Dec 1, 2026 – Dec 31, 2026')
-  expect(screen.queryByRole('link', { name: 'To confirm' })).toBeNull()
+  expect(screen.queryByRole('link', { name: /^To confirm/ })).toBeNull()
   expect(screen.getByRole('link', { name: 'All entries' }).getAttribute('href')).toBe('/entries')
 })
 
@@ -463,4 +458,14 @@ it.each(['cash_row=bogus&currency=KRW&from=2026-12-01&to=2026-12-31', 'cash_row=
   await row(/Lunch/)
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Entries')
   expect(screen.getByRole('link', { name: 'To confirm' })).toBeTruthy()
+})
+
+it('leads to the form for a new entry, but not from the entries behind a figure', async () => {
+  start(handlers([lunch()]))
+  renderAt('/entries')
+  expect((await screen.findByRole('link', { name: 'New entry' })).getAttribute('href')).toBe('/entries/new')
+  cleanup()
+  renderAt('/entries?category=food&currency=KRW&from=2026-12-01&to=2026-12-31')
+  await screen.findByRole('link', { name: 'All entries' })
+  expect(screen.queryByRole('link', { name: 'New entry' })).toBeNull()
 })

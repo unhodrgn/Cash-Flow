@@ -157,20 +157,6 @@ function patchServer(bodies: unknown[], meOverride = me) {
   })
 }
 
-it('form follows a language change made in the header', async () => {
-  const bodies: Record<string, unknown>[] = []
-  patchServer(bodies as unknown[])
-  renderAt('/settings')
-  await screen.findByRole('button', { name: 'Save' })
-  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
-  // The switcher updates the cache after its PATCH; the form must follow.
-  await waitFor(() => expect((screen.getByRole('combobox', { name: 'Ngôn ngữ' }) as HTMLSelectElement).value).toBe('vi'))
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
-  await screen.findByText('Đã lưu')
-  expect(bodies.at(-1)?.locale).toBe('vi')
-})
-
 it('save applies the saved language', async () => {
   patchServer([])
   renderAt('/settings')
@@ -198,17 +184,6 @@ it('unknown oauth error code shows the generic message', async () => {
   serve({ 'GET /api/v1/me': () => json(200, me) })
   renderAt('/settings?error=weird&provider=google')
   expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy()
-})
-
-it('saved notice goes away when the header changes the language', async () => {
-  patchServer([])
-  renderAt('/settings')
-  fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
-  await screen.findByText('Saved')
-  fireEvent.click(screen.getByRole('button', { name: 'Language' }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
-  await waitFor(() => expect((screen.getByRole('combobox', { name: 'Ngôn ngữ' }) as HTMLSelectElement).value).toBe('vi'))
-  expect(screen.queryByText('Đã lưu')).toBeNull()
 })
 
 it('a session that ended sends save to the login page with a message', async () => {
@@ -466,4 +441,17 @@ it('import conflict shows error message', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Import' }))
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.getByText('Some records in this file conflict with existing data.')).toBeTruthy()
+})
+
+it('bills, categories and rates come first, and the theme can be changed', async () => {
+  serve({ 'GET /api/v1/me': () => json(200, me) })
+  renderAt('/settings')
+  const theme = await screen.findByLabelText('Appearance')
+  const links = ['Recurring bills', 'Categories', 'Exchange rates'].map((name) => screen.getByRole('link', { name }))
+  expect(links.map((l) => l.getAttribute('href'))).toEqual(['/bills', '/categories', '/rates'])
+  expect(links[2].compareDocumentPosition(screen.getByLabelText('Display name'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  fireEvent.change(theme, { target: { value: 'dark' } })
+  expect(document.documentElement.classList.contains('dark')).toBe(true)
+  fireEvent.change(theme, { target: { value: 'light' } })
+  expect(document.documentElement.classList.contains('dark')).toBe(false)
 })

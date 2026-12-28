@@ -1,7 +1,7 @@
 // First: openapi-fetch keeps the `fetch` it finds when the client module loads.
 import { fetchMock } from './fetchMock'
 import './pages'
-import { cleanup, configure, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach } from 'vitest'
 import { routes } from '@/app/routes'
@@ -88,6 +88,11 @@ export function renderAt(path: string) {
 }
 
 export const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+/** Taps a button of a group, such as a category. */
+export const pick = (group: string, name: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name }))
+/** The pressed buttons of a group. */
+export const picked = (group: string) =>
+  within(screen.getByRole('group', { name: group })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent)
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 export const describedBy = (label: string) =>
   (screen.getByLabelText(label).getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent)

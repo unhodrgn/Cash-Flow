@@ -115,9 +115,6 @@ export function useCreatePerson() {
   }
 }
 
-export const parseEntryText = (text: string) =>
-  api.POST('/api/v1/entries/parse', { body: { text } })
-
 export const parseReceiptImage = (image_base64: string) =>
   api.POST('/api/v1/entries/parse-receipt', { body: { image_base64 } })
 
@@ -127,17 +124,17 @@ export const newKey = () =>
 
 /**
  * Saves a new entry. A failed save keeps its idempotency key, so a retry cannot post twice; a saved entry
- * and `idempotency_key_reused` take a new one. `replayed`: the entry is that of an earlier save with this key.
+ * and `idempotency_key_reused` take a new one. `kept` is the key of a draft that comes back. `replayed`: the entry is that of an earlier save with this key.
  */
-export function useCreateEntry() {
-  const [key, setKey] = useState(newKey)
+export function useCreateEntry(kept?: string) {
+  const [key, setKey] = useState(() => kept ?? newKey())
   const renewKey = () => setKey(newKey())
   async function create(body: Schemas['NewEntryRequest']) {
     const { data, error, response } = await api.POST('/api/v1/entries', { params: { header: { 'Idempotency-Key': key } }, body })
     if (data || error?.error.code === 'idempotency_key_reused') renewKey()
     return { data, error, replayed: response.status === 200 }
   }
-  return { create, renewKey }
+  return { create, key, renewKey }
 }
 
 /** A change of one entry. The answer goes into the cache, so it shows even if the reload after it fails. */
@@ -191,5 +188,14 @@ export function useLedgerForm(inputs: string[], context?: string) {
   /** Marks an amount that did not parse. */
   const invalid = (field: string) => reject({ [field]: 'invalid' })
   const clear = () => setError(undefined)
-  return { save, reject, invalid, clear, busy, fields, message }
+  /** Takes back the errors that a change has settled; the message goes with the last one. */
+  function settle(isSettled: (field: string, reason: string) => boolean) {
+    setError((now: unknown) => {
+      const all = Object.entries(errorFields(now))
+      const left = all.filter(([field, reason]) => !isSettled(field, reason))
+      if (left.length === all.length) return now
+      return left.length > 0 ? { error: { code: 'validation', fields: Object.fromEntries(left) } } : undefined
+    })
+  }
+  return { save, reject, invalid, clear, settle, busy, fields, message }
 }

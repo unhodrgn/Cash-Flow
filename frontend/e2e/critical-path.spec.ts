@@ -42,7 +42,7 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   await page.goto(`/signup?invite=${inviteCode}`)
   await page.getByLabel('Display name').fill('E2E Tester')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByLabel('Currency').selectOption('KRW')
   await page.getByRole('button', { name: 'Create account' }).click()
 
@@ -77,12 +77,13 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText(/1 CNY = 190 KRW.*your rate/)).toBeVisible()
 
-  // 6. Record a KRW expense using the natural-language quick input bar (prefill only, then Save).
+  // 6. Record a KRW expense: amount, category, description, Save.
   await page.getByRole('link', { name: 'Home' }).click()
-  await page.getByLabel('Quick input').fill('E2E Lunch 9500 Woori')
-  await page.getByLabel('Quick input').press('Enter')
-  await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('9500')
-  await expect(page.getByLabel('Category')).toHaveValue('food')
+  await page.getByRole('textbox', { name: 'Amount' }).fill('9500')
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByRole('button', { name: 'Food', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Food', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Description').fill('E2E Lunch')
   await expect(page.getByLabel('Paid from')).toHaveValue(/.+/)
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('status')).toContainText('₩9,500')
@@ -92,7 +93,7 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     'base64',
   )
-  await page.getByLabel('Scan receipt').setInputFiles({
+  await page.getByLabel('Receipt photo').setInputFiles({
     name: 'receipt.png',
     mimeType: 'image/png',
     buffer: tinyPng,
@@ -104,7 +105,7 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   // 7. Record a CNY -> KRW currency exchange using the suggested amount button.
   await page.getByLabel('Other kinds').selectOption('exchange')
   await page.getByLabel('From').selectOption({ label: 'Alipay (CNY · Bank account)' })
-  await page.getByLabel('To').selectOption({ label: 'Woori (KRW · Bank account)' })
+  await page.getByLabel('To', { exact: true }).selectOption({ label: 'Woori (KRW · Bank account)' })
   await page.getByRole('textbox', { name: 'Amount paid' }).fill('100')
   await expect(page.getByText(/About ₩19,000/)).toBeVisible()
   await page.getByRole('button', { name: 'Use this amount' }).click()
@@ -201,12 +202,12 @@ test('critical path: privacy, invite signup, accounts, expense, exchange, report
   // 12. Delete account and verify sign-in fails afterwards.
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Delete account' }).click()
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Delete my account permanently' }).click()
 
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page.getByRole('alert')).toContainText('Incorrect email or password')
 })

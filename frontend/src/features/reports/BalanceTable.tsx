@@ -19,7 +19,7 @@ export function BalanceTable({ sheet, on }: { sheet: Schemas['BalanceSheet']; on
   const row = (name: string, amount: Schemas['Money'], { to, strong }: { to?: string; strong?: boolean } = {}) => (
     <tr key={to ?? name} className={cn('border-t', !to && 'font-medium')}>
       <th scope="row" className={cn('py-2 pr-3 text-left wrap-anywhere', to ? 'pl-3 font-normal' : 'font-medium', strong && 'text-base')}>
-        {to ? <Link to={to} className="underline">{name}</Link> : name}
+        {to ? <Link to={to} className="-my-2 block py-2 underline">{name}</Link> : name}
       </th>
       <td className={cn('py-2 text-right whitespace-nowrap tabular-nums', strong && 'text-base')}>{formatMoney(amount, i18n.language)}</td>
     </tr>

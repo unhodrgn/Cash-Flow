@@ -201,12 +201,12 @@ export default function NotificationsPage() {
                   disabled={busy}
                   onClick={() => void openItem(item)}
                   className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 ${
-                    unread ? 'border-primary/40 bg-muted/40 font-medium' : 'text-muted-foreground'
+                    unread ? 'border-primary-text/40 bg-muted/40 font-medium' : 'text-muted-foreground'
                   }`}
                 >
                   <span
                     aria-hidden
-                    className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-primary' : 'bg-transparent'}`}
+                    className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-primary-text' : 'bg-transparent'}`}
                   />
                   <span className="min-w-0 flex-1 wrap-anywhere text-sm">{renderText(item.payload)}</span>
                 </button>

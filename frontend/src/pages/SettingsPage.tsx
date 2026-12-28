@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeftRight, ChevronRight, ReceiptText, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -17,12 +18,20 @@ import { currencies, localeNames } from '@/i18n/options'
 import { api } from '@/lib/api/client'
 import { errorFields, errorKey } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema'
+import { cn } from '@/lib/utils'
+import { useTheme, type Theme } from '@/theme/ThemeProvider'
 
 type Me = components['schemas']['Me']
 
 const providers = [
   { id: 'google', name: 'Google' },
   { id: 'kakao', name: 'Kakao' },
+] as const
+
+const pages = [
+  ['/bills', 'bills.title', ReceiptText],
+  ['/categories', 'categoriesPage.title', Tag],
+  ['/rates', 'rates.title', ArrowLeftRight],
 ] as const
 
 function Notice() {
@@ -46,7 +55,7 @@ const hours = Array.from({ length: 24 }, (_, h) => ({
 }))
 
 // The saved key lives in the page: saving changes `me`, which remounts the form. A later change
-// (e.g. the header's language switch) gives a new key, which hides "Saved".
+// (e.g. on another device) gives a new key, which hides "Saved".
 function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setSavedKey: (key?: string) => void }) {
   const { t } = useTranslation()
   const [, setSearchParams] = useSearchParams()
@@ -107,7 +116,7 @@ function SettingsForm({ me, saved, setSavedKey }: { me: Me; saved: boolean; setS
         <input
           id="daily-reminder-enabled"
           type="checkbox"
-          className="size-4 accent-primary"
+          className="size-4 accent-primary-text"
           checked={dailyReminderEnabled}
           onChange={(e) => setDailyReminderEnabled(e.target.checked)}
         />
@@ -133,6 +142,7 @@ export default function SettingsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { data: me } = useMe()
+  const { theme, setTheme } = useTheme()
   const authConfig = useAuthConfig()
   const [savedKey, setSavedKey] = useState<string>()
   const {
@@ -149,9 +159,9 @@ export default function SettingsPage() {
       (p.id === 'google' ? authConfig.google_enabled : authConfig.kakao_enabled),
   )
 
-  async function logoutAll() {
+  async function logout(path: '/api/v1/auth/logout' | '/api/v1/auth/logout-all') {
     try {
-      await api.POST('/api/v1/auth/logout-all') // always 204 and clears the cookie
+      await api.POST(path) // always 204 and clears the cookie
     } finally {
       queryClient.setQueryData(['me'], null)
       void navigate('/login')
@@ -165,6 +175,16 @@ export default function SettingsPage() {
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <Notice />
+        <nav aria-label={t('settings.title')} className="flex flex-col gap-2">
+          {pages.map(([to, label, Icon]) => (
+            <Link key={to} to={to} className={cn(buttonVariants({ variant: 'outline' }), 'justify-start gap-3 px-3')}>
+              <Icon aria-hidden />
+              <span className="flex-1">{t(label)}</span>
+              <ChevronRight aria-hidden className="text-muted-foreground" />
+            </Link>
+          ))}
+        </nav>
+        <SelectField label={t('settings.theme')} value={theme} onChange={(e) => setTheme(e.target.value as Theme)} options={(['light', 'dark', 'system'] as const).map((value) => ({ value, label: t(`theme.${value}`) }))} />
         <SettingsForm saved={savedKey === formKey(me)} setSavedKey={setSavedKey} key={formKey(me)} me={me} />
         {me.email && (
           <section className="flex flex-col gap-2">
@@ -195,7 +215,7 @@ export default function SettingsPage() {
                 {me.identities.includes(p.id) ? (
                   <span className="text-sm text-muted-foreground">{t('settings.linked')}</span>
                 ) : (
-                  <a href={oauthStartUrl(p.id, 'link')} className={buttonVariants({ variant: 'outline' })}>
+                  <a href={oauthStartUrl(p.id, 'link')} className={cn(buttonVariants({ variant: 'outline' }))}>
                     {t('settings.link')}
                   </a>
                 )}
@@ -203,19 +223,13 @@ export default function SettingsPage() {
             ))}
           </section>
         )}
-        <Link to="/categories" className={buttonVariants({ variant: 'outline' })}>
-          {t('categoriesPage.title')}
-        </Link>
-        <Link to="/bills" className={buttonVariants({ variant: 'outline' })}>
-          {t('bills.title')}
-        </Link>
-        <Link to="/rates" className={buttonVariants({ variant: 'outline' })}>
-          {t('rates.title')}
-        </Link>
-        <Link to="/privacy" className={buttonVariants({ variant: 'outline' })}>
+        <Link to="/privacy" className={cn(buttonVariants({ variant: 'outline' }))}>
           {t('privacy.title')}
         </Link>
-        <Button variant="outline" onClick={() => void logoutAll().catch(() => {})}>
+        <Button variant="outline" onClick={() => void logout('/api/v1/auth/logout').catch(() => {})}>
+          {t('auth.logout')}
+        </Button>
+        <Button variant="outline" onClick={() => void logout('/api/v1/auth/logout-all').catch(() => {})}>
           {t('auth.logoutAll')}
         </Button>
         <ExportSection />

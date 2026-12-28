@@ -49,7 +49,7 @@ export function CashFlowTable({ currency, months, flows, current, categories }: 
       const found = flow.rows.find((r) => r.row === row && (!key || r.category_key === key))
       if (!found) return undefined
       const query = new URLSearchParams({ cash_row: row, ...(key && { category: key }), currency, ...rangeOf(month) })
-      return <Link to={`/entries?${query}`} className="underline">{money(found.amount)}</Link>
+      return <Link to={`/entries?${query}`} className="-my-2 block py-2 underline">{money(found.amount)}</Link>
     }, { indent: !!key })
 
   // Those of the newest month first, where they are sorted by amount.
@@ -139,7 +139,7 @@ export function ConvertedCashFlowTable({ currency, titleId, months, converted, t
     <tr key={key} className={cn('border-t', strong && 'font-medium')}>
       <th scope="row" className={cn('sticky left-0 w-32 min-w-32 bg-background py-2 pr-2 text-left break-keep wrap-anywhere sm:w-44', strong ? 'font-medium' : 'font-normal')}>{name}</th>
       {converted.map((c, i) => (
-        <td key={months[i]} className={cn('py-2 pl-4 text-right whitespace-nowrap tabular-nums', subtle && 'text-xs text-muted-foreground')}>
+        <td key={months[i]} className={cn('py-2 pl-4 text-right whitespace-nowrap tabular-nums', subtle && 'min-w-36 text-xs whitespace-normal text-muted-foreground')}>
           {(c && cell(c, months[i])) ?? '–'}
         </td>
       ))}

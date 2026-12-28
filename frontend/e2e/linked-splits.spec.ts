@@ -31,7 +31,7 @@ async function signupAndAddBank(page: Page, name: string, email: string) {
   await page.goto(`/signup?invite=${inviteCode}`)
   await page.getByLabel('Display name').fill(name)
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByLabel('Currency').selectOption('KRW')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible()
@@ -44,7 +44,7 @@ async function signupAndAddBank(page: Page, name: string, email: string) {
 async function deleteAccount(page: Page) {
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Delete account' }).click()
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Delete my account permanently' }).click()
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
 }
@@ -77,12 +77,13 @@ test('linked splits: invite redirect, shared bill approval, no ping-pong, repaym
     expect(inviteUrl).toContain('/people/link?code=')
 
     // 3. B logs out, opens invite link directly -> redirected to login -> returns to link page -> confirms.
-    await pageB.getByRole('button', { name: 'Log out' }).click()
+    await pageB.getByRole('link', { name: 'Settings' }).click()
+    await pageB.getByRole('button', { name: 'Log out', exact: true }).click()
     await expect(pageB.getByRole('heading', { name: 'Log in' })).toBeVisible()
     await pageB.goto(inviteUrl)
     await expect(pageB.getByRole('heading', { name: 'Log in' })).toBeVisible()
     await pageB.getByLabel('Email').fill(emailB)
-    await pageB.getByLabel('Password').fill(password)
+    await pageB.getByLabel('Password', { exact: true }).fill(password)
     await pageB.getByRole('button', { name: 'Log in' }).click()
     await expect(pageB.getByText('Long wants to link ledgers with you.')).toBeVisible()
     await pageB.getByRole('button', { name: 'Confirm link' }).click()
@@ -93,7 +94,8 @@ test('linked splits: invite redirect, shared bill approval, no ping-pong, repaym
     await pageA.getByLabel('Other kinds').selectOption('shared_expense')
     await pageA.getByRole('textbox', { name: 'Total' }).fill('60000')
     await pageA.getByLabel('Description').fill('E2E BBQ')
-    await pageA.getByLabel('Category').selectOption('food')
+    await pageA.getByRole('button', { name: 'All', exact: true }).click()
+    await pageA.getByRole('button', { name: 'Food', exact: true }).click()
     await pageA.getByLabel('Friend 1', { exact: true }).selectOption({ label: 'Minh' })
     await pageA.getByRole('textbox', { name: 'Part of friend 1' }).fill('30000')
     await pageA.getByRole('button', { name: 'Save' }).click()

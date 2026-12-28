@@ -257,7 +257,8 @@ export function accepts(type: EventType, id: string, accounts: Account[]): boole
 export function defaults(me: Schemas['Me'], accounts: Account[], recent: Entry[], type: EventType = 'expense', now?: Date): Draft {
   const usable = accounts.filter((a) => accepts(type, a.id, accounts))
   const lastUsed = recent.filter((e) => e.event).map((e) => toDraft(e).account).find((id) => usable.some((a) => a.id === id))
-  const account = lastUsed ?? usable.find((a) => a.currency === me.base_currency)?.id ?? ''
+  const only = usable.length === 1 ? usable[0].id : ''
+  const account = lastUsed ?? usable.find((a) => a.currency === me.base_currency)?.id ?? only
   return { ...emptyDraft, type, occurred_on: todayIn(me.timezone, now), currency: me.base_currency, account }
 }
 
@@ -274,7 +275,17 @@ export function suggestCategory(recent: Entry[], description: string): string | 
     .find((key) => key)
 }
 
-/** Converts a parsed natural-language draft into EntryForm state without silently keeping a mismatched account. */
+/** The categories used most in the recent entries first, the others in their own order. */
+export function byUse(categories: Schemas['Category'][], recent: Entry[]): Schemas['Category'][] {
+  const uses = new Map<string, number>()
+  for (const e of recent) {
+    const key = e.event && toDraft(e).category
+    if (key) uses.set(key, (uses.get(key) ?? 0) + 1)
+  }
+  return categories.toSorted((a, b) => (uses.get(b.key) ?? 0) - (uses.get(a.key) ?? 0))
+}
+
+/** Converts a parsed receipt into EntryForm state without silently keeping a mismatched account. */
 export function applyParsedDraft(
   result: Schemas['ParseResult'],
   accounts: Account[],

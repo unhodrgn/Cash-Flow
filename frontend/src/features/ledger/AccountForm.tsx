@@ -38,7 +38,7 @@ export function AccountForm({ me, onSaved }: { me: components['schemas']['Me']; 
       <SelectField label={t('accounts.currency')} value={currency} onChange={(e) => setCurrency(e.target.value)} options={currencies.map((c) => ({ value: c, label: c }))} error={fields.currency} />
       {cashKind && (
         <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" className="size-4" checked={isCash} onChange={(e) => setIsCash(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-primary-text" checked={isCash} onChange={(e) => setIsCash(e.target.checked)} />
           {t('accounts.isCash')}
         </label>
       )}
