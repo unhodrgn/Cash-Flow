@@ -2,7 +2,7 @@
 # Usage: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     init: true
     restart: unless-stopped
     environment:
@@ -19,7 +19,7 @@ services:
 
   # Gives the API's non-owner role its login password, then exits.
   db-role:
-    image: postgres:18
+    image: postgres:19
     depends_on:
       db:
         condition: service_healthy
